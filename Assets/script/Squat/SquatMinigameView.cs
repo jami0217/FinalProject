@@ -28,6 +28,12 @@ namespace FinalProject.Gym.Squat
 
         public bool BindReferences()
         {
+            if (Application.isPlaying)
+            {
+                FinalProject.Gym.Core.AnxietyGameplayBackdrop.EnsureOn(transform.Find("Backdrop"));
+                RectTransform panel = transform.Find("Panel") as RectTransform;
+                if (panel != null) panel.anchorMax = new Vector2(panel.anchorMax.x, 0.86f);
+            }
             Bind(ref title, "Panel/Title");
             Bind(ref repCounter, "Panel/RepCounter");
             Bind(ref instructions, "Panel/Instructions");
@@ -85,7 +91,7 @@ namespace FinalProject.Gym.Squat
         public void ApplyFont(TMP_FontAsset font)
         {
             if (font == null) return;
-            foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true)) label.font = font;
+            FinalProject.Gym.Core.ChineseFontProvider.ApplyToChildren(transform, font);
         }
 
         public void ConfigureZones(SquatGameSettings settings, float? perfectStart = null, float? perfectEnd = null)

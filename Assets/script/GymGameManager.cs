@@ -9,6 +9,11 @@ public class GymGameManager : MonoBehaviour
     public bool IsMiniGameOpen { get; private set; }
     public bool InteractionsBlocked { get; set; }
     public bool UseExternalHud { get; set; }
+    public bool UseExternalInteractionPrompt { get; set; }
+    public bool UseExternalMiniGameUI { get; set; }
+    public string InteractionPrompt => interactionPrompt;
+    public string ActiveEquipmentName => activeEquipment != null ? activeEquipment.displayName : string.Empty;
+    public string ActiveEquipmentDescription => activeEquipment != null ? activeEquipment.description : string.Empty;
     private GymProgressManager progress;
     public GymProgressManager Progress
     {
@@ -125,17 +130,18 @@ public class GymGameManager : MonoBehaviour
     {
         if (IsMiniGameOpen)
         {
-            if (!IsSquatMiniGameOpen) DrawMiniGame();
+            if (!IsSquatMiniGameOpen && !UseExternalMiniGameUI) DrawMiniGame();
             return;
         }
 
         if (!UseExternalHud) DrawProgressHud();
 
-        if (!InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
+        if (!UseExternalInteractionPrompt && !InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
         {
             GUIStyle promptStyle = new GUIStyle(GUI.skin.box)
             {
                 alignment = TextAnchor.MiddleCenter,
+                font = ChineseFontProvider.SourceFont,
                 fontSize = 20
             };
             GUI.Box(new Rect(Screen.width * 0.5f - 210f, Screen.height - 78f, 420f, 52f), interactionPrompt, promptStyle);
@@ -148,6 +154,7 @@ public class GymGameManager : MonoBehaviour
         GUIStyle hudStyle = new GUIStyle(GUI.skin.box)
         {
             alignment = TextAnchor.MiddleLeft,
+            font = ChineseFontProvider.SourceFont,
             fontSize = 18,
             padding = new RectOffset(14, 14, 8, 8)
         };
@@ -159,6 +166,7 @@ public class GymGameManager : MonoBehaviour
             GUIStyle winStyle = new GUIStyle(GUI.skin.box)
             {
                 alignment = TextAnchor.MiddleCenter,
+                font = ChineseFontProvider.SourceFont,
                 fontSize = 26,
                 fontStyle = FontStyle.Bold
             };
@@ -179,6 +187,7 @@ public class GymGameManager : MonoBehaviour
         GUIStyle titleStyle = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
+            font = ChineseFontProvider.SourceFont,
             fontSize = 30,
             fontStyle = FontStyle.Bold,
             wordWrap = true
@@ -186,6 +195,7 @@ public class GymGameManager : MonoBehaviour
         GUIStyle bodyStyle = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
+            font = ChineseFontProvider.SourceFont,
             fontSize = 18,
             wordWrap = true
         };
@@ -196,16 +206,28 @@ public class GymGameManager : MonoBehaviour
         Rect completeButton = new Rect(panel.center.x - buttonWidth * 0.5f, panel.y + 196f, buttonWidth, 48f);
         Rect returnButton = new Rect(panel.center.x - buttonWidth * 0.5f, panel.y + 254f, buttonWidth, 42f);
 
-        if (GUI.Button(completeButton, "完成訓練並返回健身房"))
+        GUIStyle buttonStyle = new GUIStyle(GUI.skin.button) { font = ChineseFontProvider.SourceFont, fontSize = 18 };
+        if (GUI.Button(completeButton, "完成訓練並返回健身房", buttonStyle))
         {
-            Progress.CompleteStation(activeEquipment.equipmentId);
-            CloseMiniGame();
+            CompleteActivePlaceholder();
         }
 
-        if (GUI.Button(returnButton, "返回健身房"))
+        if (GUI.Button(returnButton, "返回健身房", buttonStyle))
         {
             CloseMiniGame();
         }
+    }
+
+    // Presentation adapters retain the exact existing placeholder completion/return behavior.
+    public void CompleteActivePlaceholder()
+    {
+        if (!IsMiniGameOpen || IsSquatMiniGameOpen || activeEquipment == null) return;
+        Progress.CompleteStation(activeEquipment.equipmentId);
+        CloseMiniGame();
+    }
+    public void ReturnFromPlaceholder()
+    {
+        if (IsMiniGameOpen && !IsSquatMiniGameOpen) CloseMiniGame();
     }
 
     private void CloseMiniGame()

@@ -1,0 +1,58 @@
+{
+  "existing_files_hashed": 550,
+  "changed_existing_files": [
+    "Assets/Editor/GymCoreMenu.cs",
+    "Assets/script/GymCore/AnxietyEffectsController.cs",
+    "Assets/script/GymCore/AnxietyManager.cs",
+    "Assets/script/GymCore/GymCoreFactory.cs",
+    "Assets/script/GymCore/GymCoreUI.cs",
+    "Assets/script/GymCore/GymGameBridge.cs",
+    "Assets/script/GymCore/GymVeteranNPC.cs",
+    "Assets/script/GymEquipmentInteractable.cs",
+    "Assets/script/GymGameManager.cs",
+    "Assets/script/NPC/NPCPhysics2D.cs",
+    "Assets/script/NPC/NPCSpawner2D.cs",
+    "Assets/script/NPC/NPCWander2D.cs",
+    "Assets/script/NPC/ThoughtBubbleUI.cs",
+    "Assets/script/Squat/SquatMinigameView.cs"
+  ],
+  "new_files": [
+    "Assets/script/GymCore/AnxietyGameplayBackdrop.cs",
+    "Assets/script/GymCore/AnxietyGameplayBackdrop.cs.meta",
+    "Assets/script/GymCore/AnxietyGameplayCamera.cs",
+    "Assets/script/GymCore/AnxietyGameplayCamera.cs.meta",
+    "Assets/script/GymCore/AnxietyShakeProfile.cs",
+    "Assets/script/GymCore/AnxietyShakeProfile.cs.meta",
+    "Assets/script/GymCore/TreadmillPresentationLayout.cs",
+    "Assets/script/GymCore/TreadmillPresentationLayout.cs.meta",
+    "Assets/script/NPC/NPCSpawnDistribution.cs",
+    "Assets/script/NPC/NPCSpawnDistribution.cs.meta",
+    "Docs/AnxietyShakeUI_NPC_Update.md",
+    "Tests/AnxietyUpdateTests.cs",
+    "Tests/run_anxiety_update_tests.py"
+  ],
+  "unchanged_protected_file_count": 472,
+  "preserved_scenes": {
+    "Assets/Scenes/gym.unity": {
+      "documents": 258,
+      "duplicate_ids": [],
+      "dangling_local_refs": [],
+      "conflict_markers": []
+    },
+    "Assets/Scenes/Treadmill.unity": {
+      "documents": 97,
+      "duplicate_ids": [],
+      "dangling_local_refs": [],
+      "conflict_markers": []
+    }
+  },
+  "tests": {
+    "anxiety_update": 1213,
+    "gym_core": 156,
+    "squat": 957,
+    "overthinking": 489,
+    "total": 2815
+  },
+  "gui_play_mode_verified": false,
+  "unrelated_existing_git_change": " D Assets/Scenes/SampleScene.unity.meta"
+}

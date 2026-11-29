@@ -18,6 +18,7 @@ namespace FinalProject.Gym.NPC
         [SerializeField] private SpriteRenderer characterRenderer;
         [SerializeField] private Animator animator;
         [SerializeField] private string speedParameter = "Speed";
+        [SerializeField] private bool avoidActorsAndEquipment = true;
         private readonly Collider2D[] overlaps = new Collider2D[32];
         private readonly RaycastHit2D[] hits = new RaycastHit2D[32];
         private readonly System.Random random = new System.Random(System.Guid.NewGuid().GetHashCode());
@@ -28,6 +29,7 @@ namespace FinalProject.Gym.NPC
         private float waitRemaining;
         private bool hasTarget;
         private bool hasSpeedParameter;
+        private Rect? patrolBounds;
         private Sprite generatedSprite;
         private const float Skin = 0.03f;
         private Vector2 Center => areaCenter != null ? (Vector2)areaCenter.position : origin;
@@ -35,11 +37,13 @@ namespace FinalProject.Gym.NPC
         private Vector2 BodyOffset => (Vector2)bodyCollider.bounds.center - body.position;
         public Collider2D WalkableArea => walkableArea;
         public LayerMask ObstacleLayers => obstacleLayers;
-        public bool AvoidActorsAndEquipment { get; set; }
+        public bool AvoidActorsAndEquipment { get => avoidActorsAndEquipment; set => avoidActorsAndEquipment = value; }
+        public Vector2 HomePosition => Center;
+        public void SetPatrolBounds(Rect bounds) { patrolBounds = bounds; }
         public void RestartWanderingAtCurrentPosition()
         {
             if (body == null) return;
-            if (areaCenter == null) origin = body.position;
+            // Keep the original activity center after approaching a player; never migrate the home to the right.
             Pause();
         }
 
@@ -96,8 +100,8 @@ namespace FinalProject.Gym.NPC
                     distance = Mathf.Min(distance, Mathf.Max(0f, hits[i].distance - Skin));
 
             Vector2 next = body.position + direction * distance;
-            if (distance < 0.001f || !WithinWanderArea(next + BodyOffset)
-                || !NPCPhysics2D.CanStand(next + BodyOffset, Radius, walkableArea, obstacleLayers, overlaps, body))
+            if (distance < 0.001f || !CanProgressWithinPatrol(next + BodyOffset)
+                || !NPCPhysics2D.CanStand(next + BodyOffset, Radius, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment))
             { Pause(); return; }
             body.MovePosition(next);
             if (characterRenderer != null && Mathf.Abs(direction.x) > 0.01f) characterRenderer.flipX = direction.x < 0f;
@@ -113,7 +117,8 @@ namespace FinalProject.Gym.NPC
                 float distance = Mathf.Sqrt((float)random.NextDouble()) * travelRadius;
                 Vector2 candidate = Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
                 if ((candidate - (body.position + BodyOffset)).sqrMagnitude < 0.04f) continue;
-                if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body)) continue;
+                if (patrolBounds.HasValue && !InsidePatrol(candidate)) continue;
+                if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment)) continue;
                 target = candidate - BodyOffset;
                 hasTarget = true;
                 return true;
@@ -125,14 +130,29 @@ namespace FinalProject.Gym.NPC
         {
             if (collider == null || collider == walkableArea || collider.attachedRigidbody == body) return false;
             if (NPCPhysics2D.BlocksMovement(collider, walkableArea, body)) return true;
-            return AvoidActorsAndEquipment && (NPCPhysics2D.TryGetPlayer(collider, out _)
-                || collider.GetComponent<NPCWander2D>() != null || collider.GetComponentInParent<GymEquipmentInteractable>() != null);
+            return AvoidActorsAndEquipment && NPCPhysics2D.BlocksActorOrEquipment(collider, walkableArea, body);
         }
 
         private bool WithinWanderArea(Vector2 point)
         {
             float allowedRadius = Mathf.Max(0f, wanderRadius - Radius);
             return (point - Center).sqrMagnitude <= allowedRadius * allowedRadius;
+        }
+
+        private bool InsidePatrol(Vector2 point)
+        {
+            if (!patrolBounds.HasValue) return true;
+            Rect bounds = patrolBounds.Value;
+            return point.x >= bounds.xMin + Radius && point.x <= bounds.xMax - Radius
+                && point.y >= bounds.yMin + Radius && point.y <= bounds.yMax - Radius;
+        }
+        private bool CanProgressWithinPatrol(Vector2 point)
+        {
+            if (WithinWanderArea(point) && InsidePatrol(point)) return true;
+            Vector2 current = body.position + BodyOffset;
+            // If a veteran left its patrol to talk, permit gradual movement home without teleporting or shifting home.
+            return (!WithinWanderArea(current) || !InsidePatrol(current))
+                && (point - Center).sqrMagnitude < (current - Center).sqrMagnitude;
         }
 
         private void Pause()
@@ -154,6 +174,12 @@ namespace FinalProject.Gym.NPC
             Vector3 center = areaCenter != null ? areaCenter.position : Application.isPlaying ? (Vector3)origin : transform.position;
             Gizmos.color = Color.cyan;
             Gizmos.DrawWireSphere(center, wanderRadius);
+            if (patrolBounds.HasValue)
+            {
+                Rect bounds = patrolBounds.Value;
+                Gizmos.color = Color.green;
+                Gizmos.DrawWireCube(bounds.center, bounds.size);
+            }
         }
     }
 }

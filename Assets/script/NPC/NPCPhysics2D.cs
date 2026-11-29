@@ -38,13 +38,16 @@ namespace FinalProject.Gym.NPC
         }
 
         public static bool CanStand(Vector2 position, float radius, Collider2D area, LayerMask obstacles,
-            Collider2D[] results, Rigidbody2D self = null)
+            Collider2D[] results, Rigidbody2D self = null, bool avoidActorsAndEquipment = false)
         {
             if (!InsideArea(area, position, radius)) return false;
-            int count = Physics2D.OverlapCircle(position, radius, ObstacleFilter(obstacles), results);
+            ContactFilter2D filter = ObstacleFilter(obstacles);
+            filter.useTriggers = avoidActorsAndEquipment;
+            int count = Physics2D.OverlapCircle(position, radius, filter, results);
             if (count == results.Length) return false; // A full buffer cannot prove this spot is clear.
             for (int i = 0; i < count; i++)
-                if (BlocksMovement(results[i], area, self)) return false;
+                if (BlocksMovement(results[i], area, self)
+                    || (avoidActorsAndEquipment && BlocksActorOrEquipment(results[i], area, self))) return false;
             return true;
         }
 
@@ -53,6 +56,13 @@ namespace FinalProject.Gym.NPC
             if (collider == null || collider == area || collider.isTrigger) return false;
             if (self != null && collider.attachedRigidbody == self) return false;
             return !TryGetPlayer(collider, out _);
+        }
+
+        public static bool BlocksActorOrEquipment(Collider2D collider, Collider2D area, Rigidbody2D self)
+        {
+            if (collider == null || collider == area || (self != null && collider.attachedRigidbody == self)) return false;
+            return TryGetPlayer(collider, out _) || collider.GetComponent<NPCWander2D>() != null
+                || collider.GetComponentInParent<GymEquipmentInteractable>() != null;
         }
     }
 }

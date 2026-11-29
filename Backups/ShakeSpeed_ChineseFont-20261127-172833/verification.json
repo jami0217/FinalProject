@@ -1,0 +1,47 @@
+{
+  "baseline_file_count": 824,
+  "changed_existing_files": [
+    "Assets/script/GymCore/AnxietyEffectsController.cs",
+    "Assets/script/GymCore/GymCoreFactory.cs",
+    "Assets/script/GymCore/GymCoreUI.cs",
+    "Assets/script/GymCore/TreadmillPresentationLayout.cs",
+    "Assets/script/GymEquipmentInteractable.cs",
+    "Assets/script/GymGameManager.cs",
+    "Assets/script/NPC/NPCOverthinkingFactory.cs",
+    "Assets/script/NPC/ThoughtBubbleUI.cs",
+    "Assets/script/Squat/SquatMinigameController.cs",
+    "Assets/script/Squat/SquatMinigameUIFactory.cs",
+    "Assets/script/Squat/SquatMinigameView.cs",
+    "Docs/AnxietyShakeUI_NPC_Update.md"
+  ],
+  "new_files": [
+    "Assets/Resources.meta",
+    "Assets/Resources/GymChineseFont.asset",
+    "Assets/Resources/GymChineseFont.asset.meta",
+    "Assets/script/GymCore/ChineseFontProvider.cs",
+    "Assets/script/GymCore/ChineseFontProvider.cs.meta",
+    "Docs/ShakeSpeed_ChineseFont_Fix.md",
+    "Tests/verify_chinese_font.py"
+  ],
+  "font_source_cjk_characters_verified": 191,
+  "model_assertions_passed": 2815,
+  "compilation": {
+    "Runtime": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "Editor": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "Player": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "scenes_prefabs_existing_fonts_metadata_settings_unchanged": true,
+  "game_view_verified": false
+}

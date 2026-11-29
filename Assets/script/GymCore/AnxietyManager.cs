@@ -9,6 +9,9 @@ namespace FinalProject.Gym.Core
         [SerializeField] private AnxietySettings settings = new AnxietySettings();
         [SerializeField] private bool freezeDuringMinigames = true;
         private AnxietyModel model;
+#if UNITY_EDITOR
+        public bool HoldValueForEditorTesting { get; set; }
+#endif
         public event Action<float> OnAnxietyChanged;
         public float Value => Model.Value;
         public float AnxietyNormalized => Model.Normalized;
@@ -17,6 +20,9 @@ namespace FinalProject.Gym.Core
         private AnxietyModel Model => model ?? (model = new AnxietyModel(settings));
         private void Update()
         {
+#if UNITY_EDITOR
+            if (HoldValueForEditorTesting) return;
+#endif
             GymGameBridge bridge = GymGameBridge.Instance;
             if (bridge == null) return;
             bool suspended = bridge.IsModal || (freezeDuringMinigames && bridge.IsMinigameActive);

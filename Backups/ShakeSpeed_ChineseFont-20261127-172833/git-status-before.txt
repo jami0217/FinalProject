@@ -1,0 +1,30 @@
+ M Assets/Editor/GymCoreMenu.cs
+ D Assets/Scenes/SampleScene.unity.meta
+ M Assets/script/GymCore/AnxietyEffectsController.cs
+ M Assets/script/GymCore/AnxietyManager.cs
+ M Assets/script/GymCore/GymCoreFactory.cs
+ M Assets/script/GymCore/GymCoreUI.cs
+ M Assets/script/GymCore/GymGameBridge.cs
+ M Assets/script/GymCore/GymVeteranNPC.cs
+ M Assets/script/GymEquipmentInteractable.cs
+ M Assets/script/GymGameManager.cs
+ M Assets/script/NPC/NPCPhysics2D.cs
+ M Assets/script/NPC/NPCSpawner2D.cs
+ M Assets/script/NPC/NPCWander2D.cs
+ M Assets/script/NPC/ThoughtBubbleUI.cs
+ M Assets/script/Squat/SquatMinigameView.cs
+?? Assets/script/GymCore/AnxietyGameplayBackdrop.cs
+?? Assets/script/GymCore/AnxietyGameplayBackdrop.cs.meta
+?? Assets/script/GymCore/AnxietyGameplayCamera.cs
+?? Assets/script/GymCore/AnxietyGameplayCamera.cs.meta
+?? Assets/script/GymCore/AnxietyShakeProfile.cs
+?? Assets/script/GymCore/AnxietyShakeProfile.cs.meta
+?? Assets/script/GymCore/TreadmillPresentationLayout.cs
+?? Assets/script/GymCore/TreadmillPresentationLayout.cs.meta
+?? Assets/script/NPC/NPCSpawnDistribution.cs
+?? Assets/script/NPC/NPCSpawnDistribution.cs.meta
+?? Backups/AnxietyShakeUI_NPC-20261127-165609/
+?? Backups/ShakeSpeed_ChineseFont-20261127-172833/
+?? Docs/AnxietyShakeUI_NPC_Update.md
+?? Tests/AnxietyUpdateTests.cs
+?? Tests/run_anxiety_update_tests.py

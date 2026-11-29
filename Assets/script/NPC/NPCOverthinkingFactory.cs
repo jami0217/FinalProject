@@ -164,7 +164,7 @@ namespace FinalProject.Gym.NPC
         private static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
         {
             TMP_Text label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = TMP_Settings.defaultFontAsset;
+            label.font = FinalProject.Gym.Core.ChineseFontProvider.Resolve();
             label.text = text; label.fontSize = size;
             label.enableAutoSizing = true; label.fontSizeMin = size * 0.7f; label.fontSizeMax = size;
             label.alignment = TextAlignmentOptions.Center;
