@@ -19,7 +19,6 @@ namespace FinalProject.Gym.Squat
 
         private SquatGameModel model;
         private SquatGameSettings sessionSettings;
-        private TMP_FontAsset generatedFont;
         private Action onCompleted;
         private Action onClosed;
         private bool confirmingReturn;
@@ -155,13 +154,6 @@ namespace FinalProject.Gym.Squat
         private void OnDestroy()
         {
             if (view != null) view.UnbindButtons(RequestReturn, Resume, Close);
-            if (generatedFont != null)
-            {
-                foreach (Texture2D atlas in generatedFont.atlasTextures)
-                    if (atlas != null) Destroy(atlas);
-                if (generatedFont.material != null) Destroy(generatedFont.material);
-                Destroy(generatedFont);
-            }
         }
 
         private void Render()
@@ -183,24 +175,8 @@ namespace FinalProject.Gym.Squat
 
         private void ConfigureFont()
         {
-            if (chineseFont != null)
-            {
-                view.ApplyFont(chineseFont);
-                return;
-            }
-            if (generatedFont == null)
-            {
-                string[] families = { "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans CJK SC", "Arial Unicode MS" };
-                foreach (string family in families)
-                {
-                    // Use only a local font for this UI; never change teammates' global TMP settings.
-                    generatedFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
-                    if (generatedFont != null) break;
-                }
-                if (generatedFont == null)
-                    Debug.LogWarning("No supported CJK system font found. Assign a Traditional Chinese TMP Font Asset to SquatMinigameController > Chinese Font.", this);
-            }
-            view.ApplyFont(generatedFont);
+            TMP_FontAsset font = FinalProject.Gym.Core.ChineseFontProvider.Resolve(chineseFont);
+            view.ApplyFont(font);
         }
 
         private void EnsureEventSystem()

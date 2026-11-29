@@ -48,7 +48,7 @@ namespace FinalProject.Gym.Core
             visual = GetComponentInChildren<SpriteRenderer>();
             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
             model = new VeteranApproachModel(settings);
-            home = body.position;
+            home = wander != null ? wander.HomePosition : body.position;
             originalWanderEnabled = wander != null && wander.enabled;
             if (wander != null)
             {
@@ -78,7 +78,7 @@ namespace FinalProject.Gym.Core
                 return;
             }
             model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false);
-            if (State == VeteranState.Wandering)
+            if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
             {
                 ReleaseMovement();
                 return;
@@ -98,7 +98,7 @@ namespace FinalProject.Gym.Core
 
         public bool BeginTalk() => CanTalk && model.BeginTalk();
         public void Dismiss() { if (model != null) model.Dismiss(); }
-        public void ResetForNewRound() { if (model != null) { model.Reset(); if (body != null) home = body.position; ReleaseMovement(); } }
+        public void ResetForNewRound() { if (model != null) { model.Reset(); ReleaseMovement(); } }
 
         public void Unbind()
         {
@@ -120,10 +120,9 @@ namespace FinalProject.Gym.Core
         {
             if (!ownsMovement) return;
             ownsMovement = false;
-            if (body != null) home = body.position;
             if (wander != null)
             {
-                // A timed-out return must not strand a veteran outside its old wander circle.
+                // Resume in the original patrol, including a gradual return after a timed-out approach.
                 wander.RestartWanderingAtCurrentPosition();
                 wander.enabled = originalWanderEnabled;
             }

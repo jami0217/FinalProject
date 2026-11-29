@@ -88,8 +88,8 @@ namespace FinalProject.Gym.Squat
             float size, TextAlignmentOptions alignment = TextAlignmentOptions.Center)
         {
             TextMeshProUGUI label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
+            label.font = FinalProject.Gym.Core.ChineseFontProvider.Resolve();
             label.text = text;
-            label.font = TMP_Settings.defaultFontAsset;
             label.fontSize = size;
             label.enableAutoSizing = true;
             label.fontSizeMin = size * 0.65f;

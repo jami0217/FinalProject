@@ -34,6 +34,7 @@ namespace FinalProject.Gym.Core
         public AnxietyManager Anxiety { get; private set; }
         public NPCDialogueController Dialogue { get; private set; }
         public AnxietyEffectsController Effects { get; private set; }
+        public GymCoreUI UI => ui;
         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
         public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
         public bool IsPaused => paused || Time.timeScale <= 0f;
@@ -78,8 +79,9 @@ namespace FinalProject.Gym.Core
             ui.gameObject.SetActive(true);
             ui.ApplyFont();
             Dialogue = GetOrAdd<NPCDialogueController>();
-            Effects = GetOrAdd<AnxietyEffectsController>();
-            Effects.Bind(this, ui.vignette);
+            Effects = AnxietyEffectsController.EnsureInstance(Game);
+            Effects.Bind(this, ui.vignette, GetComponent<AnxietyEffectsController>());
+            ui.Bind(this);
             Dialogue.Bind(this, ui);
             GetOrAdd<AnxietyHUD>().Bind(this, ui);
             GetOrAdd<GymProgressHUD>().Bind(this, ui);
@@ -100,21 +102,27 @@ namespace FinalProject.Gym.Core
             List<NPCWander2D> candidates = new List<NPCWander2D>();
             if (veteranCandidates != null)
                 foreach (NPCWander2D candidate in veteranCandidates) if (candidate != null && !candidates.Contains(candidate)) candidates.Add(candidate);
+            bool explicitCandidates = candidates.Count > 0;
             if (candidates.Count == 0)
             {
                 foreach (NPCWander2D candidate in FindObjectsByType<NPCWander2D>(FindObjectsSortMode.None))
                     if (candidate.gameObject.scene == gameObject.scene) candidates.Add(candidate);
-                if (player != null) candidates.Sort((a, b) => Vector2.SqrMagnitude((Vector2)(a.transform.position - player.transform.position))
-                    .CompareTo(Vector2.SqrMagnitude((Vector2)(b.transform.position - player.transform.position))));
+                candidates.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
             }
             foreach (GymVeteranNPC veteran in FindObjectsByType<GymVeteranNPC>(FindObjectsSortMode.None))
                 if (veteran.gameObject.scene == gameObject.scene) veteran.Initialize(this);
+            // Choose across the map instead of always promoting the NPCs nearest the right-side player spawn.
+            int desired = Mathf.Min(veteranCount, candidates.Count);
             for (int i = 0; i < candidates.Count && veterans.Count < veteranCount; i++)
             {
-                GymVeteranNPC veteran = candidates[i].GetComponent<GymVeteranNPC>();
+                int index = i;
+                if (!explicitCandidates && i < desired)
+                    index = desired == 1 ? candidates.Count / 2
+                        : Mathf.RoundToInt(i * (candidates.Count - 1f) / (desired - 1f));
+                GymVeteranNPC veteran = candidates[index].GetComponent<GymVeteranNPC>();
                 if (veteran == null)
                 {
-                    veteran = candidates[i].gameObject.AddComponent<GymVeteranNPC>();
+                    veteran = candidates[index].gameObject.AddComponent<GymVeteranNPC>();
                     veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed);
                 }
                 if (veteran.enabled) veteran.Initialize(this);
@@ -180,7 +188,7 @@ namespace FinalProject.Gym.Core
             StopAllCoroutines();
             if (Dialogue != null) Dialogue.Cancel();
             if (ui != null) { ui.HideWindows(); ui.gameObject.SetActive(false); }
-            if (Effects != null) Effects.ClearImmediately();
+            if (Effects != null) Effects.Unbind(this);
             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
             veterans.Clear();
             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null)

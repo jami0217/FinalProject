@@ -1,0 +1,91 @@
+@echo off
+REM ============================================================================
+REM Unity 2D Gym Game - Anxiety / Camera Shake / UI / NPC Distribution Update
+REM Instructions for VS Code Codex. Read as a requirements document; DO NOT RUN.
+REM All lines are comments except @echo off. Chinese text encoded in UTF-8.
+REM ============================================================================
+REM
+REM [專案背景]
+REM 這是一款 Unity 2D 健身主題遊戲。玩家使用五項器材完成小遊戲以達成好身材；
+REM NPC 健身老手靠近會使焦慮上升、觸發內心話，與 NPC 友善對話可降低焦慮。
+REM 專案曾合併隊友 Scene，因此必須保留目前 Scene、Prefab、玩家移動、
+REM 器材互動、小遊戲與 NPC 對話功能。先檢查現有專案實際結構與 Unity 版本。
+REM
+REM [本次任務優先順序]
+REM 1. 焦慮值上升時，讓畫面震動更明顯，而且所有器材小遊戲都能震動。
+REM 2. 修正遊戲中文字與 UI 疊在一起的問題。
+REM 3. NPC 不要集中在畫面右側，改為分散在地圖各處活動。
+REM 4. 不更動任何個別小遊戲規則與計分方式。
+REM
+REM [安全原則]
+REM - 先盤點 Scene、腳本、Canvas、Camera、NPC Spawn、GameManager 與 Git 變更。
+REM - 修改前備份有風險的 .unity/.prefab；避免直接編輯 Unity YAML 或重寫場景。
+REM - 禁止刪除或覆蓋隊友的 Scene、已完成的小遊戲、角色移動與既有資料。
+REM - 優先復用現有 AnxietyManager / CameraShake / NPCSpawner 等類別；
+REM   避免建立重複的 manager 或互相衝突的 Update/Singleton。
+REM - 若需要 Unity Editor 手動連結物件，請列出完整 Inspector 設定步驟。
+REM
+REM [功能 A：跨場景焦慮與震動]
+REM A1. 讓焦慮值 0~100 在從健身房主場景切換到五項器材小遊戲時保留。
+REM     檢查既有資料管理方式，使用共享狀態 / 持久化 manager / 事件等
+REM     與現有架構相容的作法，避免重複建立或摧毀 manager。
+REM A2. 每個小遊戲場景的實際遊戲攝影機都要接上同一焦慮驅動的震動系統。
+REM     使用場景載入事件重新綁定相機；相機可能由 Cinemachine 或自製
+REM     follow camera 控制，必須相容，不得用直接覆寫 transform 破壞跟隨。
+REM     若使用 Cinemachine 請選擇符合專案版本的 Camera Noise/Impulse 方式。
+REM A3. 震動強度、頻率可在 Inspector 調整；預設測試值建議：
+REM     0~29：極低或無震動；30~59：明顯但可操作；60~79：強烈震動；
+REM     80~100：更強烈但有上限。使用平滑過渡、避免逐幀突跳與累積偏移。
+REM     讓 80 以上的差異肉眼明顯；提供各階段可調參數，而非寫死數值。
+REM A4. 震動只施加在遊戲世界 / 對應 gameplay camera；固定式 UI、
+REM     互動選項、文字提示、按鍵判定及重要遊戲指示要保持可讀、可操作。
+REM     若小遊戲玩法需要焦慮加大難度，先建立可供小遊戲讀取的
+REM     normalized anxiety / intensity 介面，不擅自修改各小遊戲規則。
+REM A5. 進出小遊戲、暫停、重新載入場景時，震動不得重複疊加、鏡頭飄移、
+REM     NullReference、攝影機引用失效或有殘留 Coroutine。
+REM A6. 提供開發測試方式，讓我在 Play 模式臨時設焦慮 0、40、70、100，
+REM     驗證主場景和至少兩種器材 Scene 都能看出震動強度差異。
+REM
+REM [功能 B：修正文字重疊]
+REM B1. 找出究竟哪些文字重疊：焦慮 bar、內心話、NPC 對話框、
+REM     「按 E 健身」提示、器材計分/操作說明與完成進度等。
+REM B2. 優先採 TextMeshPro + 合適 Canvas Scaler、Anchor、Layout Group、
+REM     Content Size Fitter（避免互相衝突）、自動換行、Padding、排序層級。
+REM B3. 同時出現多個訊息時建立顯示優先序/排隊或互斥管理；建議：
+REM     正在對話時停止一般內心話覆蓋；器材互動提示與內心話不得
+REM     出現在同一位置；小遊戲資訊不得被全螢幕提示遮住。
+REM B4. 內心話使用單一可重用的顯示容器，設定停留秒數、淡入淡出、
+REM     冷卻與排隊/取代策略，避免同時 Instantiate 多份文字。
+REM B5. 測試 16:9、16:10 以及不同 Game View 解析度；文字不裁切、
+REM     不重疊、不超出畫面，長句可自動換行。
+REM B6. 修正時保留原有對話文字內容與遊戲事件，不要全部刪除或隱藏。
+REM
+REM [功能 C：NPC 分散與漫遊]
+REM C1. 先確認 NPC 目前為手動擺放、Spawner 或程式重置座標，找出集中右邊原因。
+REM C2. 可用多個分散在地圖的 Spawn Point / Patrol Zone，或可配置的
+REM     Rect/Polygon 活動區域。NPC 初始位置需均勻涵蓋左、中、右區域。
+REM C3. 限制出生位置：不得生成在牆、健身器材、障礙物、玩家出生點上，
+REM     也不能出現在相同位置。使用 LayerMask/Collider2D 驗證有效位置。
+REM C4. NPC 在各自活動區內隨機移動、停頓，保持合理速度，避免
+REM     全部朝右邊移動；與玩家接近/主動搭話的既有行為仍要保留。
+REM C5. NPC 數量、最小彼此間距、各區生成數量、活動範圍皆可調。
+REM     若已有固定場景 NPC，優先重新配置而非每次 Play 重複生成。
+REM C6. 可在 Scene View 用 Gizmos 顯示 Spawn/Patrol 範圍方便調整。
+REM
+REM [交付內容與驗收]
+REM 1. 先用中文簡述實際找到的問題：哪些檔案和設定造成問題。
+REM 2. 再實作最小幅度的 C# / Prefab / Scene 修復；列出修改檔案與理由。
+REM 3. 說明 Unity Inspector 必須手動拖拉的 Camera、Canvas、NPC 點位等。
+REM 4. 測試以下情況：
+REM    - 主場景焦慮 0/40/70/100：震動由無到強，且 UI 仍可讀。
+REM    - 進入任一器材小遊戲：震動持續且依焦慮值強弱變化。
+REM    - 返回健身房再進入另一器材：不產生雙重震動或錯誤。
+REM    - 內心話、NPC 對話、按 E 提示同時可能觸發時：不重疊。
+REM    - NPC 在左/中/右分散且能移動、不穿牆、不在右側群聚。
+REM    - 原有玩家移動、NPC 友善對話、焦慮下降及五項進度不受影響。
+REM 5. 若缺乏現有資產、插件或場景資訊，先指出哪些部分無法自動完成；
+REM    不要假裝完成，也不要虛構已測試結果。
+REM
+REM [請 Codex 開始]
+REM 請先閱讀本檔並分析現有專案，再依上述要求修改。完成後用繁體中文
+REM 提供操作步驟、檔案差異摘要、測試結果與未完成項目。

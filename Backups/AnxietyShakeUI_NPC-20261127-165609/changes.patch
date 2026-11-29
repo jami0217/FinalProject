@@ -1,0 +1,1643 @@
+--- before/Assets/Editor/GymCoreMenu.cs
++++ after/Assets/Editor/GymCoreMenu.cs
+@@ -2,6 +2,7 @@
+ using UnityEditor;
+ using UnityEditor.SceneManagement;
+ using UnityEngine;
++using UnityEngine.SceneManagement;
+ 
+ public static class GymCoreMenu
+ {
+@@ -17,6 +18,33 @@
+     }
+     [MenuItem("Tools/Gym/Create Anxiety Core System", true)]
+     private static bool CanCreate() => !Application.isPlaying && PrefabStageUtility.GetCurrentPrefabStage() == null;
++}
++
++[CustomEditor(typeof(AnxietyManager))]
++public sealed class AnxietyManagerEditor : Editor
++{
++    public override void OnInspectorGUI()
++    {
++        DrawDefaultInspector();
++        if (!Application.isPlaying) return;
++        AnxietyManager anxiety = (AnxietyManager)target;
++        EditorGUILayout.Space();
++        EditorGUILayout.LabelField("目前焦慮", anxiety.Value.ToString("F1"));
++        anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
++        EditorGUILayout.BeginHorizontal();
++        foreach (int value in new[] { 0, 40, 70, 100 })
++            if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
++        EditorGUILayout.EndHorizontal();
++        EditorGUILayout.HelpBox("只供 Play 模式驗收。取消固定後恢復正常焦慮增減。下方切換使用現有 Scene，不修改 Build Settings 或正式器材入口。", MessageType.Info);
++        if (GUILayout.Button("測試切換：現有 Treadmill Scene")) LoadForTesting("Assets/Scenes/Treadmill.unity");
++        if (GUILayout.Button("測試返回：現有 gym Scene")) LoadForTesting("Assets/Scenes/gym.unity");
++    }
++    private static void LoadForTesting(string path)
++    {
++        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null)
++            EditorSceneManager.LoadSceneInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
++        else Debug.LogWarning("找不到既有測試場景：" + path);
++    }
+ }
+ 
+ [CustomEditor(typeof(GymProgressManager))]
+--- before/Assets/script/GymCore/AnxietyEffectsController.cs
++++ after/Assets/script/GymCore/AnxietyEffectsController.cs
+@@ -1,23 +1,39 @@
+ using System;
+ using UnityEngine;
+ using UnityEngine.Rendering;
++using UnityEngine.SceneManagement;
+ 
+ namespace FinalProject.Gym.Core
+ {
++    [DisallowMultipleComponent]
+     public sealed class AnxietyEffectsController : MonoBehaviour
+     {
+-        [SerializeField] private Camera targetCamera;
++        [SerializeField, Tooltip("Optional gameplay camera. Empty: choose a camera in the active scene.")]
++        private Camera targetCamera;
+         [SerializeField] private bool shakeEnabled = true;
+         [SerializeField] private bool reduceMotion;
+-        [SerializeField, Range(0f, 0.1f)] private float maximumShake = 0.025f;
++        [SerializeField] private AnxietyShakeProfile shakeProfile = new AnxietyShakeProfile();
+         [SerializeField, Range(1f, 30f)] private float shakeFrequency = 12f;
++        [SerializeField, Min(0.1f)] private float perspectiveReferenceDepth = 10f;
+         private GymGameBridge bridge;
++        private AnxietyManager anxiety;
+         private AnxietyVignetteGraphic vignette;
+         private Camera appliedCamera;
+         private Matrix4x4 originalMatrix;
++        private bool originalWasAutomatic;
+         private bool matrixApplied;
++        private bool ownsService;
++        private bool configured;
++        private bool applicationPaused;
++        private float amplitude;
++        private float phase;
++        private float nextCameraCheck;
++        public static AnxietyEffectsController Instance { get; private set; }
+         public event Action<float> OptionalDistortionIntensityChanged;
+         public float Intensity { get; private set; }
++        public float AnxietyNormalized => anxiety != null ? anxiety.AnxietyNormalized : 0f;
++        public Vector2 OffsetAt720Pixels { get; private set; }
++        public Camera GameplayCamera => targetCamera;
+         public float OptionalDistortionIntensity => reduceMotion ? 0f : Intensity;
+         public bool ReduceMotion
+         {
+@@ -26,69 +42,177 @@
+             {
+                 if (reduceMotion == value) return;
+                 reduceMotion = value;
+-                if (value) RestoreCamera();
++                if (value) { RestoreCamera(); OffsetAt720Pixels = Vector2.zero; }
+                 OptionalDistortionIntensityChanged?.Invoke(OptionalDistortionIntensity);
+             }
+         }
+ 
+-        public void Bind(GymGameBridge context, AnxietyVignetteGraphic graphic)
+-        {
+-            bridge = context; vignette = graphic;
+-            if (targetCamera == null) targetCamera = Camera.main;
+-        }
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++        private static void ResetStatic() { Instance = null; }
++
++        public static AnxietyEffectsController EnsureInstance(GymGameManager game)
++        {
++            AnxietyEffectsController effects = game.GetComponent<AnxietyEffectsController>();
++            return effects != null ? effects : game.gameObject.AddComponent<AnxietyEffectsController>();
++        }
++
++        // Scene components are Inspector presets. Only the component on the existing
++        // persistent GymGameManager subscribes to rendering, including after the gym unloads.
++        public void Bind(GymGameBridge context, AnxietyVignetteGraphic graphic, AnxietyEffectsController preset = null)
++        {
++            bridge = context;
++            if (vignette != null && vignette != graphic) vignette.SetIntensity(0f);
++            vignette = graphic;
++            anxiety = context.Anxiety;
++            if (preset != null && preset != this)
++            {
++                shakeProfile = (preset.shakeProfile ?? new AnxietyShakeProfile()).NormalizedCopy();
++                shakeEnabled = preset.shakeEnabled;
++                shakeFrequency = preset.shakeFrequency;
++                perspectiveReferenceDepth = preset.perspectiveReferenceDepth;
++                targetCamera = preset.targetCamera;
++                if (!configured) reduceMotion = preset.reduceMotion;
++            }
++            configured = true;
++            RebindCamera();
++        }
++
++        public void Unbind(GymGameBridge context)
++        {
++            if (bridge != context) return;
++            if (vignette != null) vignette.SetIntensity(0f);
++            vignette = null;
++            bridge = null; // Keep shared anxiety/effects alive for standalone minigame scenes.
++            RestoreCamera();
++        }
++
+         private void OnEnable()
+         {
++            if (!Application.isPlaying || GetComponent<GymGameManager>() == null) return;
++            if (Instance != null && Instance != this) return;
++            ownsService = true;
++            Instance = this;
++            shakeProfile = (shakeProfile ?? new AnxietyShakeProfile()).NormalizedCopy();
++            anxiety = GetComponent<AnxietyManager>();
+             RenderPipelineManager.beginCameraRendering += BeginSrp;
+             RenderPipelineManager.endCameraRendering += EndSrp;
+             Camera.onPreCull += BeginBuiltin;
+             Camera.onPostRender += EndBuiltin;
+-        }
++            SceneManager.sceneLoaded += SceneLoaded;
++            SceneManager.activeSceneChanged += ActiveSceneChanged;
++            SceneManager.sceneUnloaded += SceneUnloaded;
++            RebindCamera();
++        }
++
++        private void SceneLoaded(Scene scene, LoadSceneMode mode)
++        {
++            RestoreCamera(); RebindCamera();
++        }
++        private void ActiveSceneChanged(Scene before, Scene after) { RestoreCamera(); RebindCamera(); }
++        private void SceneUnloaded(Scene scene) { RestoreCamera(); RebindCamera(); }
++
++        public void RebindCamera()
++        {
++            if (!ownsService) return;
++            Scene active = SceneManager.GetActiveScene();
++            Camera chosen = null;
++            foreach (AnxietyGameplayCamera binding in FindObjectsByType<AnxietyGameplayCamera>(FindObjectsSortMode.None))
++                if (binding.gameObject.scene == active && binding.isActiveAndEnabled && Usable(binding.Camera))
++                { chosen = binding.Camera; break; }
++            if (chosen == null && Usable(targetCamera) && targetCamera.gameObject.scene == active) chosen = targetCamera;
++            Camera main = Camera.main;
++            if (chosen == null && Usable(main) && main.gameObject.scene == active) chosen = main;
++            if (chosen == null)
++                foreach (Camera camera in Camera.allCameras)
++                    if (Usable(camera) && camera.gameObject.scene == active && (chosen == null || camera.depth < chosen.depth)) chosen = camera;
++            targetCamera = chosen;
++            nextCameraCheck = Time.unscaledTime + 0.5f;
++        }
++
++        private static bool Usable(Camera camera) => camera != null && camera.isActiveAndEnabled
++            && camera.cameraType == CameraType.Game && camera.targetTexture == null;
++
+         private void LateUpdate()
+         {
++            if (!ownsService) return;
++            if (anxiety == null) anxiety = GetComponent<AnxietyManager>();
++            if (Time.unscaledTime >= nextCameraCheck) RebindCamera();
++            bool suspended = applicationPaused || Time.timeScale <= 0f
++                || (bridge != null && bridge.isActiveAndEnabled && bridge.IsModal);
+             float previous = OptionalDistortionIntensity;
+-            float amount = 0f;
+-            if (bridge != null && bridge.isActiveAndEnabled && bridge.Anxiety != null && !bridge.IsModal)
+-                amount = Mathf.InverseLerp(bridge.Anxiety.Settings.tenseThreshold / 100f, 1f, bridge.Anxiety.AnxietyNormalized);
+-            Intensity = amount * amount;
++            float target = anxiety != null ? shakeProfile.Evaluate(anxiety.Value) : 0f;
++            amplitude = suspended ? 0f : shakeProfile.Smooth(amplitude, target, Time.unscaledDeltaTime);
++            Intensity = shakeProfile.maximumPixels > 0f ? Mathf.Clamp01(amplitude / shakeProfile.maximumPixels) : 0f;
++            phase += suspended ? 0f : Time.unscaledDeltaTime * shakeFrequency * Mathf.PI * 2f;
++            Vector2 noise = new Vector2(Mathf.Sin(phase + 0.4f * Mathf.Sin(phase * 0.31f)),
++                Mathf.Sin(phase * 1.17f + 1.3f));
++            OffsetAt720Pixels = shakeEnabled && !reduceMotion && !suspended
++                ? Vector2.ClampMagnitude(noise, 1f) * Mathf.Min(amplitude, shakeProfile.pixelLimit) : Vector2.zero;
++            if (suspended || reduceMotion || !shakeEnabled) RestoreCamera();
+             if (vignette != null) vignette.SetIntensity(Intensity);
+-            if (previous != OptionalDistortionIntensity) OptionalDistortionIntensityChanged?.Invoke(OptionalDistortionIntensity);
+-        }
++            if (!Mathf.Approximately(previous, OptionalDistortionIntensity)) OptionalDistortionIntensityChanged?.Invoke(OptionalDistortionIntensity);
++        }
++
+         private void BeginSrp(ScriptableRenderContext context, Camera camera) { ApplyCamera(camera); }
+         private void EndSrp(ScriptableRenderContext context, Camera camera) { if (camera == appliedCamera) RestoreCamera(); }
+         private void BeginBuiltin(Camera camera) { if (GraphicsSettings.currentRenderPipeline == null) ApplyCamera(camera); }
+         private void EndBuiltin(Camera camera) { if (GraphicsSettings.currentRenderPipeline == null && camera == appliedCamera) RestoreCamera(); }
++
+         private void ApplyCamera(Camera camera)
+         {
+-            if (bridge == null || !bridge.isActiveAndEnabled || camera != targetCamera || !shakeEnabled || reduceMotion || Intensity <= 0f) return;
++            if (!ownsService || camera != targetCamera || OffsetAt720Pixels.sqrMagnitude < 0.0001f) return;
+             RestoreCamera();
+-            float t = Time.unscaledTime * shakeFrequency;
+-            Vector3 offset = new Vector3(Mathf.PerlinNoise(t, 17.3f) * 2f - 1f,
+-                Mathf.PerlinNoise(53.1f, t) * 2f - 1f, 0f) * (maximumShake * Intensity);
++            float viewHeight = camera.orthographic ? camera.orthographicSize * 2f
++                : 2f * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * 0.5f) * perspectiveReferenceDepth;
++            Vector2 offset = OffsetAt720Pixels * (viewHeight / 720f);
+             appliedCamera = camera;
+             originalMatrix = camera.worldToCameraMatrix;
+-            camera.worldToCameraMatrix = Matrix4x4.Translate(-offset) * originalMatrix;
++            Matrix4x4 automatic = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) * camera.transform.worldToLocalMatrix;
++            originalWasAutomatic = true;
++            for (int i = 0; i < 16; i++)
++                if (Mathf.Abs(originalMatrix[i] - automatic[i]) > 0.00001f) { originalWasAutomatic = false; break; }
++            camera.worldToCameraMatrix = Matrix4x4.Translate(new Vector3(-offset.x, -offset.y, 0f)) * originalMatrix;
+             matrixApplied = true;
+         }
++
+         private void RestoreCamera()
+         {
+-            if (matrixApplied && appliedCamera != null) appliedCamera.worldToCameraMatrix = originalMatrix;
++            if (matrixApplied && appliedCamera != null)
++            {
++                if (originalWasAutomatic) appliedCamera.ResetWorldToCameraMatrix();
++                else appliedCamera.worldToCameraMatrix = originalMatrix;
++            }
+             matrixApplied = false;
+             appliedCamera = null;
+         }
++
++        private void OnApplicationPause(bool value) { applicationPaused = value; if (value) ClearImmediately(); }
+         private void OnDisable()
+         {
++            if (!ownsService) return;
+             RenderPipelineManager.beginCameraRendering -= BeginSrp;
+             RenderPipelineManager.endCameraRendering -= EndSrp;
+             Camera.onPreCull -= BeginBuiltin;
+             Camera.onPostRender -= EndBuiltin;
++            SceneManager.sceneLoaded -= SceneLoaded;
++            SceneManager.activeSceneChanged -= ActiveSceneChanged;
++            SceneManager.sceneUnloaded -= SceneUnloaded;
+             ClearImmediately();
+-        }
++            if (Instance == this) Instance = null;
++            ownsService = false;
++        }
++
+         public void ClearImmediately()
+         {
+-            RestoreCamera();
+-            Intensity = 0f;
++            RestoreCamera(); amplitude = 0f; Intensity = 0f; OffsetAt720Pixels = Vector2.zero;
+             if (vignette != null) vignette.SetIntensity(0f);
+             OptionalDistortionIntensityChanged?.Invoke(0f);
+         }
++
++        private void OnValidate()
++        {
++            shakeProfile = (shakeProfile ?? new AnxietyShakeProfile()).NormalizedCopy();
++            shakeFrequency = Mathf.Clamp(shakeFrequency, 1f, 30f);
++        }
+     }
+ }
+--- before/Assets/script/GymCore/AnxietyGameplayBackdrop.cs
++++ after/Assets/script/GymCore/AnxietyGameplayBackdrop.cs
+@@ -0,0 +1,55 @@
++using UnityEngine;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    // Decorative backdrop for overlay-only games. Never offsets timing bars, text or buttons.
++    public sealed class AnxietyGameplayBackdrop : MaskableGraphic
++    {
++        private Vector2 offset;
++        protected override void Awake() { base.Awake(); raycastTarget = false; color = new Color32(12, 27, 42, 255); }
++        private void LateUpdate()
++        {
++            AnxietyEffectsController effects = AnxietyEffectsController.Instance;
++            Vector2 next = effects != null ? effects.OffsetAt720Pixels : Vector2.zero;
++            if ((next - offset).sqrMagnitude < 0.0001f) return;
++            offset = next;
++            SetVerticesDirty();
++        }
++        protected override void OnPopulateMesh(VertexHelper mesh)
++        {
++            mesh.Clear();
++            Rect rect = rectTransform.rect;
++            Quad(mesh, rect.xMin, rect.yMin, rect.xMax, rect.yMax, color);
++            Canvas root = canvas != null ? canvas.rootCanvas : null;
++            float scale = root != null ? ((RectTransform)root.transform).rect.height / 720f : 1f;
++            scale = Mathf.Max(0.1f, scale);
++            float step = 56f * scale;
++            Vector2 shift = offset * scale;
++            Color32 grid = new Color32(68, 110, 137, 115);
++            for (float x = rect.xMin - step + shift.x; x < rect.xMax; x += step)
++                Quad(mesh, Mathf.Max(rect.xMin, x), rect.yMin, Mathf.Min(rect.xMax, x + 2f * scale), rect.yMax, grid);
++            for (float y = rect.yMin - step + shift.y; y < rect.yMax; y += step)
++                Quad(mesh, rect.xMin, Mathf.Max(rect.yMin, y), rect.xMax, Mathf.Min(rect.yMax, y + 2f * scale), grid);
++        }
++        private static void Quad(VertexHelper mesh, float x0, float y0, float x1, float y1, Color32 tint)
++        {
++            if (x1 <= x0 || y1 <= y0) return;
++            int start = mesh.currentVertCount;
++            mesh.AddVert(new Vector3(x0, y0), tint, Vector2.zero);
++            mesh.AddVert(new Vector3(x0, y1), tint, Vector2.zero);
++            mesh.AddVert(new Vector3(x1, y1), tint, Vector2.zero);
++            mesh.AddVert(new Vector3(x1, y0), tint, Vector2.zero);
++            mesh.AddTriangle(start, start + 1, start + 2); mesh.AddTriangle(start, start + 2, start + 3);
++        }
++        public static void EnsureOn(Transform background)
++        {
++            if (background == null || background.Find("AnxietyWorldBackdrop") != null) return;
++            RectTransform rect = (RectTransform)new GameObject("AnxietyWorldBackdrop", typeof(RectTransform)).transform;
++            rect.SetParent(background, false); rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
++            rect.offsetMin = rect.offsetMax = Vector2.zero;
++            rect.gameObject.AddComponent<AnxietyGameplayBackdrop>();
++            rect.SetAsFirstSibling();
++        }
++    }
++}
+--- before/Assets/script/GymCore/AnxietyGameplayBackdrop.cs.meta
++++ after/Assets/script/GymCore/AnxietyGameplayBackdrop.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 97c884499ab0441658aa421a4b8598c3--- before/Assets/script/GymCore/AnxietyGameplayCamera.cs
++++ after/Assets/script/GymCore/AnxietyGameplayCamera.cs
+@@ -0,0 +1,13 @@
++using UnityEngine;
++
++namespace FinalProject.Gym.Core
++{
++    // Optional explicit selection for untagged cameras or scenes with a separate UI camera.
++    [DisallowMultipleComponent, RequireComponent(typeof(Camera))]
++    public sealed class AnxietyGameplayCamera : MonoBehaviour
++    {
++        public Camera Camera => GetComponent<Camera>();
++        private void OnEnable() { if (AnxietyEffectsController.Instance != null) AnxietyEffectsController.Instance.RebindCamera(); }
++        private void OnDisable() { if (AnxietyEffectsController.Instance != null) AnxietyEffectsController.Instance.RebindCamera(); }
++    }
++}
+--- before/Assets/script/GymCore/AnxietyGameplayCamera.cs.meta
++++ after/Assets/script/GymCore/AnxietyGameplayCamera.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: def335471df774531a08e694ebde4911--- before/Assets/script/GymCore/AnxietyManager.cs
++++ after/Assets/script/GymCore/AnxietyManager.cs
+@@ -9,6 +9,9 @@
+         [SerializeField] private AnxietySettings settings = new AnxietySettings();
+         [SerializeField] private bool freezeDuringMinigames = true;
+         private AnxietyModel model;
++#if UNITY_EDITOR
++        public bool HoldValueForEditorTesting { get; set; }
++#endif
+         public event Action<float> OnAnxietyChanged;
+         public float Value => Model.Value;
+         public float AnxietyNormalized => Model.Normalized;
+@@ -17,6 +20,9 @@
+         private AnxietyModel Model => model ?? (model = new AnxietyModel(settings));
+         private void Update()
+         {
++#if UNITY_EDITOR
++            if (HoldValueForEditorTesting) return;
++#endif
+             GymGameBridge bridge = GymGameBridge.Instance;
+             if (bridge == null) return;
+             bool suspended = bridge.IsModal || (freezeDuringMinigames && bridge.IsMinigameActive);
+--- before/Assets/script/GymCore/AnxietyShakeProfile.cs
++++ after/Assets/script/GymCore/AnxietyShakeProfile.cs
+@@ -0,0 +1,52 @@
++using System;
++
++namespace FinalProject.Gym.Core
++{
++    // Pixel amplitudes at a 720-pixel reference height, independent of camera zoom.
++    [Serializable]
++    public sealed class AnxietyShakeProfile
++    {
++        public float startThreshold = 30f;
++        public float highThreshold = 60f;
++        public float extremeThreshold = 80f;
++        public float tensePixels = 4f;
++        public float highPixels = 10f;
++        public float extremePixels = 18f;
++        public float maximumPixels = 26f;
++        public float pixelLimit = 32f;
++        public float responseSeconds = 0.18f;
++
++        public AnxietyShakeProfile NormalizedCopy()
++        {
++            AnxietyShakeProfile p = (AnxietyShakeProfile)MemberwiseClone();
++            p.startThreshold = Clamp(p.startThreshold, 1f, 97f, 30f);
++            p.highThreshold = Clamp(p.highThreshold, p.startThreshold + 1f, 98f, 60f);
++            p.extremeThreshold = Clamp(p.extremeThreshold, p.highThreshold + 1f, 99f, 80f);
++            p.pixelLimit = Clamp(p.pixelLimit, 0f, 60f, 32f);
++            p.tensePixels = Clamp(p.tensePixels, 0f, p.pixelLimit, 4f);
++            p.highPixels = Clamp(p.highPixels, p.tensePixels, p.pixelLimit, 10f);
++            p.extremePixels = Clamp(p.extremePixels, p.highPixels, p.pixelLimit, 18f);
++            p.maximumPixels = Clamp(p.maximumPixels, p.extremePixels, p.pixelLimit, 26f);
++            p.responseSeconds = Clamp(p.responseSeconds, 0.01f, 2f, 0.18f);
++            return p;
++        }
++
++        public float Evaluate(float anxiety)
++        {
++            if (float.IsNaN(anxiety) || anxiety < startThreshold) return 0f;
++            if (anxiety < highThreshold) return Lerp(tensePixels, highPixels, (anxiety - startThreshold) / (highThreshold - startThreshold));
++            if (anxiety < extremeThreshold) return Lerp(highPixels, extremePixels, (anxiety - highThreshold) / (extremeThreshold - highThreshold));
++            return Lerp(extremePixels, maximumPixels, (Math.Min(100f, anxiety) - extremeThreshold) / (100f - extremeThreshold));
++        }
++
++        public float Smooth(float previous, float target, float seconds)
++        {
++            if (float.IsNaN(seconds) || seconds <= 0f) return previous;
++            return Lerp(previous, target, (float)(1d - Math.Exp(-seconds / responseSeconds)));
++        }
++
++        private static float Lerp(float a, float b, float t) => a + (b - a) * Math.Max(0f, Math.Min(1f, t));
++        private static float Clamp(float value, float min, float max, float fallback)
++            => Math.Max(min, Math.Min(max, float.IsNaN(value) || float.IsInfinity(value) ? fallback : value));
++    }
++}
+--- before/Assets/script/GymCore/AnxietyShakeProfile.cs.meta
++++ after/Assets/script/GymCore/AnxietyShakeProfile.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 5c330455ee9c74449830a5026c3fc374--- before/Assets/script/GymCore/GymCoreFactory.cs
++++ after/Assets/script/GymCore/GymCoreFactory.cs
+@@ -93,29 +93,31 @@
+             toggle.isOn = false;
+             return toggle;
+         }
+-        private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
++        internal static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
+         {
+             RectTransform rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+             rect.SetParent(parent, false); rect.anchorMin = min; rect.anchorMax = max;
+             rect.offsetMin = rect.offsetMax = Vector2.zero;
+             return rect;
+         }
+-        private static RectTransform Panel(string name, Transform parent, Vector2 min, Vector2 max, Color color)
++        internal static RectTransform Panel(string name, Transform parent, Vector2 min, Vector2 max, Color color)
+         {
+             RectTransform rect = Rect(name, parent, min, max);
+             Image image = rect.gameObject.AddComponent<Image>(); image.color = color;
+             image.raycastTarget = name == "FriendlyDialogue" || name == "VictoryPanel";
+             return rect;
+         }
+-        private static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
++        internal static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
+         {
+             TMP_Text label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
+             label.font = TMP_Settings.defaultFontAsset; label.text = text; label.fontSize = size;
+             label.enableAutoSizing = true; label.fontSizeMin = size * 0.65f; label.fontSizeMax = size;
++            label.textWrappingMode = TextWrappingModes.Normal;
++            label.margin = new Vector4(4f, 3f, 4f, 3f);
+             label.alignment = TextAlignmentOptions.Center; label.raycastTarget = false;
+             return label;
+         }
+-        private static Button Button(string name, Transform parent, string text, Vector2 min, Vector2 max)
++        internal static Button Button(string name, Transform parent, string text, Vector2 min, Vector2 max)
+         {
+             RectTransform rect = Panel(name, parent, min, max, new Color32(39, 100, 110, 255));
+             Image image = rect.GetComponent<Image>(); image.raycastTarget = true;
+--- before/Assets/script/GymCore/GymCoreUI.cs
++++ after/Assets/script/GymCore/GymCoreUI.cs
+@@ -26,7 +26,159 @@
+         public Button restartButton;
+         public ThoughtBubbleUI thoughtUI;
+         public AnxietyVignetteGraphic vignette;
++        [Tooltip("Apply the non-overlapping layout in Play mode, including an older saved core Canvas.")]
++        public bool useResponsiveLayout = true;
++        public GameObject interactionPanel;
++        public TMP_Text interactionText;
++        public GameObject equipmentPanel;
++        public TMP_Text equipmentTitle;
++        public TMP_Text equipmentDescription;
++        public Button equipmentCompleteButton;
++        public Button equipmentReturnButton;
+         private TMP_FontAsset generatedFont;
++        private GymGameBridge bridge;
++        private GymGameManager game;
++        private bool ownsPresentation;
++        private bool previousPrompt;
++        private bool previousMinigame;
++        private readonly Vector3[] corners = new Vector3[4];
++
++        public void Bind(GymGameBridge context)
++        {
++            ReleasePresentation();
++            bridge = context; game = context.Game;
++            EnsureViews();
++            if (useResponsiveLayout) ApplyLayout();
++            ApplyFont();
++            previousPrompt = game.UseExternalInteractionPrompt;
++            previousMinigame = game.UseExternalMiniGameUI;
++            game.UseExternalInteractionPrompt = interactionPanel != null && interactionText != null;
++            game.UseExternalMiniGameUI = equipmentPanel != null && equipmentTitle != null && equipmentDescription != null
++                && equipmentCompleteButton != null && equipmentReturnButton != null;
++            ownsPresentation = true;
++            if (equipmentCompleteButton != null) equipmentCompleteButton.onClick.AddListener(CompleteEquipment);
++            if (equipmentReturnButton != null) equipmentReturnButton.onClick.AddListener(ReturnEquipment);
++            RefreshPresentation();
++        }
++
++        private void EnsureViews()
++        {
++            Color tint = new Color32(19, 36, 51, 245);
++            if (interactionPanel == null)
++            {
++                RectTransform panel = GymCoreFactory.Panel("EquipmentPrompt", transform, new Vector2(0.22f, 0.025f), new Vector2(0.78f, 0.11f), tint);
++                interactionPanel = panel.gameObject;
++                interactionText = GymCoreFactory.Label("Prompt", panel, string.Empty, new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.98f), 24f);
++            }
++            if (equipmentPanel == null)
++            {
++                RectTransform root = GymCoreFactory.Rect("EquipmentMinigame", transform, Vector2.zero, Vector2.one);
++                equipmentPanel = root.gameObject;
++                AnxietyGameplayBackdrop.EnsureOn(root);
++                RectTransform panel = GymCoreFactory.Panel("Panel", root, new Vector2(0.22f, 0.16f), new Vector2(0.78f, 0.82f), tint);
++                equipmentTitle = GymCoreFactory.Label("Title", panel, string.Empty, new Vector2(0.05f, 0.74f), new Vector2(0.95f, 0.96f), 34f);
++                equipmentDescription = GymCoreFactory.Label("Instructions", panel, string.Empty, new Vector2(0.08f, 0.42f), new Vector2(0.92f, 0.73f), 25f);
++                equipmentCompleteButton = GymCoreFactory.Button("Complete", panel, "完成訓練並返回健身房", new Vector2(0.12f, 0.22f), new Vector2(0.88f, 0.36f));
++                equipmentReturnButton = GymCoreFactory.Button("Return", panel, "返回健身房", new Vector2(0.12f, 0.045f), new Vector2(0.88f, 0.185f));
++                root.SetAsFirstSibling();
++            }
++        }
++
++        private void ApplyLayout()
++        {
++            Canvas canvas = GetComponent<Canvas>();
++            if (canvas != null) { canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 280; }
++            CanvasScaler scaler = GetComponent<CanvasScaler>();
++            if (scaler != null)
++            {
++                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
++                scaler.referenceResolution = new Vector2(1280f, 720f); scaler.matchWidthOrHeight = 0.5f;
++            }
++            Place(progressPanel, new Vector2(0.012f, 0.64f), new Vector2(0.25f, 0.985f));
++            Place(choicePanel, new Vector2(0.72f, 0.38f), new Vector2(0.985f, 0.66f));
++            Place(interactionPanel, new Vector2(0.22f, 0.025f), new Vector2(0.78f, 0.11f));
++            if (thoughtUI != null)
++            {
++                // A nested Canvas saved at 100x100 must stretch over its parent before anchoring text.
++                Place(thoughtUI.gameObject, Vector2.zero, Vector2.one);
++                thoughtUI.transform.localScale = Vector3.one;
++                Canvas thoughts = thoughtUI.GetComponent<Canvas>();
++                if (thoughts != null) thoughts.overrideSorting = false;
++                Transform panel = thoughtUI.transform.Find("ThoughtPanel");
++                if (panel != null) Place(panel.gameObject, new Vector2(0.26f, 0.15f), new Vector2(0.70f, 0.32f));
++            }
++            foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true))
++            {
++                label.textWrappingMode = TextWrappingModes.Normal;
++                label.enableAutoSizing = true;
++                label.fontSizeMin = Mathf.Min(label.fontSizeMin, 14f);
++                label.margin = new Vector4(4f, 3f, 4f, 3f);
++                label.raycastTarget = false;
++            }
++        }
++
++        private static void Place(GameObject target, Vector2 min, Vector2 max)
++        {
++            if (target == null || !(target.transform is RectTransform rect)) return;
++            rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero;
++        }
++
++        private void LateUpdate() { RefreshPresentation(); }
++        private void RefreshPresentation()
++        {
++            if (!ownsPresentation || bridge == null || !bridge.isActiveAndEnabled || game == null) return;
++            bool minigame = bridge.IsMinigameActive;
++            bool modal = bridge.IsModal;
++            bool legacy = minigame && !game.IsSquatMiniGameOpen;
++            if (equipmentPanel != null) equipmentPanel.SetActive(legacy);
++            if (legacy)
++            {
++                if (equipmentTitle != null) equipmentTitle.text = game.ActiveEquipmentName + "訓練";
++                if (equipmentDescription != null) equipmentDescription.text = game.ActiveEquipmentDescription;
++            }
++            if (interactionPanel != null) interactionPanel.SetActive(!minigame && !modal && !string.IsNullOrEmpty(game.InteractionPrompt));
++            if (interactionText != null) interactionText.text = game.InteractionPrompt;
++            // Final display arbitration after keyboard input: no one-frame flash over a modal/minigame.
++            if (minigame || modal)
++            {
++                if (choicePanel != null) choicePanel.SetActive(false);
++                if (thoughtUI != null) thoughtUI.Hide();
++                if (progressPanel != null) progressPanel.SetActive(false);
++            }
++        }
++
++        // World labels yield to reserved readable HUD/message regions, while the E prompt keeps the equipment name.
++        public bool OccludesScreenRect(Rect guiRect)
++        {
++            if (!ownsPresentation) return false;
++            return Overlaps(progressPanel, guiRect) || Overlaps(choicePanel, guiRect) || Overlaps(interactionPanel, guiRect)
++                || (anxietyText != null && Overlaps(anxietyText.transform.parent.gameObject, guiRect))
++                || (reduceMotionToggle != null && Overlaps(reduceMotionToggle.gameObject, guiRect))
++                || (thoughtUI != null && thoughtUI.IsVisible && thoughtUI.transform.Find("ThoughtPanel") != null
++                    && Overlaps(thoughtUI.transform.Find("ThoughtPanel").gameObject, guiRect));
++        }
++        private bool Overlaps(GameObject panel, Rect guiRect)
++        {
++            if (panel == null || !panel.activeInHierarchy || !(panel.transform is RectTransform rect)) return false;
++            rect.GetWorldCorners(corners);
++            Rect screen = new Rect(corners[0].x, Screen.height - corners[2].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
++            return screen.Overlaps(guiRect);
++        }
++        private void CompleteEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.CompleteActivePlaceholder(); }
++        private void ReturnEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.ReturnFromPlaceholder(); }
++        private void ReleasePresentation()
++        {
++            if (equipmentCompleteButton != null) equipmentCompleteButton.onClick.RemoveListener(CompleteEquipment);
++            if (equipmentReturnButton != null) equipmentReturnButton.onClick.RemoveListener(ReturnEquipment);
++            if (ownsPresentation && game != null)
++            { game.UseExternalInteractionPrompt = previousPrompt; game.UseExternalMiniGameUI = previousMinigame; }
++            ownsPresentation = false;
++        }
++        private void OnDisable() { ReleasePresentation(); HideWindows(); }
++        private void OnEnable()
++        {
++            if (Application.isPlaying && bridge != null && bridge.isActiveAndEnabled && !ownsPresentation) Bind(bridge);
++        }
+ 
+         public void HideWindows()
+         {
+@@ -34,6 +186,8 @@
+             if (dialoguePanel != null) dialoguePanel.SetActive(false);
+             if (victoryPanel != null) victoryPanel.SetActive(false);
+             if (thoughtUI != null) thoughtUI.Hide();
++            if (interactionPanel != null) interactionPanel.SetActive(false);
++            if (equipmentPanel != null) equipmentPanel.SetActive(false);
+         }
+         public void ApplyFont()
+         {
+@@ -49,6 +203,7 @@
+             }
+             TMP_FontAsset font = chineseFont != null ? chineseFont : generatedFont;
+             if (font != null) foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true)) text.font = font;
++            if (font != null && thoughtUI != null) thoughtUI.SetFont(font);
+         }
+         private void OnDestroy()
+         {
+--- before/Assets/script/GymCore/GymGameBridge.cs
++++ after/Assets/script/GymCore/GymGameBridge.cs
+@@ -34,6 +34,7 @@
+         public AnxietyManager Anxiety { get; private set; }
+         public NPCDialogueController Dialogue { get; private set; }
+         public AnxietyEffectsController Effects { get; private set; }
++        public GymCoreUI UI => ui;
+         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
+         public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
+         public bool IsPaused => paused || Time.timeScale <= 0f;
+@@ -78,8 +79,9 @@
+             ui.gameObject.SetActive(true);
+             ui.ApplyFont();
+             Dialogue = GetOrAdd<NPCDialogueController>();
+-            Effects = GetOrAdd<AnxietyEffectsController>();
+-            Effects.Bind(this, ui.vignette);
++            Effects = AnxietyEffectsController.EnsureInstance(Game);
++            Effects.Bind(this, ui.vignette, GetComponent<AnxietyEffectsController>());
++            ui.Bind(this);
+             Dialogue.Bind(this, ui);
+             GetOrAdd<AnxietyHUD>().Bind(this, ui);
+             GetOrAdd<GymProgressHUD>().Bind(this, ui);
+@@ -100,21 +102,27 @@
+             List<NPCWander2D> candidates = new List<NPCWander2D>();
+             if (veteranCandidates != null)
+                 foreach (NPCWander2D candidate in veteranCandidates) if (candidate != null && !candidates.Contains(candidate)) candidates.Add(candidate);
++            bool explicitCandidates = candidates.Count > 0;
+             if (candidates.Count == 0)
+             {
+                 foreach (NPCWander2D candidate in FindObjectsByType<NPCWander2D>(FindObjectsSortMode.None))
+                     if (candidate.gameObject.scene == gameObject.scene) candidates.Add(candidate);
+-                if (player != null) candidates.Sort((a, b) => Vector2.SqrMagnitude((Vector2)(a.transform.position - player.transform.position))
+-                    .CompareTo(Vector2.SqrMagnitude((Vector2)(b.transform.position - player.transform.position))));
++                candidates.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+             }
+             foreach (GymVeteranNPC veteran in FindObjectsByType<GymVeteranNPC>(FindObjectsSortMode.None))
+                 if (veteran.gameObject.scene == gameObject.scene) veteran.Initialize(this);
++            // Choose across the map instead of always promoting the NPCs nearest the right-side player spawn.
++            int desired = Mathf.Min(veteranCount, candidates.Count);
+             for (int i = 0; i < candidates.Count && veterans.Count < veteranCount; i++)
+             {
+-                GymVeteranNPC veteran = candidates[i].GetComponent<GymVeteranNPC>();
++                int index = i;
++                if (!explicitCandidates && i < desired)
++                    index = desired == 1 ? candidates.Count / 2
++                        : Mathf.RoundToInt(i * (candidates.Count - 1f) / (desired - 1f));
++                GymVeteranNPC veteran = candidates[index].GetComponent<GymVeteranNPC>();
+                 if (veteran == null)
+                 {
+-                    veteran = candidates[i].gameObject.AddComponent<GymVeteranNPC>();
++                    veteran = candidates[index].gameObject.AddComponent<GymVeteranNPC>();
+                     veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed);
+                 }
+                 if (veteran.enabled) veteran.Initialize(this);
+@@ -180,7 +188,7 @@
+             StopAllCoroutines();
+             if (Dialogue != null) Dialogue.Cancel();
+             if (ui != null) { ui.HideWindows(); ui.gameObject.SetActive(false); }
+-            if (Effects != null) Effects.ClearImmediately();
++            if (Effects != null) Effects.Unbind(this);
+             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
+             veterans.Clear();
+             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null)
+--- before/Assets/script/GymCore/GymVeteranNPC.cs
++++ after/Assets/script/GymCore/GymVeteranNPC.cs
+@@ -48,7 +48,7 @@
+             visual = GetComponentInChildren<SpriteRenderer>();
+             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
+             model = new VeteranApproachModel(settings);
+-            home = body.position;
++            home = wander != null ? wander.HomePosition : body.position;
+             originalWanderEnabled = wander != null && wander.enabled;
+             if (wander != null)
+             {
+@@ -78,7 +78,7 @@
+                 return;
+             }
+             model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false);
+-            if (State == VeteranState.Wandering)
++            if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
+             {
+                 ReleaseMovement();
+                 return;
+@@ -98,7 +98,7 @@
+ 
+         public bool BeginTalk() => CanTalk && model.BeginTalk();
+         public void Dismiss() { if (model != null) model.Dismiss(); }
+-        public void ResetForNewRound() { if (model != null) { model.Reset(); if (body != null) home = body.position; ReleaseMovement(); } }
++        public void ResetForNewRound() { if (model != null) { model.Reset(); ReleaseMovement(); } }
+ 
+         public void Unbind()
+         {
+@@ -120,10 +120,9 @@
+         {
+             if (!ownsMovement) return;
+             ownsMovement = false;
+-            if (body != null) home = body.position;
+             if (wander != null)
+             {
+-                // A timed-out return must not strand a veteran outside its old wander circle.
++                // Resume in the original patrol, including a gradual return after a timed-out approach.
+                 wander.RestartWanderingAtCurrentPosition();
+                 wander.enabled = originalWanderEnabled;
+             }
+--- before/Assets/script/GymCore/TreadmillPresentationLayout.cs
++++ after/Assets/script/GymCore/TreadmillPresentationLayout.cs
+@@ -0,0 +1,77 @@
++using TMPro;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    // Presentation only: the existing A/D input, stamina, score, buttons and events remain owned by TreadmillGame.
++    [DisallowMultipleComponent, RequireComponent(typeof(TreadmillGame))]
++    public sealed class TreadmillPresentationLayout : MonoBehaviour
++    {
++        private TMP_Text baseTitle;
++        private bool baseTitleWasEnabled;
++        private TreadmillGame game;
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
++        private static void Register()
++        {
++            SceneManager.sceneLoaded -= SceneLoaded;
++            SceneManager.sceneLoaded += SceneLoaded;
++        }
++        private static void SceneLoaded(Scene scene, LoadSceneMode mode)
++        {
++            foreach (TreadmillGame treadmill in FindObjectsByType<TreadmillGame>(FindObjectsSortMode.None))
++                if (treadmill.gameObject.scene == scene && treadmill.GetComponent<TreadmillPresentationLayout>() == null)
++                    treadmill.gameObject.AddComponent<TreadmillPresentationLayout>();
++        }
++        private void Start()
++        {
++            game = GetComponent<TreadmillGame>();
++            Canvas canvas = game.resultText != null ? game.resultText.canvas : null;
++            if (canvas == null) return;
++            CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
++            if (scaler != null)
++            {
++                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
++                scaler.referenceResolution = new Vector2(1280f, 720f); scaler.matchWidthOrHeight = 0.5f;
++            }
++            AnxietyGameplayBackdrop.EnsureOn(canvas.transform);
++            Place(game.progressBar != null ? game.progressBar.transform : null, new Vector2(0.22f, 0.66f), new Vector2(0.78f, 0.73f));
++            Place(game.staminaBar != null ? game.staminaBar.transform : null, new Vector2(0.22f, 0.53f), new Vector2(0.78f, 0.60f));
++            Place(game.resultText != null ? game.resultText.transform : null, new Vector2(0.22f, 0.75f), new Vector2(0.78f, 0.86f));
++            foreach (TMP_Text text in canvas.GetComponentsInChildren<TMP_Text>(true))
++            {
++                text.textWrappingMode = TextWrappingModes.Normal;
++                text.enableAutoSizing = true; text.fontSizeMin = 14f; text.fontSizeMax = Mathf.Max(20f, Mathf.Min(34f, text.fontSize));
++                text.margin = new Vector4(6f, 4f, 6f, 4f); text.raycastTarget = false;
++                if (text.name == "RulesText") Place(text.transform, new Vector2(0.13f, 0.09f), new Vector2(0.87f, 0.25f));
++                if (text.name == "Treadmill")
++                {
++                    Place(text.transform, new Vector2(0.15f, 0.88f), new Vector2(0.85f, 0.97f));
++                    if (text.transform.parent == canvas.transform) { baseTitle = text; baseTitleWasEnabled = text.enabled; }
++                }
++            }
++            PlaceButtons(game.startPanel);
++            PlaceButtons(game.retryButton);
++        }
++        private static void PlaceButtons(GameObject panel)
++        {
++            if (panel == null) return;
++            foreach (Button button in panel.GetComponentsInChildren<Button>(true))
++                Place(button.transform, new Vector2(0.32f, 0.32f), new Vector2(0.68f, 0.43f));
++        }
++        private static void Place(Transform transform, Vector2 min, Vector2 max)
++        {
++            if (!(transform is RectTransform rect)) return;
++            rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero;
++        }
++        private void LateUpdate()
++        {
++            if (baseTitle == null || game == null) return;
++            baseTitle.enabled = baseTitleWasEnabled && !(game.startPanel != null && game.startPanel.activeInHierarchy)
++                && !(game.retryButton != null && game.retryButton.activeInHierarchy);
++        }
++        private void OnDisable() { if (baseTitle != null) baseTitle.enabled = baseTitleWasEnabled; }
++    }
++}
+--- before/Assets/script/GymCore/TreadmillPresentationLayout.cs.meta
++++ after/Assets/script/GymCore/TreadmillPresentationLayout.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: c5d018d4327044d2aeca0d61a96e225c
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- before/Assets/script/GymEquipmentInteractable.cs
++++ after/Assets/script/GymEquipmentInteractable.cs
+@@ -8,7 +8,7 @@
+ 
+     private void OnGUI()
+     {
+-        if (GymGameManager.Instance != null && GymGameManager.Instance.IsSquatMiniGameOpen)
++        if (GymGameManager.Instance != null && (GymGameManager.Instance.IsMiniGameOpen || GymGameManager.Instance.InteractionsBlocked))
+         {
+             return;
+         }
+@@ -25,7 +25,13 @@
+             return;
+         }
+ 
+-        Rect labelRect = new Rect(screenPosition.x - 100f, Screen.height - screenPosition.y - 42f, 200f, 28f);
++        if (screenPosition.x < 0f || screenPosition.x > Screen.width || screenPosition.y < 0f || screenPosition.y > Screen.height) return;
++
++        float labelWidth = Mathf.Min(200f, Mathf.Max(1f, Screen.width - 16f));
++        Rect labelRect = new Rect(Mathf.Clamp(screenPosition.x - labelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - labelWidth - 8f)),
++            Mathf.Clamp(Screen.height - screenPosition.y - 42f, 8f, Mathf.Max(8f, Screen.height - 36f)), labelWidth, 28f);
++        FinalProject.Gym.Core.GymGameBridge core = FinalProject.Gym.Core.GymGameBridge.Instance;
++        if (core != null && core.UI != null && core.UI.OccludesScreenRect(labelRect)) return;
+         GUIStyle style = new GUIStyle(GUI.skin.label)
+         {
+             alignment = TextAnchor.MiddleCenter,
+--- before/Assets/script/GymGameManager.cs
++++ after/Assets/script/GymGameManager.cs
+@@ -9,6 +9,11 @@
+     public bool IsMiniGameOpen { get; private set; }
+     public bool InteractionsBlocked { get; set; }
+     public bool UseExternalHud { get; set; }
++    public bool UseExternalInteractionPrompt { get; set; }
++    public bool UseExternalMiniGameUI { get; set; }
++    public string InteractionPrompt => interactionPrompt;
++    public string ActiveEquipmentName => activeEquipment != null ? activeEquipment.displayName : string.Empty;
++    public string ActiveEquipmentDescription => activeEquipment != null ? activeEquipment.description : string.Empty;
+     private GymProgressManager progress;
+     public GymProgressManager Progress
+     {
+@@ -125,13 +130,13 @@
+     {
+         if (IsMiniGameOpen)
+         {
+-            if (!IsSquatMiniGameOpen) DrawMiniGame();
++            if (!IsSquatMiniGameOpen && !UseExternalMiniGameUI) DrawMiniGame();
+             return;
+         }
+ 
+         if (!UseExternalHud) DrawProgressHud();
+ 
+-        if (!InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
++        if (!UseExternalInteractionPrompt && !InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
+         {
+             GUIStyle promptStyle = new GUIStyle(GUI.skin.box)
+             {
+@@ -198,14 +203,25 @@
+ 
+         if (GUI.Button(completeButton, "完成訓練並返回健身房"))
+         {
+-            Progress.CompleteStation(activeEquipment.equipmentId);
++            CompleteActivePlaceholder();
++        }
++
++        if (GUI.Button(returnButton, "返回健身房"))
++        {
+             CloseMiniGame();
+         }
+-
+-        if (GUI.Button(returnButton, "返回健身房"))
+-        {
+-            CloseMiniGame();
+-        }
++    }
++
++    // Presentation adapters retain the exact existing placeholder completion/return behavior.
++    public void CompleteActivePlaceholder()
++    {
++        if (!IsMiniGameOpen || IsSquatMiniGameOpen || activeEquipment == null) return;
++        Progress.CompleteStation(activeEquipment.equipmentId);
++        CloseMiniGame();
++    }
++    public void ReturnFromPlaceholder()
++    {
++        if (IsMiniGameOpen && !IsSquatMiniGameOpen) CloseMiniGame();
+     }
+ 
+     private void CloseMiniGame()
+--- before/Assets/script/NPC/NPCPhysics2D.cs
++++ after/Assets/script/NPC/NPCPhysics2D.cs
+@@ -38,13 +38,16 @@
+         }
+ 
+         public static bool CanStand(Vector2 position, float radius, Collider2D area, LayerMask obstacles,
+-            Collider2D[] results, Rigidbody2D self = null)
++            Collider2D[] results, Rigidbody2D self = null, bool avoidActorsAndEquipment = false)
+         {
+             if (!InsideArea(area, position, radius)) return false;
+-            int count = Physics2D.OverlapCircle(position, radius, ObstacleFilter(obstacles), results);
++            ContactFilter2D filter = ObstacleFilter(obstacles);
++            filter.useTriggers = avoidActorsAndEquipment;
++            int count = Physics2D.OverlapCircle(position, radius, filter, results);
+             if (count == results.Length) return false; // A full buffer cannot prove this spot is clear.
+             for (int i = 0; i < count; i++)
+-                if (BlocksMovement(results[i], area, self)) return false;
++                if (BlocksMovement(results[i], area, self)
++                    || (avoidActorsAndEquipment && BlocksActorOrEquipment(results[i], area, self))) return false;
+             return true;
+         }
+ 
+@@ -54,5 +57,12 @@
+             if (self != null && collider.attachedRigidbody == self) return false;
+             return !TryGetPlayer(collider, out _);
+         }
++
++        public static bool BlocksActorOrEquipment(Collider2D collider, Collider2D area, Rigidbody2D self)
++        {
++            if (collider == null || collider == area || (self != null && collider.attachedRigidbody == self)) return false;
++            return TryGetPlayer(collider, out _) || collider.GetComponent<NPCWander2D>() != null
++                || collider.GetComponentInParent<GymEquipmentInteractable>() != null;
++        }
+     }
+ }
+--- before/Assets/script/NPC/NPCSpawnDistribution.cs
++++ after/Assets/script/NPC/NPCSpawnDistribution.cs
+@@ -0,0 +1,28 @@
++using System;
++
++namespace FinalProject.Gym.NPC
++{
++    public static class NPCSpawnDistribution
++    {
++        public static int[] Counts(int total, int left = 0, int center = 0, int right = 0)
++        {
++            int[] counts = { Math.Max(0, Math.Min(30, left)), Math.Max(0, Math.Min(30, center)), Math.Max(0, Math.Min(30, right)) };
++            if (counts[0] + counts[1] + counts[2] == 0)
++            {
++                for (int i = 0; i < Math.Max(0, Math.Min(30, total)); i++) counts[i % 3]++;
++            }
++            else
++            {
++                int remaining = 30;
++                for (int i = 0; i < 3; i++) { counts[i] = Math.Min(counts[i], remaining); remaining -= counts[i]; }
++            }
++            return counts;
++        }
++
++        public static int Region(float x, float minimum, float width)
++        {
++            if (width <= 0f || float.IsNaN(x)) return 1;
++            return Math.Max(0, Math.Min(2, (int)Math.Floor((x - minimum) * 3f / width)));
++        }
++    }
++}
+--- before/Assets/script/NPC/NPCSpawnDistribution.cs.meta
++++ after/Assets/script/NPC/NPCSpawnDistribution.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 2eeccc3123fd471da753135f78825a64
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- before/Assets/script/NPC/NPCSpawner2D.cs
++++ after/Assets/script/NPC/NPCSpawner2D.cs
+@@ -9,10 +9,10 @@
+     {
+         [SerializeField] private OverthinkingManager manager;
+         [SerializeField, Range(0, 30)] private int npcCount = 5;
+-        [SerializeField, Tooltip("Optional prefab with NPCWander2D on its root; leave empty for the included placeholder.")]
++        [SerializeField, Tooltip("Optional prefab with NPCWander2D on its root; empty uses the existing placeholder.")]
+         private GameObject npcPrefab;
+         [SerializeField] private Transform[] spawnPoints;
+-        [SerializeField, Tooltip("A trigger collider defining the walkable floor, not a wall collider.")]
++        [SerializeField, Tooltip("A trigger defining the floor, not a wall collider.")]
+         private Collider2D walkableArea;
+         [SerializeField] private LayerMask obstacleLayers = Physics2D.DefaultRaycastLayers;
+         [SerializeField, Min(0.3f)] private float minimumSpawnSpacing = 1f;
+@@ -20,10 +20,21 @@
+         [SerializeField, Min(0.05f)] private float moveSpeed = 0.65f;
+         [SerializeField, Min(0.1f)] private float perceptionRadius = 1.5f;
+         [SerializeField] private bool createStoneIfMissing = true;
+-        private readonly Collider2D[] overlaps = new Collider2D[32];
++        [Header("Distribution (runtime only; authored objects stay in place)")]
++        [SerializeField, Tooltip("Use the camera viewport as a runtime floor. Prevents an offset root shifting all NPCs right. Disable to use the exact authored collider, including PolygonCollider2D.")]
++        private bool useCameraCenteredArea = true;
++        [SerializeField] private Camera distributionCamera;
++        [SerializeField, Min(0f)] private float viewportPadding = 0.5f;
++        [SerializeField, Tooltip("Left / center / right counts. All zero: distribute NPC Count evenly. Otherwise these counts replace NPC Count (maximum total 30).")]
++        private Vector3Int regionCounts = Vector3Int.zero;
++        [SerializeField] private bool reuseExistingSceneNpcs = true;
++        private readonly Collider2D[] overlaps = new Collider2D[64];
+         private readonly List<Vector2> occupiedSpawns = new List<Vector2>();
++        private readonly List<SpriteRenderer> equipmentVisuals = new List<SpriteRenderer>();
+         private readonly System.Random random = new System.Random();
+         private Transform player;
++        private Collider2D activeArea;
++        private Rect floorBounds;
+ 
+         public void Configure(OverthinkingManager value, Collider2D area, Transform[] points)
+         { manager = value; walkableArea = area; spawnPoints = points; }
+@@ -34,41 +45,87 @@
+             Player existingPlayer = FindFirstObjectByType<Player>();
+             if (existingPlayer != null) player = existingPlayer.transform;
+             if (walkableArea == null) walkableArea = NPCOverthinkingFactory.CreateDefaultArea(transform);
+-            if (!walkableArea.isTrigger)
+-            {
+-                Debug.LogWarning("NPC Walkable Area should be a separate trigger collider. It is excluded from NPC obstacle checks; its settings were not changed.", this);
+-            }
+             Physics2D.SyncTransforms();
++            activeArea = walkableArea;
++            floorBounds = DistributionBounds();
++            if (useCameraCenteredArea && ResolveCamera() != null && ResolveCamera().orthographic)
++            {
++                GameObject area = new GameObject("NPC_RuntimeDistributedFloor", typeof(BoxCollider2D));
++                area.transform.SetParent(transform, false);
++                area.transform.position = new Vector3(floorBounds.center.x, floorBounds.center.y, transform.position.z);
++                area.transform.rotation = Quaternion.identity;
++                // Keep dimensions in world units even when the authoring root is scaled.
++                Vector3 scale = area.transform.lossyScale;
++                area.transform.localScale = new Vector3(1f / Mathf.Max(0.001f, Mathf.Abs(scale.x)),
++                    1f / Mathf.Max(0.001f, Mathf.Abs(scale.y)), 1f);
++                BoxCollider2D collider = area.GetComponent<BoxCollider2D>();
++                collider.size = floorBounds.size; collider.isTrigger = true;
++                activeArea = collider;
++            }
++            if (!activeArea.isTrigger) Debug.LogWarning("NPC Walkable Area should be a separate trigger collider; its settings were not changed.", this);
++            Physics2D.SyncTransforms();
++            foreach (GymEquipmentInteractable equipment in FindObjectsByType<GymEquipmentInteractable>(FindObjectsSortMode.None))
++                if (equipment.gameObject.scene == gameObject.scene)
++                    equipmentVisuals.AddRange(equipment.GetComponentsInChildren<SpriteRenderer>());
++            int[] counts = NPCSpawnDistribution.Counts(npcCount, regionCounts.x, regionCounts.y, regionCounts.z);
++            int desired = counts[0] + counts[1] + counts[2];
++            int[] existingCounts = new int[3];
++            int existingTotal = 0;
++            if (reuseExistingSceneNpcs)
++                foreach (NPCWander2D npc in FindObjectsByType<NPCWander2D>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++                {
++                    NPCSpawner2D owner = npc.GetComponentInParent<NPCSpawner2D>();
++                    if (npc.gameObject.scene != gameObject.scene || (owner != null && owner != this)) continue;
++                    occupiedSpawns.Add(npc.transform.position);
++                    existingCounts[NPCSpawnDistribution.Region(npc.transform.position.x, floorBounds.xMin, floorBounds.width)]++;
++                    existingTotal++;
++                }
++            if (existingTotal > desired) Debug.LogWarning("More fixed NPCs than the requested count: preserved all fixed NPCs and skipped extra spawning.", this);
+             if (createStoneIfMissing && GetComponentInChildren<StoneSurpriseTrigger2D>(true) == null)
+             {
+-                if (TryFindSpot(-1, 0.75f, out Vector2 position))
+-                    NPCOverthinkingFactory.CreateStone(transform, manager, position);
+-                else Debug.LogWarning("No safe stone position found. Add a StoneTrigger manually inside the walkable area.", this);
+-            }
+-
++                if (TryFindSpot(-1, 0.75f, -1, out Vector2 position)) NPCOverthinkingFactory.CreateStone(transform, manager, position);
++                else Debug.LogWarning("No safe stone position found; the existing scene was not changed.", this);
++            }
+             float bodyRadius = PrefabRadius();
+             if (bodyRadius <= 0f) return;
+-            int spawned = 0;
+-            for (int i = 0; i < npcCount; i++)
+-            {
+-                if (!TryFindSpot(i, bodyRadius + 0.03f, out Vector2 position)) continue;
+-                NPCWander2D wander;
+-                if (npcPrefab == null) wander = NPCOverthinkingFactory.CreateNPC(transform, position, i);
+-                else
+-                {
+-                    GameObject instance = Instantiate(npcPrefab, new Vector3(position.x, position.y, transform.position.z), Quaternion.identity, transform);
+-                    wander = instance.GetComponent<NPCWander2D>();
+-                }
+-                wander.Configure(manager, walkableArea, obstacleLayers, wanderRadius, moveSpeed);
+-                NPCThoughtTrigger2D sensor = wander.GetComponentInChildren<NPCThoughtTrigger2D>(true);
+-                if (sensor == null) sensor = NPCOverthinkingFactory.CreateDetectionZone(wander.transform);
+-                sensor.Configure(manager, perceptionRadius);
+-                occupiedSpawns.Add(position);
+-                spawned++;
+-            }
+-            if (spawned < npcCount)
+-                Debug.LogWarning($"Spawned {spawned}/{npcCount} NPCs. Blocked or out-of-bounds positions were skipped; adjust Spawn Points, Walkable Area or obstacle layers.", this);
+-        }
++            int created = 0;
++            int index = 0;
++            for (int pass = 0; pass < 30 && existingTotal + created < desired; pass++)
++                for (int region = 0; region < 3 && existingTotal + created < desired; region++)
++                {
++                    if (existingCounts[region] >= counts[region]) continue;
++                    if (!TryFindSpot(index++, bodyRadius + 0.03f, region, out Vector2 position)) continue;
++                    NPCWander2D wander;
++                    if (npcPrefab == null) wander = NPCOverthinkingFactory.CreateNPC(transform, position, created);
++                    else wander = Instantiate(npcPrefab, new Vector3(position.x, position.y, transform.position.z),
++                        Quaternion.identity, transform).GetComponent<NPCWander2D>();
++                    wander.Configure(manager, activeArea, obstacleLayers, wanderRadius, moveSpeed);
++                    wander.AvoidActorsAndEquipment = true;
++                    wander.SetPatrolBounds(RegionBounds(region));
++                    NPCThoughtTrigger2D sensor = wander.GetComponentInChildren<NPCThoughtTrigger2D>(true);
++                    if (sensor == null) sensor = NPCOverthinkingFactory.CreateDetectionZone(wander.transform);
++                    sensor.Configure(manager, perceptionRadius);
++                    occupiedSpawns.Add(position);
++                    existingCounts[region]++; created++;
++                }
++            if (existingTotal + created < desired)
++                Debug.LogWarning($"NPC distribution {existingTotal + created}/{desired}: left {existingCounts[0]}/{counts[0]}, center {existingCounts[1]}/{counts[1]}, right {existingCounts[2]}/{counts[2]}. Blocked regions were skipped rather than crowding another region. Check Gizmos, colliders and spacing.", this);
++        }
++
++        private Camera ResolveCamera() => distributionCamera != null ? distributionCamera : Camera.main;
++        private Rect DistributionBounds()
++        {
++            Bounds authored = walkableArea != null ? walkableArea.bounds : new Bounds(transform.position, new Vector3(12f, 7f, 0f));
++            Camera camera = ResolveCamera();
++            if (!useCameraCenteredArea || camera == null || !camera.orthographic)
++                return new Rect(authored.min, authored.size);
++            float height = Mathf.Max(0.5f, camera.orthographicSize * 2f - viewportPadding * 2f);
++            float width = Mathf.Max(0.5f, camera.orthographicSize * 2f * camera.aspect - viewportPadding * 2f);
++            Vector2 center = camera.transform.position;
++            return new Rect(center - new Vector2(width, height) * 0.5f, new Vector2(width, height));
++        }
++        private Rect RegionBounds(int region) => new Rect(floorBounds.xMin + floorBounds.width * region / 3f,
++            floorBounds.yMin, floorBounds.width / 3f, floorBounds.height);
+ 
+         private float PrefabRadius()
+         {
+@@ -80,45 +137,69 @@
+             if (movement == null || !movement.enabled || collider == null || !collider.enabled
+                 || prefabBody == null || !prefabBody.simulated || !npcPrefab.activeSelf)
+             {
+-                Debug.LogWarning("NPC Prefab needs an active root, enabled NPCWander2D / CircleCollider2D and a simulated Rigidbody2D. No NPCs were spawned from this prefab.", this);
++                Debug.LogWarning("NPC Prefab needs an active root, enabled NPCWander2D / CircleCollider2D and simulated Rigidbody2D. No NPCs were spawned from this prefab.", this);
+                 return 0f;
+             }
+             return (collider.radius + collider.offset.magnitude) * parentScale
+                 * Mathf.Max(Mathf.Abs(npcPrefab.transform.localScale.x), Mathf.Abs(npcPrefab.transform.localScale.y));
+         }
+ 
+-        private bool TryFindSpot(int index, float radius, out Vector2 position)
+-        {
+-            if (index >= 0 && spawnPoints != null && index < spawnPoints.Length && spawnPoints[index] != null)
+-            {
+-                position = spawnPoints[index].position;
+-                if (ValidSpot(position, radius)) return true;
+-            }
+-            Bounds bounds = walkableArea.bounds;
+-            for (int attempt = 0; attempt < 80; attempt++)
+-            {
+-                position = new Vector2(Mathf.Lerp(bounds.min.x, bounds.max.x, (float)random.NextDouble()),
+-                    Mathf.Lerp(bounds.min.y, bounds.max.y, (float)random.NextDouble()));
+-                if (ValidSpot(position, radius)) return true;
+-            }
+-            position = default;
+-            return false;
+-        }
+-
++        private bool TryFindSpot(int index, float radius, int region, out Vector2 position)
++        {
++            Rect bounds = region < 0 ? floorBounds : RegionBounds(region);
++            if (index >= 0 && spawnPoints != null)
++                foreach (Transform point in spawnPoints)
++                {
++                    if (point == null) continue;
++                    position = point.position;
++                    if (position.x >= bounds.xMin + radius && position.x <= bounds.xMax - radius
++                        && position.y >= bounds.yMin + radius && position.y <= bounds.yMax - radius && ValidSpot(position, radius)) return true;
++                }
++            for (int attempt = 0; attempt < 100; attempt++)
++            {
++                position = new Vector2(Mathf.Lerp(bounds.xMin + radius, bounds.xMax - radius, (float)random.NextDouble()),
++                    Mathf.Lerp(bounds.yMin + radius, bounds.yMax - radius, (float)random.NextDouble()));
++                if (bounds.width > radius * 2f && bounds.height > radius * 2f && ValidSpot(position, radius)) return true;
++            }
++            position = default; return false;
++        }
+         private bool ValidSpot(Vector2 position, float radius)
+         {
+-            if (!NPCPhysics2D.CanStand(position, radius, walkableArea, obstacleLayers, overlaps)) return false;
++            if (!NPCPhysics2D.CanStand(position, radius, activeArea, obstacleLayers, overlaps, null, true)) return false;
++            // Some merged equipment is artwork with no collider. Still avoid spawning on its visible footprint.
++            foreach (SpriteRenderer visual in equipmentVisuals)
++                if (visual != null && visual.enabled && visual.gameObject.activeInHierarchy)
++                {
++                    Bounds bounds = visual.bounds;
++                    Vector2 nearest = new Vector2(Mathf.Clamp(position.x, bounds.min.x, bounds.max.x),
++                        Mathf.Clamp(position.y, bounds.min.y, bounds.max.y));
++                    if ((nearest - position).sqrMagnitude < radius * radius) return false;
++                }
++            float spacing = Mathf.Max(minimumSpawnSpacing, radius * 2f + 0.05f);
+             foreach (Vector2 existing in occupiedSpawns)
+-                if ((existing - position).sqrMagnitude < minimumSpawnSpacing * minimumSpawnSpacing) return false;
++                if ((existing - position).sqrMagnitude < spacing * spacing) return false;
+             float playerClearance = Mathf.Max(0.8f, radius + 0.5f);
+             return player == null || ((Vector2)player.position - position).sqrMagnitude >= playerClearance * playerClearance;
+         }
+-
+         private void OnValidate()
+         {
+             npcCount = Mathf.Clamp(npcCount, 0, 30); minimumSpawnSpacing = Mathf.Max(0.3f, minimumSpawnSpacing);
+             wanderRadius = Mathf.Max(0.1f, wanderRadius); moveSpeed = Mathf.Max(0.05f, moveSpeed);
+-            perceptionRadius = Mathf.Max(0.1f, perceptionRadius);
++            perceptionRadius = Mathf.Max(0.1f, perceptionRadius); viewportPadding = Mathf.Max(0f, viewportPadding);
++            regionCounts.x = Mathf.Clamp(regionCounts.x, 0, 30);
++            regionCounts.y = Mathf.Clamp(regionCounts.y, 0, 30); regionCounts.z = Mathf.Clamp(regionCounts.z, 0, 30);
++        }
++        private void OnDrawGizmosSelected()
++        {
++            if (walkableArea == null) return;
++            Rect bounds = Application.isPlaying ? floorBounds : DistributionBounds();
++            Color[] colors = { Color.cyan, Color.green, Color.yellow };
++            for (int i = 0; i < 3; i++)
++            {
++                Gizmos.color = colors[i];
++                Gizmos.DrawWireCube(new Vector3(bounds.xMin + bounds.width * (i + 0.5f) / 3f, bounds.center.y, transform.position.z),
++                    new Vector3(bounds.width / 3f, bounds.height, 0f));
++            }
+         }
+     }
+ }
+--- before/Assets/script/NPC/NPCWander2D.cs
++++ after/Assets/script/NPC/NPCWander2D.cs
+@@ -18,6 +18,7 @@
+         [SerializeField] private SpriteRenderer characterRenderer;
+         [SerializeField] private Animator animator;
+         [SerializeField] private string speedParameter = "Speed";
++        [SerializeField] private bool avoidActorsAndEquipment = true;
+         private readonly Collider2D[] overlaps = new Collider2D[32];
+         private readonly RaycastHit2D[] hits = new RaycastHit2D[32];
+         private readonly System.Random random = new System.Random(System.Guid.NewGuid().GetHashCode());
+@@ -28,6 +29,7 @@
+         private float waitRemaining;
+         private bool hasTarget;
+         private bool hasSpeedParameter;
++        private Rect? patrolBounds;
+         private Sprite generatedSprite;
+         private const float Skin = 0.03f;
+         private Vector2 Center => areaCenter != null ? (Vector2)areaCenter.position : origin;
+@@ -35,11 +37,13 @@
+         private Vector2 BodyOffset => (Vector2)bodyCollider.bounds.center - body.position;
+         public Collider2D WalkableArea => walkableArea;
+         public LayerMask ObstacleLayers => obstacleLayers;
+-        public bool AvoidActorsAndEquipment { get; set; }
++        public bool AvoidActorsAndEquipment { get => avoidActorsAndEquipment; set => avoidActorsAndEquipment = value; }
++        public Vector2 HomePosition => Center;
++        public void SetPatrolBounds(Rect bounds) { patrolBounds = bounds; }
+         public void RestartWanderingAtCurrentPosition()
+         {
+             if (body == null) return;
+-            if (areaCenter == null) origin = body.position;
++            // Keep the original activity center after approaching a player; never migrate the home to the right.
+             Pause();
+         }
+ 
+@@ -96,8 +100,8 @@
+                     distance = Mathf.Min(distance, Mathf.Max(0f, hits[i].distance - Skin));
+ 
+             Vector2 next = body.position + direction * distance;
+-            if (distance < 0.001f || !WithinWanderArea(next + BodyOffset)
+-                || !NPCPhysics2D.CanStand(next + BodyOffset, Radius, walkableArea, obstacleLayers, overlaps, body))
++            if (distance < 0.001f || !CanProgressWithinPatrol(next + BodyOffset)
++                || !NPCPhysics2D.CanStand(next + BodyOffset, Radius, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment))
+             { Pause(); return; }
+             body.MovePosition(next);
+             if (characterRenderer != null && Mathf.Abs(direction.x) > 0.01f) characterRenderer.flipX = direction.x < 0f;
+@@ -113,7 +117,8 @@
+                 float distance = Mathf.Sqrt((float)random.NextDouble()) * travelRadius;
+                 Vector2 candidate = Center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                 if ((candidate - (body.position + BodyOffset)).sqrMagnitude < 0.04f) continue;
+-                if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body)) continue;
++                if (patrolBounds.HasValue && !InsidePatrol(candidate)) continue;
++                if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment)) continue;
+                 target = candidate - BodyOffset;
+                 hasTarget = true;
+                 return true;
+@@ -125,14 +130,29 @@
+         {
+             if (collider == null || collider == walkableArea || collider.attachedRigidbody == body) return false;
+             if (NPCPhysics2D.BlocksMovement(collider, walkableArea, body)) return true;
+-            return AvoidActorsAndEquipment && (NPCPhysics2D.TryGetPlayer(collider, out _)
+-                || collider.GetComponent<NPCWander2D>() != null || collider.GetComponentInParent<GymEquipmentInteractable>() != null);
++            return AvoidActorsAndEquipment && NPCPhysics2D.BlocksActorOrEquipment(collider, walkableArea, body);
+         }
+ 
+         private bool WithinWanderArea(Vector2 point)
+         {
+             float allowedRadius = Mathf.Max(0f, wanderRadius - Radius);
+             return (point - Center).sqrMagnitude <= allowedRadius * allowedRadius;
++        }
++
++        private bool InsidePatrol(Vector2 point)
++        {
++            if (!patrolBounds.HasValue) return true;
++            Rect bounds = patrolBounds.Value;
++            return point.x >= bounds.xMin + Radius && point.x <= bounds.xMax - Radius
++                && point.y >= bounds.yMin + Radius && point.y <= bounds.yMax - Radius;
++        }
++        private bool CanProgressWithinPatrol(Vector2 point)
++        {
++            if (WithinWanderArea(point) && InsidePatrol(point)) return true;
++            Vector2 current = body.position + BodyOffset;
++            // If a veteran left its patrol to talk, permit gradual movement home without teleporting or shifting home.
++            return (!WithinWanderArea(current) || !InsidePatrol(current))
++                && (point - Center).sqrMagnitude < (current - Center).sqrMagnitude;
+         }
+ 
+         private void Pause()
+@@ -154,6 +174,12 @@
+             Vector3 center = areaCenter != null ? areaCenter.position : Application.isPlaying ? (Vector3)origin : transform.position;
+             Gizmos.color = Color.cyan;
+             Gizmos.DrawWireSphere(center, wanderRadius);
++            if (patrolBounds.HasValue)
++            {
++                Rect bounds = patrolBounds.Value;
++                Gizmos.color = Color.green;
++                Gizmos.DrawWireCube(bounds.center, bounds.size);
++            }
+         }
+     }
+ }
+--- before/Assets/script/NPC/ThoughtBubbleUI.cs
++++ after/Assets/script/NPC/ThoughtBubbleUI.cs
+@@ -20,6 +20,12 @@
+         public bool CanDisplay => isActiveAndEnabled && message != null && group != null;
+ 
+         public void Configure(TMP_Text text, CanvasGroup canvasGroup) { message = text; group = canvasGroup; Hide(); }
++        public void SetFont(TMP_FontAsset font)
++        {
++            if (font == null) return;
++            chineseFont = font;
++            foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true)) label.font = font;
++        }
+         private void Awake() { ConfigureFont(); Hide(); }
+ 
+         public void Show(string text)
+--- before/Assets/script/Squat/SquatMinigameView.cs
++++ after/Assets/script/Squat/SquatMinigameView.cs
+@@ -28,6 +28,12 @@
+ 
+         public bool BindReferences()
+         {
++            if (Application.isPlaying)
++            {
++                FinalProject.Gym.Core.AnxietyGameplayBackdrop.EnsureOn(transform.Find("Backdrop"));
++                RectTransform panel = transform.Find("Panel") as RectTransform;
++                if (panel != null) panel.anchorMax = new Vector2(panel.anchorMax.x, 0.86f);
++            }
+             Bind(ref title, "Panel/Title");
+             Bind(ref repCounter, "Panel/RepCounter");
+             Bind(ref instructions, "Panel/Instructions");
+--- before/Docs/AnxietyShakeUI_NPC_Update.md
++++ after/Docs/AnxietyShakeUI_NPC_Update.md
+@@ -0,0 +1,123 @@
++# 焦慮震動、文字排版與 NPC 分布更新
++
++需求來源：`/Users/USER/Downloads/Unity2D_Anxiety_Shake_UI_NPC_Update.cmd`。已當作文字需求完整閱讀，沒有執行命令檔。
++
++## 備份與保留範圍
++
++修改前備份：`Backups/AnxietyShakeUI_NPC-20261127-165609/`，包含原始腳本、所有 Scene／Prefab、文件、測試及 550 個檔案的 SHA-256 基準。
++
++本次沒有寫入任何 `.unity`、`.prefab`、既有 `.meta`、Project Settings 或 Packages 設定。玩家控制器、`PlayerGymInteractor.cs`、`TreadmillGame.cs`、`SquatGameModel.cs`、`SquatMinigameController.cs`、原始對話與內心話文字都保留。排版、裝飾背景及 NPC 分區在 Play 時套用，不需要重新產生場景。
++
++## 實際原因
++
++1. `AnxietyEffectsController` 原本最高只移動 0.025 世界單位，又把焦慮曲線平方；焦慮 40 的位移非常小。元件屬於健身房場景，卸載後無人處理新相機。原先只還原相機矩陣，沒有把原本自動跟隨 Transform 的相機恢復為自動模式，也存在後續跟隨停滯的風險。
++2. 深蹲與跑步機都是 Screen Space Overlay UI；相機震動不會移動這些 UI，且不透明背景遮住了世界畫面。現在為這類遊戲加上裝飾網格背景，只移動背景圖形，計時條、綠區、指針、計分、操作說明及按鈕固定。
++3. 核心內心話的巢狀 Canvas 在 Scene 裡為 **100×100**，用原本的百分比 Anchor 會把文字擠在小範圍。舊的器材 OnGUI 標籤只在深蹲隱藏，會穿過其他小遊戲介面；「按 E」提示也是另一套 OnGUI。
++4. `Treadmill.unity` 的進度條與耐力條使用固定座標 `(497,260)`、`(497,380)`，部分說明框寬 2000。縮放後容易互相擠壓或超出畫面。
++5. `gym.unity` 的 `NPCOverthinkingSystem` 位於 **(5,0,0)**，其活動區與出生點都跟著右移；原本老手還優先挑選最接近右側玩家出生點的 NPC。追逐結束後又會把當前位置設為新活動中心，長期可能往右漂移。
++
++## 每個檔案的修改
++
++路徑以專案根目錄為準。
++
++| 檔案 | 修改用途 |
++| --- | --- |
++| `Assets/script/GymCore/AnxietyEffectsController.cs` | 復用既有持久化 GameManager 上的單一震動服務；Scene 原元件提供設定；切換場景重新選相機；分階段、平滑、有上限的像素震動；正確還原相機自動／自訂矩陣；保留減少動態效果。 |
++| `Assets/script/GymCore/AnxietyShakeProfile.cs`（新增） | 可調整 30／60／80／100 階段的門檻、振幅、上限及平滑時間，與遊戲規則分開。 |
++| `Assets/script/GymCore/AnxietyGameplayCamera.cs`（新增） | 選配的相機標記，供未標 MainCamera、另有 UI Camera 或動態建立相機時明確指定遊戲相機。 |
++| `Assets/script/GymCore/AnxietyGameplayBackdrop.cs`（新增） | 程式繪製會跟隨同一焦慮震動的裝飾背景，不移動整個 Canvas 或判定元件。 |
++| `Assets/script/GymCore/AnxietyManager.cs` | 增加僅 Editor 可用的「暫時固定焦慮」測試狀態；原本增減、友善對話降低焦慮及跨場景數值不變。 |
++| `Assets/script/GymCore/GymGameBridge.cs` | 連到持久化震動服務與新版 UI；停用時解除場景連結；自動選老手時涵蓋地圖兩側。 |
++| `Assets/script/GymCore/GymCoreUI.cs` | 修正巢狀內心話 Canvas、TMP 換行／Padding／縮放；加入 TMP 器材提示與原佔位玩法的顯示介面；集中處理顯示優先序與舊世界標籤避讓。 |
++| `Assets/script/GymCore/GymCoreFactory.cs` | 共用安全的 UI 建立工具，新增文字換行與內距；不重新建立已存在的核心系統。 |
++| `Assets/script/GymGameManager.cs` | 提供 UI 讀取提示、器材名稱／說明及原有完成／返回回呼；新 UI 啟用時停用重複的舊 OnGUI；沒有核心 UI 時保留原有介面。完成計分邏輯相同。 |
++| `Assets/script/GymEquipmentInteractable.cs` | 小遊戲或正式對話期間暫停世界器材標籤，避免蓋住 UI；平時避讓 HUD／提示區，標籤限制在畫面內。器材觸發與內容不變。 |
++| `Assets/script/Squat/SquatMinigameView.cs` | 加入可震動背景；主面板頂端留空給固定的焦慮 HUD。沒有修改綠區、空白鍵、力竭恢復、次數或計分。 |
++| `Assets/script/GymCore/TreadmillPresentationLayout.cs`（新增） | 場景載入時自動附加到原 TreadmillManager，僅調整既有文字／滑桿／按鈕的 RectTransform 與 CanvasScaler；保留原按鈕事件及所有文字；加入同源背景，避免底層標題與開始／重試標題重疊。 |
++| `Assets/script/NPC/NPCSpawner2D.cs` | 預設用相機可見區建立新的執行期活動區，解除根物件右移影響；左中右配額、區域內安全取樣、最小間距、玩家／器材避讓、既有 NPC 優先使用、Gizmos。原活動區／出生點／石頭位置不被改寫。 |
++| `Assets/script/NPC/NPCSpawnDistribution.cs`（新增） | 分區配額與區域判斷的獨立計算，總數最多 30，五人預設分成 2／2／1。 |
++| `Assets/script/NPC/NPCPhysics2D.cs` | 可選擇將玩家、NPC 身體與器材 Trigger 納入安全檢查，忽略感應區等無關 Trigger。 |
++| `Assets/script/NPC/NPCWander2D.cs` | 區域內漫遊，避開器材與其他角色；追逐後保留原活動中心，允許從活動圈外逐步走回。 |
++| `Assets/script/GymCore/GymVeteranNPC.cs` | 老手保留原始 home；追逐超時／冷卻可恢復原區漫遊，避免每次都把右側當作新家；主動接近、F／G 選擇與友善對話仍由原系統處理。 |
++| `Assets/script/NPC/ThoughtBubbleUI.cs` | 接收核心已選好的中文字型，避免顯示時再用系統字型覆蓋；單一容器、淡入淡出、停留時間仍維持原值。 |
++| `Assets/Editor/GymCoreMenu.cs` | AnxietyManager 的 Play 模式 Inspector 增加 0／40／70／100 測試與現有 Scene 切換按鈕；測試入口不進入正式遊戲。 |
++| `Tests/AnxietyUpdateTests.cs`、`Tests/run_anxiety_update_tests.py`（新增） | 驗證震動階段、上限、平滑與 NPC 配額；原有模型測試也已另外執行。 |
++| `Docs/AnxietyShakeUI_NPC_Update.md`（新增） | 本說明。五支新增 Unity 腳本各有自己的新 `.meta`，既有 GUID 不變。 |
++
++## Unity Hierarchy 與 Inspector 設定
++
++### 1. 先使用現有核心系統
++
++1. 開啟 `Assets/Scenes/gym.unity`，等 Unity 完成編譯。
++2. 選取現有 `GymAnxietyCore`。**不要再建立第二個核心系統。**
++3. `GymGameBridge → Player` 應為原本 `Circle` 上的 Player；目前已有連結。
++4. `GymGameBridge → Ui` 可以拖入現有 `GymCoreCanvas` 的 `GymCoreUI`；留空也會從同一核心根物件的子階層尋找。
++5. 保留 `Freeze Anxiety During Minigames`、`Freeze Veterans During Minigames` 勾選。數值凍結不會停止背景震動；震動繼續依進入時的焦慮值顯示。
++
++### 2. 焦慮震動設定
++
++1. 在 `GymAnxietyCore → AnxietyEffectsController` 保持 `Shake Enabled` 勾選、`Reduce Motion` 取消。
++2. 展開 `Shake Profile`。新欄位預設即可使用；舊 `Maximum Shake = 0.025` 已由這套設定取代。
++
++| 欄位 | 預設值 |
++| --- | --- |
++| Start / High / Extreme Threshold | 30 / 60 / 80 |
++| Tense / High / Extreme / Maximum Pixels | 4 / 10 / 18 / 26 |
++| Pixel Limit | 32 |
++| Response Seconds | 0.18 |
++| Shake Frequency | 12 |
++
++3. 振幅是以畫面高 720 為基準的像素量，不是世界座標距離。縮放相機後仍保有可比較的視覺幅度。
++4. `Target Camera` 可留空：優先使用目前 active Scene 的遊戲相機。若一個場景有多支 Camera，在**實際渲染遊戲世界的 Camera** 上 Add Component → `AnxietyGameplayCamera`。不要掛到 UI Camera 或 Cinemachine 的虛擬相機。
++5. 本專案未安裝 Cinemachine，不會新增該套件。震動沒有寫入相機 Transform；原本相機跟隨腳本可以繼續控制相機。
++6. Play 時 Hierarchy 的 `DontDestroyOnLoad → GymGameManager` 會包含唯一實際執行的 `AnxietyManager`、`AnxietyEffectsController`。Scene 原本的效果元件只提供初始設定，沒有註冊第二份渲染事件。
++7. 要在 Play 即時調振幅，調整 **DontDestroyOnLoad 那份**效果元件。退出 Play 後要保留設定，請把數值填回 Scene 原有元件再自行儲存 Scene。
++
++### 3. 文字、字型與小遊戲 UI
++
++1. 選取 `GymCoreCanvas → GymCoreUI`，保持新增的 `Use Responsive Layout` 勾選。進入 Play 後，既有 Canvas 會套用新排版，無須刪除重建。
++2. 保留目前 `Chinese Font` 已指定的 TMP Font Asset。不要拖 `.otf` 或材質取代它；若換字型，應拖入支援繁體中文的 TMP `.asset`。
++3. 新的 `Interaction Panel/Text`、`Equipment Panel/Title/Description/Buttons` 欄位可留空，Play 時會建立一次並接回原有器材完成／返回功能。原有物件不會刪除。
++4. 內心話位於中下區、按 E 位於最下方、NPC 選擇位於右側，完成進度位於左上、焦慮位於右上。正式對話／暫停／勝利畫面優先；小遊戲期間暫停一般提示與內心話。
++5. 內心話沿用單一可重用容器：可見期間不插入另一句，不堆積過期訊息；沿用原本 2.5 秒、淡入淡出與 6／10 秒冷卻。對話結束後依正常條件恢復。
++6. 深蹲不必新增元件；背景與面板留白在 `SquatMinigameView` 自動處理。指針與綠區不震動，空白鍵判定不變，仍五次完成。
++7. `Treadmill.unity` 也不必改 Scene。Play 時 `TreadmillManager` 會自動取得 `TreadmillPresentationLayout`；仍使用原 `TreadmillGame` 的五個 Inspector 引用與 START／RESTART OnClick。
++8. 若未來換成自己的美術背景，可在程式或 Editor 中採用同一效果服務的 `OffsetAt720Pixels`；只作用於裝飾背景。小遊戲也可讀取 `AnxietyNormalized`／`Intensity`，本次沒有把它接進任何玩法或難度規則。
++
++### 4. NPC 分布與障礙物
++
++1. 選取原 `NPCOverthinkingSystem → NPCSpawner2D`。不必移動整個根物件，避免連石頭或其他既有物件一起移動。
++2. 保持 `Use Camera Centered Area` 勾選。`Distribution Camera` 可拖原 Main Camera，也可留空。此模式在 Play 開始時擷取相機可見區，預留 `Viewport Padding = 0.5`；之後不會隨相機移動而搬動活動區。
++3. `Npc Count = 5`、`Region Counts = (0,0,0)` 代表自動平均，預設左／中／右為 **2／2／1**。若要指定分區人數，例如 `(2,1,2)`，會以分區合計取代 Npc Count，總數上限 30。
++4. `Minimum Spawn Spacing = 1`、`Wander Radius = 1.6`、`Move Speed = 0.65` 可沿用。NPC 的實際活動範圍是「原始出生點周圍活動圈 ∩ 該分區 ∩ 有效活動區」。老手可暫時離開分區接近玩家，之後逐步返回。
++5. 原 Spawn Points 仍可使用，但必須在對應分區且安全才會採用，否則在同一分區找位置。原本右偏點位不會強迫所有 NPC 出生在右側。
++6. 保持 `Reuse Existing Scene Npcs` 勾選。已擺放的 NPC 會先計入數量，不會每次 Play 再生一批。固定 NPC 不會被自動搬家；若固定 NPC 全在右側，請自行在 Editor 移動它們並設定各自的活動中心／Walkable Area。
++7. 打開 Scene View 的 Gizmos，選取 Spawner 可看青／綠／黃三區；Play 時選 NPC 可看活動圈與分區矩形。
++8. `Obstacle Layers` 必須包含牆、障礙物、器材與角色的 Layer。出生檢查同時避讓器材 Trigger、其他 NPC、玩家，以及器材 Sprite 的可見範圍；位置不夠時只警告，不把缺額塞到右區。
++9. **物件沒有 Collider2D，移動碰撞檢查就不能把它當牆。** 本次沒有替既有器材或牆新增／改寫碰撞元件。若要禁止 NPC 穿越某件只有圖片的器材，請在 Editor 確認其實體 Collider2D 與 Layer；器材原有用來偵測玩家的 Trigger 保留。
++10. 若地圖有超出畫面的區域、捲動相機、凹形走廊或多邊形地板：取消 `Use Camera Centered Area`，把真正地板的 Box／PolygonCollider2D 拖到 `Walkable Area`，使用獨立 Trigger；再把 Spawn Points 分散到各區。此模式遵守原 Collider 形狀。
++
++## Play 模式驗收
++
++1. 從 `gym.unity` 按 Play，選取 `DontDestroyOnLoad → GymGameManager → AnxietyManager`。
++2. Inspector 下方依序按 **0、40、70、100**。按鈕會勾選「暫時固定焦慮（測試）」；預設目標振幅分別為 0、6、14、26，等待約一秒讓過渡穩定。確認世界與網格背景變強，文字及按鈕保持固定。
++3. 靠近深蹲按 E，測試空白鍵、五次完成、逐次縮小並移動的綠區、返回後續玩。再進入其他器材，確認同一焦慮值仍驅動背景。
++4. 用同一 AnxietyManager Inspector 的「測試切換：現有 Treadmill Scene」按鈕進入跑步機，檢查值保留、背景震動、START／A-D／結果／RESTART。按「測試返回：現有 gym Scene」後再進入深蹲，確認沒有雙重震動或相機飄移。這兩個按鈕只在 Editor 運作，不需要更改 Build Settings。
++5. 勾選右上「減少動態效果」後，主畫面與小遊戲背景都應停止震動。再取消測試固定，確認 NPC 靠近會加焦慮，F 友善交談完成後仍降低焦慮，G／走開仍可繼續訓練。
++6. 在同時靠近器材與老手時，檢查內心話、F/G 選擇、按 E 各有獨立位置；正式對話時一般內心話暫停，進小遊戲時不會有全螢幕一般提示蓋住計分。
++7. Game View 分別選 1280×720、1920×1080、1280×800、1920×1200；再用較小視窗檢查長句換行、標題／結果／耐力條／按鈕不重疊。這需要實際 Game View 驗收。
++8. 重複 Play 幾次確認左中右都有 NPC、出生不重疊；等待 NPC 接近、離開、冷卻後，觀察是否回到原區。障礙物後方沒有路徑時可能停下重選方向，本次未加入尋路插件或讓 NPC 穿牆／傳送。
++9. 測完取消「暫時固定焦慮（測試）」；退出 Play 即不保留測試值。檢查 Console 是否有新紅字，若有請先保留完整堆疊。
++
++## 已驗證與限制
++
++- 使用目前 Unity 6000.0.43f1 的實際 DLL／編譯參數，驗證 Runtime、Editor 及移除 UNITY_EDITOR 定義的 Runtime 版本；編譯成功。
++- 自動測試：本次 1,213、核心 156、深蹲 957、原內耗 489，共 **2,815 項斷言通過**。它們覆蓋資料模型與分配／平滑，不代表已實際測過相機渲染或物理移動。
++- 以修改前 SHA-256 清單確認既有 Scene／Prefab、玩家控制器、兩個小遊戲規則檔、既有 `.meta` 和專案設定沒有更動；驗證結果存於備份資料夾。
++- 沒有啟動 Unity Game View，也沒有宣稱已完成 16:9／16:10 視覺、碰撞或實機驗收；請依上列步驟確認。
++- 目前實際遊戲 Scene 只有 `gym.unity` 與 `Treadmill.unity`；深蹲是同場景 UI。其他器材的原佔位玩法保留，沒有捏造五個獨立小遊戲 Scene。可驗收「深蹲 UI＋跑步機 Scene」，無法宣稱測過兩個不同器材 Scene。
++- Build Settings 原本只含 gym，按 E 的跑步機仍使用原本佔位入口；本次沒有把獨立 Treadmill Scene 接入正式入口，也沒有更動 Build Settings。
++- 發現 Scene 原有 `BikeInteraction.equipmentId = spinning bike`、`LegPressInteraction.equipmentId = leg press machine`，與進度管理的 `Bike`／`LegPress` 不一致。本次未改 Scene；若這兩個物件就是正式器材入口，請在 Inspector 分別設為 **Bike**、**LegPress** 才能對應五項進度。不要更改原顯示名稱或刪除其他物件。
++- 開工前已存在 `Assets/Scenes/SampleScene.unity.meta` 被刪除的 Git 變更；本次沒有操作它。
++
++相機實作參考 Unity 官方說明：[worldToCameraMatrix](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/camera/worldtocameramatrix)、[ResetWorldToCameraMatrix](https://docs.unity3d.com/6000.0/Documentation/ScriptReference/Camera.ResetWorldToCameraMatrix.html)、[sceneLoaded](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/scenemanagement/scenemanager/sceneloaded)。相機自動矩陣需用 Reset 恢復，場景相機連結則在載入事件更新。
+--- before/Tests/AnxietyUpdateTests.cs
++++ after/Tests/AnxietyUpdateTests.cs
+@@ -0,0 +1,67 @@
++using System;
++using FinalProject.Gym.Core;
++using FinalProject.Gym.NPC;
++
++public static class AnxietyUpdateTests
++{
++    private static int checks;
++    public static int Main()
++    {
++        try
++        {
++            AnxietyShakeProfile p = new AnxietyShakeProfile().NormalizedCopy();
++            Near(p.Evaluate(0f), 0f, "No shake at zero");
++            Near(p.Evaluate(29f), 0f, "No shake below onset");
++            Near(p.Evaluate(40f), 6f, "Visible tense stage");
++            Near(p.Evaluate(70f), 14f, "Stronger high stage");
++            Near(p.Evaluate(100f), 26f, "Extreme stage has a visible bounded difference");
++            Near(p.Evaluate(1000f), 26f, "External over-range values stay bounded");
++            Near(p.Evaluate(float.NaN), 0f, "NaN must not poison rendering");
++            float previous = 0f;
++            for (int i = 0; i <= 1000; i++)
++            {
++                float next = p.Evaluate(i * 0.1f);
++                Check(next >= previous && next <= p.pixelLimit, "Shake stages must be monotonic and bounded");
++                previous = next;
++            }
++            float one = p.Smooth(0f, p.Evaluate(100f), 1f);
++            float many = 0f;
++            for (int i = 0; i < 100; i++) many = p.Smooth(many, p.Evaluate(100f), 0.01f);
++            Near(one, many, "Smoothing must be frame-rate independent");
++            Check(one > p.Evaluate(70f), "High and extreme levels remain distinct after smoothing");
++            Check(p.Smooth(26f, 0f, 1f) < 0.11f, "Zero anxiety settles below a visible pixel");
++            Near(p.Smooth(5f, 20f, 0f), 5f, "Zero delta time cannot jump");
++            AnxietyShakeProfile custom = new AnxietyShakeProfile { tensePixels = 1f, highPixels = 3f, extremePixels = 6f, maximumPixels = 9f, pixelLimit = 10f }.NormalizedCopy();
++            Near(custom.Evaluate(100f), 9f, "Inspector profile controls the extreme stage");
++            AnxietyShakeProfile bad = new AnxietyShakeProfile { startThreshold = 1000f, highThreshold = -50f,
++                extremeThreshold = float.NaN, tensePixels = float.PositiveInfinity, pixelLimit = 5f,
++                responseSeconds = 0f }.NormalizedCopy();
++            for (int i = 0; i <= 100; i++) Check(!float.IsNaN(bad.Evaluate(i)) && bad.Evaluate(i) <= 5f, "Invalid settings normalize safely");
++            Check(bad.responseSeconds > 0f, "Invalid response must not divide by zero");
++
++            for (int total = 0; total <= 30; total++)
++            {
++                int[] counts = NPCSpawnDistribution.Counts(total);
++                Check(counts[0] + counts[1] + counts[2] == total, "Region allocation preserves the requested NPC count");
++                Check(Math.Abs(counts[0] - counts[2]) <= 1 && Math.Abs(counts[1] - counts[2]) <= 1, "Auto allocation must not favor the right");
++                if (total >= 3) Check(counts[0] > 0 && counts[1] > 0 && counts[2] > 0, "All three regions receive NPCs");
++            }
++            int[] five = NPCSpawnDistribution.Counts(5);
++            Check(five[0] == 2 && five[1] == 2 && five[2] == 1, "Default five NPCs cover left/center/right");
++            int[] manual = NPCSpawnDistribution.Counts(5, 1, 3, 2);
++            Check(manual[0] == 1 && manual[1] == 3 && manual[2] == 2, "Explicit regional counts override the auto count");
++            int[] capped = NPCSpawnDistribution.Counts(100, 30, 30, 30);
++            Check(capped[0] + capped[1] + capped[2] == 30, "Regional overrides cannot bypass the 30-NPC cap");
++            Check(NPCSpawnDistribution.Counts(-5)[0] == 0, "Negative NPC counts are safe");
++            Check(NPCSpawnDistribution.Region(-5f, -6f, 12f) == 0, "Left region");
++            Check(NPCSpawnDistribution.Region(0f, -6f, 12f) == 1, "Center region");
++            Check(NPCSpawnDistribution.Region(5f, -6f, 12f) == 2, "Right region");
++            Check(NPCSpawnDistribution.Region(100f, -6f, 12f) == 2, "Fixed out-of-bounds NPCs do not index past the quota array");
++            Console.WriteLine($"PASS: {checks} assertions for shake stages, smoothing and NPC regional allocation.");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++    private static void Check(bool condition, string message) { checks++; if (!condition) throw new Exception(message); }
++    private static void Near(float actual, float expected, string message) { Check(Math.Abs(actual - expected) < 0.001f, message + $": {actual} != {expected}"); }
++}
+--- before/Tests/run_anxiety_update_tests.py
++++ after/Tests/run_anxiety_update_tests.py
+@@ -0,0 +1,31 @@
++"""Run the presentation/distribution models without modifying or opening Unity scenes."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents"
++)
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="anxiety-update-tests-"))
++assembly = output / "AnxietyUpdateTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo",
++             "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(p) for p in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / "Assets/script/GymCore/AnxietyShakeProfile.cs"),
++              str(project / "Assets/script/NPC/NPCSpawnDistribution.cs"),
++              str(project / "Tests/AnxietyUpdateTests.cs")]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "AnxietyUpdateTests.runtimeconfig.json").write_text(json.dumps({
++    "runtimeOptions": {"tfm": "net6.0", "framework": {
++        "name": "Microsoft.NETCore.App", "version": runtime.name}}
++}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)

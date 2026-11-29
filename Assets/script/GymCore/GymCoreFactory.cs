@@ -93,29 +93,31 @@ namespace FinalProject.Gym.Core
             toggle.isOn = false;
             return toggle;
         }
-        private static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
+        internal static RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max)
         {
             RectTransform rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
             rect.SetParent(parent, false); rect.anchorMin = min; rect.anchorMax = max;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             return rect;
         }
-        private static RectTransform Panel(string name, Transform parent, Vector2 min, Vector2 max, Color color)
+        internal static RectTransform Panel(string name, Transform parent, Vector2 min, Vector2 max, Color color)
         {
             RectTransform rect = Rect(name, parent, min, max);
             Image image = rect.gameObject.AddComponent<Image>(); image.color = color;
             image.raycastTarget = name == "FriendlyDialogue" || name == "VictoryPanel";
             return rect;
         }
-        private static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
+        internal static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
         {
             TMP_Text label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = TMP_Settings.defaultFontAsset; label.text = text; label.fontSize = size;
+            label.font = ChineseFontProvider.Resolve(); label.text = text; label.fontSize = size;
             label.enableAutoSizing = true; label.fontSizeMin = size * 0.65f; label.fontSizeMax = size;
+            label.textWrappingMode = TextWrappingModes.Normal;
+            label.margin = new Vector4(4f, 3f, 4f, 3f);
             label.alignment = TextAlignmentOptions.Center; label.raycastTarget = false;
             return label;
         }
-        private static Button Button(string name, Transform parent, string text, Vector2 min, Vector2 max)
+        internal static Button Button(string name, Transform parent, string text, Vector2 min, Vector2 max)
         {
             RectTransform rect = Panel(name, parent, min, max, new Color32(39, 100, 110, 255));
             Image image = rect.GetComponent<Image>(); image.raycastTarget = true;

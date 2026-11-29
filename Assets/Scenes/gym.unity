@@ -846,11 +846,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7a84177d41d841ee9e295931f3560823, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  targetCamera: {fileID: 0}
+  targetCamera: {fileID: 519420031}
   shakeEnabled: 1
   reduceMotion: 0
-  maximumShake: 0.025
-  shakeFrequency: 12
+  shakeProfile:
+    startThreshold: 30
+    highThreshold: 60
+    extremeThreshold: 80
+    tensePixels: 4
+    highPixels: 10
+    extremePixels: 18
+    maximumPixels: 26
+    pixelLimit: 32
+    responseSeconds: 0.18
+  shakeFrequencyHz: 2
+  perspectiveReferenceDepth: 10
 --- !u!114 &151251952
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2108,6 +2118,11 @@ MonoBehaviour:
   moveSpeed: 0.65
   perceptionRadius: 1.5
   createStoneIfMissing: 1
+  useCameraCenteredArea: 1
+  distributionCamera: {fileID: 0}
+  viewportPadding: 0.5
+  regionCounts: {x: 0, y: 0, z: 0}
+  reuseExistingSceneNpcs: 1
 --- !u!114 &602817798
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3347,6 +3362,14 @@ MonoBehaviour:
   restartButton: {fileID: 23458583}
   thoughtUI: {fileID: 1506884210}
   vignette: {fileID: 1475056166}
+  useResponsiveLayout: 1
+  interactionPanel: {fileID: 0}
+  interactionText: {fileID: 0}
+  equipmentPanel: {fileID: 0}
+  equipmentTitle: {fileID: 0}
+  equipmentDescription: {fileID: 0}
+  equipmentCompleteButton: {fileID: 0}
+  equipmentReturnButton: {fileID: 0}
 --- !u!114 &926971766
 MonoBehaviour:
   m_ObjectHideFlags: 0

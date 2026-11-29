@@ -1,0 +1,632 @@
+--- before/Assets/Resources.meta
++++ after/Assets/Resources.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: c6e46f62186344238153f6d5f91e34a7
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- before/Assets/Resources/GymChineseFont.asset
++++ after/Assets/Resources/GymChineseFont.asset
+@@ -0,0 +1,16 @@
++%YAML 1.1
++%TAG !u! tag:unity3d.com,2011:
++--- !u!114 &11400000
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 0}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: a3be5a1a75b0c41f9bc0ee0db497630a, type: 3}
++  m_Name: GymChineseFont
++  m_EditorClassIdentifier: 
++  sourceFont: {fileID: 12800000, guid: 43a1672e3b5a144009068f9b1096f8d3, type: 3}
++  fontAsset: {fileID: 11400000, guid: 0fe5c61ed20c64ce28b71d3cf201d270, type: 2}
+--- before/Assets/Resources/GymChineseFont.asset.meta
++++ after/Assets/Resources/GymChineseFont.asset.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 0c7e23f2c2f642ceb322475ea5c3f492
++NativeFormatImporter:
++  externalObjects: {}
++  mainObjectFileID: 11400000
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- before/Assets/script/GymCore/AnxietyEffectsController.cs
++++ after/Assets/script/GymCore/AnxietyEffectsController.cs
+@@ -13,7 +13,9 @@
+         [SerializeField] private bool shakeEnabled = true;
+         [SerializeField] private bool reduceMotion;
+         [SerializeField] private AnxietyShakeProfile shakeProfile = new AnxietyShakeProfile();
+-        [SerializeField, Range(1f, 30f)] private float shakeFrequency = 12f;
++        // A new serialized name intentionally replaces the old scene's saved 12 Hz value.
++        [SerializeField, Range(0.25f, 8f), Tooltip("Oscillations per second. 2 is the slower default; try 1 for gentler motion.")]
++        private float shakeFrequencyHz = 2f;
+         [SerializeField, Min(0.1f)] private float perspectiveReferenceDepth = 10f;
+         private GymGameBridge bridge;
+         private AnxietyManager anxiety;
+@@ -68,7 +70,7 @@
+             {
+                 shakeProfile = (preset.shakeProfile ?? new AnxietyShakeProfile()).NormalizedCopy();
+                 shakeEnabled = preset.shakeEnabled;
+-                shakeFrequency = preset.shakeFrequency;
++                shakeFrequencyHz = preset.shakeFrequencyHz;
+                 perspectiveReferenceDepth = preset.perspectiveReferenceDepth;
+                 targetCamera = preset.targetCamera;
+                 if (!configured) reduceMotion = preset.reduceMotion;
+@@ -143,7 +145,7 @@
+             float target = anxiety != null ? shakeProfile.Evaluate(anxiety.Value) : 0f;
+             amplitude = suspended ? 0f : shakeProfile.Smooth(amplitude, target, Time.unscaledDeltaTime);
+             Intensity = shakeProfile.maximumPixels > 0f ? Mathf.Clamp01(amplitude / shakeProfile.maximumPixels) : 0f;
+-            phase += suspended ? 0f : Time.unscaledDeltaTime * shakeFrequency * Mathf.PI * 2f;
++            phase += suspended ? 0f : Time.unscaledDeltaTime * shakeFrequencyHz * Mathf.PI * 2f;
+             Vector2 noise = new Vector2(Mathf.Sin(phase + 0.4f * Mathf.Sin(phase * 0.31f)),
+                 Mathf.Sin(phase * 1.17f + 1.3f));
+             OffsetAt720Pixels = shakeEnabled && !reduceMotion && !suspended
+@@ -212,7 +214,7 @@
+         private void OnValidate()
+         {
+             shakeProfile = (shakeProfile ?? new AnxietyShakeProfile()).NormalizedCopy();
+-            shakeFrequency = Mathf.Clamp(shakeFrequency, 1f, 30f);
++            shakeFrequencyHz = Mathf.Clamp(shakeFrequencyHz, 0.25f, 8f);
+         }
+     }
+ }
+--- before/Assets/script/GymCore/ChineseFontProvider.cs
++++ after/Assets/script/GymCore/ChineseFontProvider.cs
+@@ -0,0 +1,138 @@
++using System.Collections.Generic;
++using TMPro;
++using UnityEngine;
++using UnityEngine.TextCore.LowLevel;
++
++namespace FinalProject.Gym.Core
++{
++    // A small Resources asset references the ORIGINAL bundled font; no duplicate font binary,
++    // global TMP setting changes, or scene-owned runtime atlas is needed.
++    [CreateAssetMenu(menuName = "Gym/Chinese Font Settings", fileName = "GymChineseFont")]
++    public sealed class ChineseFontProvider : ScriptableObject
++    {
++        [SerializeField] private Font sourceFont;
++        [SerializeField] private TMP_FontAsset fontAsset;
++        private const string Probe = "繁體中文深蹲焦慮器材對話";
++        private static ChineseFontProvider configuration;
++        private static TMP_FontAsset defaultFont;
++        private static bool warned;
++        private static readonly Dictionary<int, TMP_FontAsset> preferences = new Dictionary<int, TMP_FontAsset>();
++        private static readonly Dictionary<string, TMP_FontAsset> sources = new Dictionary<string, TMP_FontAsset>();
++        private static readonly List<TMP_FontAsset> ownedFonts = new List<TMP_FontAsset>();
++
++        private static ChineseFontProvider Configuration => configuration != null ? configuration
++            : configuration = Resources.Load<ChineseFontProvider>("GymChineseFont");
++        public static Font SourceFont => Configuration != null ? Configuration.sourceFont : null;
++
++        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++        private static void Reset()
++        {
++            Release();
++            configuration = null; warned = false;
++            Application.quitting -= Release;
++            Application.quitting += Release;
++        }
++
++        public static TMP_FontAsset Resolve(TMP_FontAsset preferred = null)
++        {
++            ChineseFontProvider settings = Configuration;
++            if (!Application.isPlaying)
++                return preferred != null ? preferred : settings != null && settings.fontAsset != null
++                    ? settings.fontAsset : TMP_Settings.defaultFontAsset;
++            if (preferred != null)
++            {
++                int key = preferred.GetInstanceID();
++                if (!preferences.TryGetValue(key, out TMP_FontAsset resolved))
++                {
++                    if (preferred.sourceFontFile != null)
++                        resolved = FromSource(preferred.sourceFontFile, Mathf.Clamp(Mathf.RoundToInt(preferred.faceInfo.pointSize), 8, 48),
++                            preferred.atlasPadding, preferred.atlasRenderMode);
++                    else if (preferred.HasCharacters(Probe)) resolved = preferred;
++                    preferences[key] = resolved;
++                }
++                if (resolved != null) return resolved;
++            }
++            if (defaultFont != null) return defaultFont;
++            if (settings != null)
++            {
++                Font source = settings.sourceFont != null ? settings.sourceFont
++                    : settings.fontAsset != null ? settings.fontAsset.sourceFontFile : null;
++                if (source != null) defaultFont = FromSource(source, 48, 9, GlyphRenderMode.SDFAA);
++            }
++            if (defaultFont == null)
++            {
++                string[] families = { "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans CJK SC", "Arial Unicode MS" };
++                foreach (string family in families)
++                {
++                    TMP_FontAsset candidate = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
++                    if (!Accept(candidate)) continue;
++                    defaultFont = candidate; break;
++                }
++            }
++            if (defaultFont == null && !warned)
++            {
++                warned = true;
++                Debug.LogWarning("Chinese UI needs Resources/GymChineseFont with a CJK Source Font. The bundled Noto Sans CJK TC font is recommended.");
++            }
++            return defaultFont != null ? defaultFont : TMP_Settings.defaultFontAsset;
++        }
++
++        private static TMP_FontAsset FromSource(Font source, int size, int padding, GlyphRenderMode mode)
++        {
++            string key = source.GetInstanceID() + ":" + size + ":" + padding + ":" + (int)mode;
++            if (sources.TryGetValue(key, out TMP_FontAsset cached)) return cached;
++            TMP_FontAsset created = TMP_FontAsset.CreateFontAsset(source, size, padding, mode, 1024, 1024,
++                AtlasPopulationMode.Dynamic, true);
++            sources[key] = Accept(created) ? created : null;
++            return sources[key];
++        }
++
++        private static bool Accept(TMP_FontAsset candidate)
++        {
++            if (candidate == null) return false;
++            candidate.isMultiAtlasTexturesEnabled = true;
++            candidate.ReadFontAssetDefinition();
++            if (!candidate.HasCharacters(Probe, out uint[] missing, false, true))
++            { DestroyOwned(candidate); return false; }
++            candidate.name += " (Gym Runtime Chinese)";
++            candidate.hideFlags = HideFlags.DontSave;
++            ownedFonts.Add(candidate);
++            return true;
++        }
++
++        public static void ApplyToChildren(Transform root, TMP_FontAsset preferred = null, bool preserveLatinFonts = false)
++        {
++            if (root == null) return;
++            foreach (TMP_Text text in root.GetComponentsInChildren<TMP_Text>(true))
++            {
++                if (preserveLatinFonts && !ContainsChinese(text.text)) continue;
++                TMP_FontAsset font = Resolve(preferred != null ? preferred : preserveLatinFonts ? text.font : null);
++                if (font == null) continue;
++                text.font = font;
++                // Discard a stale LiberationSans material preset when changing the font atlas.
++                text.fontSharedMaterial = font.material;
++            }
++        }
++
++        private static bool ContainsChinese(string text)
++        {
++            if (text == null) return false;
++            foreach (char c in text)
++                if ((c >= '\u3400' && c <= '\u9fff') || (c >= '\uf900' && c <= '\ufaff')) return true;
++            return false;
++        }
++
++        private static void Release()
++        {
++            foreach (TMP_FontAsset font in ownedFonts) DestroyOwned(font);
++            ownedFonts.Clear(); sources.Clear(); preferences.Clear(); defaultFont = null;
++        }
++        private static void DestroyOwned(TMP_FontAsset font)
++        {
++            if (font == null) return;
++            foreach (Texture2D atlas in font.atlasTextures) if (atlas != null) Destroy(atlas);
++            if (font.material != null) Destroy(font.material);
++            Destroy(font);
++        }
++    }
++}
+--- before/Assets/script/GymCore/ChineseFontProvider.cs.meta
++++ after/Assets/script/GymCore/ChineseFontProvider.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: a3be5a1a75b0c41f9bc0ee0db497630a--- before/Assets/script/GymCore/GymCoreFactory.cs
++++ after/Assets/script/GymCore/GymCoreFactory.cs
+@@ -110,7 +110,7 @@
+         internal static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
+         {
+             TMP_Text label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
+-            label.font = TMP_Settings.defaultFontAsset; label.text = text; label.fontSize = size;
++            label.font = ChineseFontProvider.Resolve(); label.text = text; label.fontSize = size;
+             label.enableAutoSizing = true; label.fontSizeMin = size * 0.65f; label.fontSizeMax = size;
+             label.textWrappingMode = TextWrappingModes.Normal;
+             label.margin = new Vector4(4f, 3f, 4f, 3f);
+--- before/Assets/script/GymCore/GymCoreUI.cs
++++ after/Assets/script/GymCore/GymCoreUI.cs
+@@ -35,7 +35,6 @@
+         public TMP_Text equipmentDescription;
+         public Button equipmentCompleteButton;
+         public Button equipmentReturnButton;
+-        private TMP_FontAsset generatedFont;
+         private GymGameBridge bridge;
+         private GymGameManager game;
+         private bool ownsPresentation;
+@@ -191,26 +190,9 @@
+         }
+         public void ApplyFont()
+         {
+-            if (chineseFont == null && generatedFont == null)
+-            {
+-                string[] families = { "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans CJK SC", "Arial Unicode MS" };
+-                foreach (string family in families)
+-                {
+-                    generatedFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
+-                    if (generatedFont != null) break;
+-                }
+-                if (generatedFont == null) Debug.LogWarning("GymCoreUI: assign a Traditional Chinese TMP Font Asset if characters appear as squares.", this);
+-            }
+-            TMP_FontAsset font = chineseFont != null ? chineseFont : generatedFont;
+-            if (font != null) foreach (TMP_Text text in GetComponentsInChildren<TMP_Text>(true)) text.font = font;
++            TMP_FontAsset font = ChineseFontProvider.Resolve(chineseFont);
++            ChineseFontProvider.ApplyToChildren(transform, font);
+             if (font != null && thoughtUI != null) thoughtUI.SetFont(font);
+-        }
+-        private void OnDestroy()
+-        {
+-            if (generatedFont == null) return;
+-            foreach (Texture2D atlas in generatedFont.atlasTextures) if (atlas != null) Destroy(atlas);
+-            if (generatedFont.material != null) Destroy(generatedFont.material);
+-            Destroy(generatedFont);
+         }
+     }
+ }
+--- before/Assets/script/GymCore/TreadmillPresentationLayout.cs
++++ after/Assets/script/GymCore/TreadmillPresentationLayout.cs
+@@ -30,6 +30,7 @@
+             game = GetComponent<TreadmillGame>();
+             Canvas canvas = game.resultText != null ? game.resultText.canvas : null;
+             if (canvas == null) return;
++            ChineseFontProvider.ApplyToChildren(canvas.transform, null, true);
+             CanvasScaler scaler = canvas.GetComponent<CanvasScaler>();
+             if (scaler != null)
+             {
+--- before/Assets/script/GymEquipmentInteractable.cs
++++ after/Assets/script/GymEquipmentInteractable.cs
+@@ -35,6 +35,7 @@
+         GUIStyle style = new GUIStyle(GUI.skin.label)
+         {
+             alignment = TextAnchor.MiddleCenter,
++            font = FinalProject.Gym.Core.ChineseFontProvider.SourceFont,
+             fontSize = 16,
+             fontStyle = FontStyle.Bold,
+             normal = { textColor = Color.white }
+--- before/Assets/script/GymGameManager.cs
++++ after/Assets/script/GymGameManager.cs
+@@ -141,6 +141,7 @@
+             GUIStyle promptStyle = new GUIStyle(GUI.skin.box)
+             {
+                 alignment = TextAnchor.MiddleCenter,
++                font = ChineseFontProvider.SourceFont,
+                 fontSize = 20
+             };
+             GUI.Box(new Rect(Screen.width * 0.5f - 210f, Screen.height - 78f, 420f, 52f), interactionPrompt, promptStyle);
+@@ -153,6 +154,7 @@
+         GUIStyle hudStyle = new GUIStyle(GUI.skin.box)
+         {
+             alignment = TextAnchor.MiddleLeft,
++            font = ChineseFontProvider.SourceFont,
+             fontSize = 18,
+             padding = new RectOffset(14, 14, 8, 8)
+         };
+@@ -164,6 +166,7 @@
+             GUIStyle winStyle = new GUIStyle(GUI.skin.box)
+             {
+                 alignment = TextAnchor.MiddleCenter,
++                font = ChineseFontProvider.SourceFont,
+                 fontSize = 26,
+                 fontStyle = FontStyle.Bold
+             };
+@@ -184,6 +187,7 @@
+         GUIStyle titleStyle = new GUIStyle(GUI.skin.label)
+         {
+             alignment = TextAnchor.MiddleCenter,
++            font = ChineseFontProvider.SourceFont,
+             fontSize = 30,
+             fontStyle = FontStyle.Bold,
+             wordWrap = true
+@@ -191,6 +195,7 @@
+         GUIStyle bodyStyle = new GUIStyle(GUI.skin.label)
+         {
+             alignment = TextAnchor.MiddleCenter,
++            font = ChineseFontProvider.SourceFont,
+             fontSize = 18,
+             wordWrap = true
+         };
+@@ -201,12 +206,13 @@
+         Rect completeButton = new Rect(panel.center.x - buttonWidth * 0.5f, panel.y + 196f, buttonWidth, 48f);
+         Rect returnButton = new Rect(panel.center.x - buttonWidth * 0.5f, panel.y + 254f, buttonWidth, 42f);
+ 
+-        if (GUI.Button(completeButton, "完成訓練並返回健身房"))
++        GUIStyle buttonStyle = new GUIStyle(GUI.skin.button) { font = ChineseFontProvider.SourceFont, fontSize = 18 };
++        if (GUI.Button(completeButton, "完成訓練並返回健身房", buttonStyle))
+         {
+             CompleteActivePlaceholder();
+         }
+ 
+-        if (GUI.Button(returnButton, "返回健身房"))
++        if (GUI.Button(returnButton, "返回健身房", buttonStyle))
+         {
+             CloseMiniGame();
+         }
+--- before/Assets/script/NPC/NPCOverthinkingFactory.cs
++++ after/Assets/script/NPC/NPCOverthinkingFactory.cs
+@@ -164,7 +164,7 @@
+         private static TMP_Text Label(string name, Transform parent, string text, Vector2 min, Vector2 max, float size)
+         {
+             TMP_Text label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
+-            label.font = TMP_Settings.defaultFontAsset;
++            label.font = FinalProject.Gym.Core.ChineseFontProvider.Resolve();
+             label.text = text; label.fontSize = size;
+             label.enableAutoSizing = true; label.fontSizeMin = size * 0.7f; label.fontSizeMax = size;
+             label.alignment = TextAlignmentOptions.Center;
+--- before/Assets/script/NPC/ThoughtBubbleUI.cs
++++ after/Assets/script/NPC/ThoughtBubbleUI.cs
+@@ -12,8 +12,6 @@
+         [SerializeField, Min(0.5f)] private float displayDuration = 2.5f;
+         [SerializeField, Min(0f)] private float fadeInDuration = 0.12f;
+         [SerializeField, Min(0f)] private float fadeOutDuration = 0.4f;
+-        private TMP_FontAsset generatedFont;
+-        private bool checkedFont;
+         private bool visible;
+         private float elapsed;
+         public bool IsVisible => visible && isActiveAndEnabled;
+@@ -24,7 +22,7 @@
+         {
+             if (font == null) return;
+             chineseFont = font;
+-            foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true)) label.font = font;
++            FinalProject.Gym.Core.ChineseFontProvider.ApplyToChildren(transform, font);
+         }
+         private void Awake() { ConfigureFont(); Hide(); }
+ 
+@@ -61,21 +59,7 @@
+ 
+         private void ConfigureFont()
+         {
+-            if (chineseFont == null && !checkedFont)
+-            {
+-                checkedFont = true;
+-                string[] families = { "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans CJK SC", "Arial Unicode MS" };
+-                foreach (string family in families)
+-                {
+-                    generatedFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
+-                    if (generatedFont != null) break;
+-                }
+-                if (generatedFont == null)
+-                    Debug.LogWarning("Assign a Traditional Chinese TMP Font Asset to ThoughtBubbleUI > Chinese Font if text appears as squares.", this);
+-            }
+-            TMP_FontAsset font = chineseFont != null ? chineseFont : generatedFont;
+-            if (font != null)
+-                foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true)) label.font = font;
++            FinalProject.Gym.Core.ChineseFontProvider.ApplyToChildren(transform, chineseFont);
+         }
+ 
+         private void OnDisable() { Hide(); }
+@@ -85,12 +69,5 @@
+             fadeInDuration = Mathf.Clamp(fadeInDuration, 0f, displayDuration * 0.5f);
+             fadeOutDuration = Mathf.Clamp(fadeOutDuration, 0f, displayDuration * 0.5f);
+         }
+-        private void OnDestroy()
+-        {
+-            if (generatedFont == null) return;
+-            foreach (Texture2D atlas in generatedFont.atlasTextures) if (atlas != null) Destroy(atlas);
+-            if (generatedFont.material != null) Destroy(generatedFont.material);
+-            Destroy(generatedFont);
+-        }
+     }
+ }
+--- before/Assets/script/Squat/SquatMinigameController.cs
++++ after/Assets/script/Squat/SquatMinigameController.cs
+@@ -19,7 +19,6 @@
+ 
+         private SquatGameModel model;
+         private SquatGameSettings sessionSettings;
+-        private TMP_FontAsset generatedFont;
+         private Action onCompleted;
+         private Action onClosed;
+         private bool confirmingReturn;
+@@ -155,13 +154,6 @@
+         private void OnDestroy()
+         {
+             if (view != null) view.UnbindButtons(RequestReturn, Resume, Close);
+-            if (generatedFont != null)
+-            {
+-                foreach (Texture2D atlas in generatedFont.atlasTextures)
+-                    if (atlas != null) Destroy(atlas);
+-                if (generatedFont.material != null) Destroy(generatedFont.material);
+-                Destroy(generatedFont);
+-            }
+         }
+ 
+         private void Render()
+@@ -183,24 +175,8 @@
+ 
+         private void ConfigureFont()
+         {
+-            if (chineseFont != null)
+-            {
+-                view.ApplyFont(chineseFont);
+-                return;
+-            }
+-            if (generatedFont == null)
+-            {
+-                string[] families = { "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", "Noto Sans CJK SC", "Arial Unicode MS" };
+-                foreach (string family in families)
+-                {
+-                    // Use only a local font for this UI; never change teammates' global TMP settings.
+-                    generatedFont = TMP_FontAsset.CreateFontAsset(family, "Regular", 48);
+-                    if (generatedFont != null) break;
+-                }
+-                if (generatedFont == null)
+-                    Debug.LogWarning("No supported CJK system font found. Assign a Traditional Chinese TMP Font Asset to SquatMinigameController > Chinese Font.", this);
+-            }
+-            view.ApplyFont(generatedFont);
++            TMP_FontAsset font = FinalProject.Gym.Core.ChineseFontProvider.Resolve(chineseFont);
++            view.ApplyFont(font);
+         }
+ 
+         private void EnsureEventSystem()
+--- before/Assets/script/Squat/SquatMinigameUIFactory.cs
++++ after/Assets/script/Squat/SquatMinigameUIFactory.cs
+@@ -88,8 +88,8 @@
+             float size, TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+         {
+             TextMeshProUGUI label = Rect(name, parent, min, max).gameObject.AddComponent<TextMeshProUGUI>();
++            label.font = FinalProject.Gym.Core.ChineseFontProvider.Resolve();
+             label.text = text;
+-            label.font = TMP_Settings.defaultFontAsset;
+             label.fontSize = size;
+             label.enableAutoSizing = true;
+             label.fontSizeMin = size * 0.65f;
+--- before/Assets/script/Squat/SquatMinigameView.cs
++++ after/Assets/script/Squat/SquatMinigameView.cs
+@@ -91,7 +91,7 @@
+         public void ApplyFont(TMP_FontAsset font)
+         {
+             if (font == null) return;
+-            foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true)) label.font = font;
++            FinalProject.Gym.Core.ChineseFontProvider.ApplyToChildren(transform, font);
+         }
+ 
+         public void ConfigureZones(SquatGameSettings settings, float? perfectStart = null, float? perfectEnd = null)
+--- before/Docs/AnxietyShakeUI_NPC_Update.md
++++ after/Docs/AnxietyShakeUI_NPC_Update.md
+@@ -1,4 +1,6 @@
+ # 焦慮震動、文字排版與 NPC 分布更新
++
++2026-11-27 後續修正：震動速度已改為 **Shake Frequency Hz = 2**，各畫面改用共用中文字庫。請同時閱讀 [速度與字型修正](ShakeSpeed_ChineseFont_Fix.md)。
+ 
+ 需求來源：`/Users/USER/Downloads/Unity2D_Anxiety_Shake_UI_NPC_Update.cmd`。已當作文字需求完整閱讀，沒有執行命令檔。
+ 
+@@ -65,7 +67,7 @@
+ | Tense / High / Extreme / Maximum Pixels | 4 / 10 / 18 / 26 |
+ | Pixel Limit | 32 |
+ | Response Seconds | 0.18 |
+-| Shake Frequency | 12 |
++| Shake Frequency Hz | 2 |
+ 
+ 3. 振幅是以畫面高 720 為基準的像素量，不是世界座標距離。縮放相機後仍保有可比較的視覺幅度。
+ 4. `Target Camera` 可留空：優先使用目前 active Scene 的遊戲相機。若一個場景有多支 Camera，在**實際渲染遊戲世界的 Camera** 上 Add Component → `AnxietyGameplayCamera`。不要掛到 UI Camera 或 Cinemachine 的虛擬相機。
+--- before/Docs/ShakeSpeed_ChineseFont_Fix.md
++++ after/Docs/ShakeSpeed_ChineseFont_Fix.md
+@@ -0,0 +1,50 @@
++# 震動太快與中文字缺字修正
++
++修改前備份：`Backups/ShakeSpeed_ChineseFont-20261127-172833/`，包含當時的腳本、Scene、Prefab、字型資產與完整 SHA-256 清單。沒有重設前一次已完成的功能，也沒有改寫 Scene、Prefab、原字型檔或全域 TMP Settings。
++
++## 原因與處理
++
++- 舊 Scene 存著 `shakeFrequency: 12`。只更改程式的初始值，Unity 仍會讀回 12。因此改用新序列化欄位 **Shake Frequency Hz = 2**，約為前版速度的六分之一；振幅、焦慮分級與遊戲判定維持原值。
++- 核心 Canvas 有指定 Noto，但其他介面不一定繼承；跑步機多個文字仍使用 LiberationSans，無法顯示繁體中文。新建 UI 在套用字型前也曾先指定 LiberationSans。
++- Noto TMP 字庫為 1024×1024、90 點、Dynamic，卻未開啟 Multi Atlas；填入更多中文字時有容量不足的風險。
++- 現在由共用字型服務引用**專案既有** Noto OTF，在 Play 建立私有的 Dynamic TMP 字庫，啟用 Multi Atlas、預先驗證繁體中文字元。各畫面使用同一個字庫；場景卸載不會提早銷毀小遊戲還在使用的字型／材質。系統字型僅作最後備援。
++
++## 修改檔案
++
++| 檔案 | 修改 |
++| --- | --- |
++| `Assets/script/GymCore/AnxietyEffectsController.cs` | 新增 2 Hz 的 `Shake Frequency Hz`，取代 Scene 儲存的舊 12 Hz 欄位，保留強度與相機還原邏輯。 |
++| `Assets/script/GymCore/ChineseFontProvider.cs`（新增） | 共用字型來源、CJK 驗證、私有動態圖集及生命週期管理；切換字型時也更新文字材質。 |
++| `Assets/Resources/GymChineseFont.asset`（新增） | 連到原有 Noto OTF／TMP Asset，讓主畫面與獨立小遊戲都能讀取，不需要複製 16 MB 的字型檔。 |
++| `Assets/script/GymCore/GymCoreUI.cs` | 核心 Canvas 改用共用字型，移除局部產生／銷毀系統字型的流程。 |
++| `Assets/script/NPC/ThoughtBubbleUI.cs` | NPC 內心話共用字型與材質，顯示時不再改回不同的系統字型。 |
++| `Assets/script/Squat/SquatMinigameController.cs` | 僅修改字型取得與釋放方式；原計分、輸入、五次完成規則不變。 |
++| `Assets/script/Squat/SquatMinigameView.cs` | 套用字型時同步更新相符的材質。 |
++| `Assets/script/GymCore/TreadmillPresentationLayout.cs` | 修正中文文字的字型；保留有效的 Cubic 11 中文字型及英文文字原樣式。 |
++| `Assets/script/GymCore/GymCoreFactory.cs` | 建立文字時先指定中文字型，再設定文字。 |
++| `Assets/script/NPC/NPCOverthinkingFactory.cs` | NPC／石頭提示的 TMP 文字建立時使用共用字型。 |
++| `Assets/script/Squat/SquatMinigameUIFactory.cs` | 深蹲文字建立時使用共用字型。 |
++| `Assets/script/GymEquipmentInteractable.cs` | 舊 OnGUI 器材標籤明確指定 Noto 原字型。 |
++| `Assets/script/GymGameManager.cs` | 舊 OnGUI 備援提示／按鈕指定中文字型，不修改器材完成事件。 |
++| `Tests/verify_chinese_font.py`（新增） | 直接讀取 OTF 的 Unicode cmap，檢查現有腳本／Scene 用到的中文字及 Resources 引用是否有效。不是 Game View 渲染測試。 |
++
++新增腳本、Resources 資料夾與設定資產均有自己的 `.meta`；既有 GUID 不變。
++
++## Unity 操作
++
++1. **先停止 Play**，等 Unity 完成重新編譯與匯入，再按 Play，讓新的序列化欄位與共用字庫重新初始化。
++2. 選取 `GymAnxietyCore → AnxietyEffectsController`，確認 **Shake Frequency Hz = 2**。還想更慢，可設為 **1**。不要再找舊的 Shake Frequency = 12。
++3. Play 中即時調整請選 `DontDestroyOnLoad → GymGameManager → AnxietyEffectsController`；要保存速度，退出 Play 後把同樣數字填回原 `GymAnxietyCore` 元件。
++4. 在 Project 選取 `Assets/Resources/GymChineseFont.asset`，Inspector 應有：
++   - **Source Font**：`Assets/TextMesh Pro/Fonts/NotoSansCJKtc-Regular.otf`。
++   - **Font Asset**：`Assets/TextMesh Pro/Fonts/NotoSansCJKtc-Regular SDF.asset`。
++   這兩項已接好；若匯入尚未完成，請等候，不必重建場景或重新下載字型。
++5. `GymCoreCanvas → GymCoreUI → Chinese Font` 可以保留原 Noto TMP `.asset`，留空也會用共用設定。深蹲與內心話不用逐個重新拖拉字型。
++6. 在 **Game View／Play 模式**檢查「焦慮、完成器材、深蹲、返回健身房、心裡話」；再切換跑步機確認中文規則。檢查新產生的文字、打開對話與完成進度時是否也正常。
++7. 可清除 Console 的歷史訊息後重新測試，區分改動前留下的 LiberationSans 缺字警告。不要只看舊警告判斷新執行結果。
++
++本次是 Play 模式的共用字型修正，沒有把 Scene 中每個 TMP 欄位永久重存。因此編輯模式的 Scene View 若仍沿用舊文字字型，不能代表 Play 模式仍然缺字；請用上述 Game View 測試。
++
++## 驗證範圍
++
++已檢查 Resources 的字型、TMP Asset、腳本 GUID 與原始 Font Data 引用，並執行 Unity DLL 編譯及既有模型測試。實際相機速度觀感、TMP 材質顯示及 Game View 輸出仍需在 Unity 依上述步驟確認；未宣稱已實際操作 Game View。
+--- before/Tests/verify_chinese_font.py
++++ after/Tests/verify_chinese_font.py
+@@ -0,0 +1,63 @@
++"""Read-only check of bundled CJK coverage and the Resources font configuration.
++
++This checks font data, not Unity's native glyph rendering or Game View layout.
++"""
++from bisect import bisect_right
++from pathlib import Path
++import re
++import struct
++
++project = Path(__file__).resolve().parents[1]
++assets = project / "Assets"
++configuration = (assets / "Resources/GymChineseFont.asset").read_text()
++paths = {}
++for meta in assets.rglob("*.meta"):
++    match = re.search(r"^guid: (\w+)", meta.read_text(), re.M)
++    if match:
++        paths[match[1]] = Path(str(meta)[:-5])
++
++def reference(field):
++    guid = re.search(r"^  " + field + r": .*guid: (\w+)", configuration, re.M)[1]
++    assert guid in paths, f"Missing {field} reference: {guid}"
++    return paths[guid]
++
++source = reference("sourceFont")
++font_asset = reference("fontAsset")
++script = reference("m_Script")
++assert script.name == "ChineseFontProvider.cs"
++assert "includeFontData: 1" in Path(str(source) + ".meta").read_text()
++source_guid = re.search(r"^guid: (\w+)", Path(str(source) + ".meta").read_text(), re.M)[1]
++assert "m_SourceFontFileGUID: " + source_guid in font_asset.read_text()
++
++data = source.read_bytes()
++assert data[:4] in (b"OTTO", b"\x00\x01\x00\x00"), "Source must contain actual font bytes"
++tables = {}
++for index in range(struct.unpack_from(">H", data, 4)[0]):
++    tag, _, offset, length = struct.unpack_from(">4sIII", data, 12 + 16 * index)
++    tables[tag] = (offset, length)
++cmap = tables[b"cmap"][0]
++groups = None
++for index in range(struct.unpack_from(">H", data, cmap + 2)[0]):
++    platform, encoding, offset = struct.unpack_from(">HHI", data, cmap + 4 + 8 * index)
++    start = cmap + offset
++    if struct.unpack_from(">H", data, start)[0] == 12 and (platform == 0 or (platform == 3 and encoding == 10)):
++        count = struct.unpack_from(">I", data, start + 12)[0]
++        groups = list(struct.iter_unpack(">III", data[start + 16:start + 16 + count * 12]))
++        break
++assert groups, "A Unicode format-12 cmap is required for this bundled font"
++starts = [group[0] for group in groups]
++
++def has_glyph(character):
++    code = ord(character)
++    index = bisect_right(starts, code) - 1
++    return index >= 0 and code <= groups[index][1] and groups[index][2] + code - groups[index][0] != 0
++
++characters = set("繁體中文深蹲焦慮器材對話")
++for path in list((assets / "script").rglob("*.cs")) + list((assets / "Scenes").glob("*.unity")):
++    text = path.read_text()
++    if path.suffix == ".unity":
++        text += "".join(chr(int(code, 16)) for code in re.findall(r"\\u([0-9a-fA-F]{4})", text))
++    characters.update(c for c in text if "\u3400" <= c <= "\u9fff" or "\uf900" <= c <= "\ufaff")
++missing = sorted(c for c in characters if not has_glyph(c))
++assert not missing, "Missing CJK glyphs: " + "".join(missing)
++print(f"PASS: bundled font covers {len(characters)} CJK characters used by the scripts/scenes; Resources references and included font data are valid.")
