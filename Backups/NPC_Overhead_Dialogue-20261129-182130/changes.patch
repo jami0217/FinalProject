@@ -1,0 +1,945 @@
+--- before/Assets/script/GymCore/GymCoreFactory.cs
++++ after/Assets/script/GymCore/GymCoreFactory.cs
+@@ -59,9 +59,9 @@
+             ui.talkButton = Button("TalkButton", choice, "交談 [F]", new Vector2(0.05f, 0.08f), new Vector2(0.47f, 0.31f));
+             ui.ignoreButton = Button("IgnoreButton", choice, "先不要 [G]", new Vector2(0.53f, 0.08f), new Vector2(0.95f, 0.31f));
+ 
+-            RectTransform dialogue = Panel("FriendlyDialogue", root.transform, Vector2.zero, Vector2.one, new Color32(9, 20, 31, 250));
++            RectTransform dialogue = Panel("FriendlyDialogue", root.transform, new Vector2(0.35f, 0.45f), new Vector2(0.65f, 0.65f), Color.clear);
+             ui.dialoguePanel = dialogue.gameObject;
+-            Label("Title", dialogue, "原來，是友善的招呼。", new Vector2(0.15f, 0.68f), new Vector2(0.85f, 0.82f), 36f);
++            Label("Title", dialogue, "健身老手", new Vector2(0.15f, 0.68f), new Vector2(0.85f, 0.82f), 24f);
+             ui.friendlyText = Label("FriendlyText", dialogue, string.Empty, new Vector2(0.16f, 0.43f), new Vector2(0.84f, 0.65f), 32f);
+             ui.dialogueCloseButton = Button("ContinueButton", dialogue, "繼續訓練", new Vector2(0.35f, 0.25f), new Vector2(0.65f, 0.35f));
+ 
+--- before/Assets/script/GymCore/GymCoreUI.cs
++++ after/Assets/script/GymCore/GymCoreUI.cs
+@@ -1,4 +1,5 @@
+ using FinalProject.Gym.NPC;
++using System.Collections.Generic;
+ using TMPro;
+ using UnityEngine;
+ using UnityEngine.UI;
+@@ -26,6 +27,7 @@
+         public Button restartButton;
+         public ThoughtBubbleUI thoughtUI;
+         public AnxietyVignetteGraphic vignette;
++        public NPCOverheadDialogueView overheadDialogue;
+         [Tooltip("Apply the non-overlapping layout in Play mode, including an older saved core Canvas.")]
+         public bool useResponsiveLayout = true;
+         public GameObject interactionPanel;
+@@ -49,6 +51,9 @@
+             EnsureViews();
+             if (useResponsiveLayout) ApplyLayout();
+             ApplyFont();
++            if (overheadDialogue == null) overheadDialogue = GetComponent<NPCOverheadDialogueView>();
++            if (overheadDialogue == null) overheadDialogue = gameObject.AddComponent<NPCOverheadDialogueView>();
++            overheadDialogue.Bind(this);
+             previousPrompt = game.UseExternalInteractionPrompt;
+             previousMinigame = game.UseExternalMiniGameUI;
+             game.UseExternalInteractionPrompt = interactionPanel != null && interactionText != null;
+@@ -151,6 +156,8 @@
+         {
+             if (!ownsPresentation) return false;
+             return Overlaps(progressPanel, guiRect) || Overlaps(choicePanel, guiRect) || Overlaps(interactionPanel, guiRect)
++                || Overlaps(dialoguePanel, guiRect)
++                || (overheadDialogue != null && overheadDialogue.FixedControls != null && Overlaps(overheadDialogue.FixedControls.gameObject, guiRect))
+                 || (anxietyText != null && Overlaps(anxietyText.transform.parent.gameObject, guiRect))
+                 || (reduceMotionToggle != null && Overlaps(reduceMotionToggle.gameObject, guiRect))
+                 || (thoughtUI != null && thoughtUI.IsVisible && thoughtUI.transform.Find("ThoughtPanel") != null
+@@ -162,6 +169,18 @@
+             rect.GetWorldCorners(corners);
+             Rect screen = new Rect(corners[0].x, Screen.height - corners[2].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
+             return screen.Overlaps(guiRect);
++        }
++        public void CollectDialogueObstacles(List<RectTransform> results)
++        {
++            Add(anxietyText != null ? anxietyText.transform.parent : null);
++            Add(reduceMotionToggle != null ? reduceMotionToggle.transform : null);
++            Add(progressPanel != null ? progressPanel.transform : null);
++            Add(choicePanel != null ? choicePanel.transform : null);
++            Add(interactionPanel != null ? interactionPanel.transform : null);
++            Add(equipmentPanel != null ? equipmentPanel.transform : null);
++            Add(victoryPanel != null ? victoryPanel.transform : null);
++            if (thoughtUI != null && thoughtUI.IsVisible) Add(thoughtUI.transform.Find("ThoughtPanel"));
++            void Add(Transform item) { if (item is RectTransform rect && item.gameObject.activeInHierarchy) results.Add(rect); }
+         }
+         private void CompleteEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.CompleteActivePlaceholder(); }
+         private void ReturnEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.ReturnFromPlaceholder(); }
+@@ -183,6 +202,7 @@
+         {
+             if (choicePanel != null) choicePanel.SetActive(false);
+             if (dialoguePanel != null) dialoguePanel.SetActive(false);
++            if (overheadDialogue != null) overheadDialogue.HideConversation();
+             if (victoryPanel != null) victoryPanel.SetActive(false);
+             if (thoughtUI != null) thoughtUI.Hide();
+             if (interactionPanel != null) interactionPanel.SetActive(false);
+--- before/Assets/script/GymCore/GymGameBridge.cs
++++ after/Assets/script/GymCore/GymGameBridge.cs
+@@ -27,6 +27,7 @@
+         private bool savedHud;
+         private bool playerLocked;
+         private bool playerWasEnabled;
++        private int nextVeteranName;
+         public static GymGameBridge Instance { get; private set; }
+         public Player Player => player;
+         public GymGameManager Game { get; private set; }
+@@ -142,7 +143,12 @@
+                 manager.SetThoughtChannelSuppressed(this, true);
+             }
+         }
+-        public void RegisterVeteran(GymVeteranNPC veteran) { if (veteran != null && !veterans.Contains(veteran)) veterans.Add(veteran); }
++        public void RegisterVeteran(GymVeteranNPC veteran)
++        {
++            if (veteran == null || veterans.Contains(veteran)) return;
++            veteran.AssignAutomaticDisplayName(nextVeteranName++);
++            veterans.Add(veteran);
++        }
+         public void UnregisterVeteran(GymVeteranNPC veteran) { veterans.Remove(veteran); }
+         private GymVeteranNPC Nearest(bool waiting)
+         {
+--- before/Assets/script/GymCore/GymVeteranNPC.cs
++++ after/Assets/script/GymCore/GymVeteranNPC.cs
+@@ -8,6 +8,11 @@
+     public sealed class GymVeteranNPC : MonoBehaviour
+     {
+         [SerializeField] private string displayName = "健身老手";
++        [SerializeField, Tooltip("Optional head transform; otherwise the top of the NPC sprite is used.")]
++        private Transform dialogueAnchor;
++        [SerializeField] private Vector3 dialogueOffset = new Vector3(0f, 0.25f, 0f);
++        [SerializeField, TextArea(1, 4), Tooltip("Optional NPC-specific lines. Empty uses the existing dialogue controller pool.")]
++        private string[] friendlyDialogueLines = new string[0];
+         [SerializeField] private VeteranApproachSettings settings = new VeteranApproachSettings();
+         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
+         [SerializeField] private Collider2D walkableArea;
+@@ -22,8 +27,27 @@
+         private bool originalWanderEnabled;
+         private bool ownsMovement;
+         private bool previousAvoidActors;
++        private string automaticDisplayName;
+         private readonly RaycastHit2D[] hits = new RaycastHit2D[48];
+-        public string DisplayName => displayName;
++        public string DisplayName => !string.IsNullOrWhiteSpace(displayName) && displayName.Trim() != "健身老手"
++            ? displayName.Trim() : automaticDisplayName ?? "健身老手";
++        public Vector3 DialogueOffset => dialogueOffset;
++        public System.Collections.Generic.IReadOnlyList<string> FriendlyDialogueLines => friendlyDialogueLines;
++        public Vector3 DialogueHeadPosition
++        {
++            get
++            {
++                if (dialogueAnchor != null) return dialogueAnchor.position;
++                if (visual == null) visual = GetComponentInChildren<SpriteRenderer>();
++                if (visual != null) return new Vector3(visual.bounds.center.x, visual.bounds.max.y, transform.position.z);
++                return transform.position + Vector3.up * 0.35f;
++            }
++        }
++        public void AssignAutomaticDisplayName(int ordinal)
++        {
++            if (automaticDisplayName != null) return;
++            automaticDisplayName = "健身老手 " + (ordinal < 26 ? ((char)('A' + Mathf.Max(0, ordinal))).ToString() : (ordinal + 1).ToString());
++        }
+         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
+         public float PlayerDistance => bridge != null && bridge.Player != null
+             ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
+--- before/Assets/script/GymCore/NPCDialogueController.cs
++++ after/Assets/script/GymCore/NPCDialogueController.cs
+@@ -13,24 +13,28 @@
+         { "請問可以共用器材嗎？", "你的健身服真好看！", "你剛開始練嗎？不用急，慢慢來就好。" };
+         private GymGameBridge bridge;
+         private GymCoreUI ui;
++        private NPCOverheadDialogueView overhead;
+         private GymVeteranNPC current;
++        private GymVeteranNPC speaker;
+         private GameObject previousSelection;
+         private int openingFrame;
+         private string lastLine;
+         private bool ready;
+         private readonly System.Random random = new System.Random();
+         public bool IsDialogueOpen { get; private set; }
++        public GymVeteranNPC CurrentSpeaker => speaker;
+ 
+         public void Bind(GymGameBridge context, GymCoreUI view)
+         {
+-            Unsubscribe();
++            Cancel(); Unsubscribe();
+             bridge = context; ui = view;
++            overhead = ui != null ? ui.overheadDialogue : null;
+             if (ui == null || ui.talkButton == null || ui.ignoreButton == null || ui.dialogueCloseButton == null
+-                || ui.choicePanel == null || ui.dialoguePanel == null || ui.choiceText == null || ui.friendlyText == null)
+-            { Debug.LogWarning("Dialogue UI references are incomplete; recreate or connect GymCoreUI.", this); return; }
++                || ui.choicePanel == null || ui.choiceText == null || overhead == null || !overhead.IsReady)
++            { Debug.LogWarning("Dialogue UI references are incomplete. Connect GymCoreUI; its overhead view is prepared automatically during Play.", this); return; }
+             ui.talkButton.onClick.AddListener(Talk);
+             ui.ignoreButton.onClick.AddListener(Ignore);
+-            ui.dialogueCloseButton.onClick.AddListener(Finish);
++            ui.dialogueCloseButton.onClick.AddListener(Continue);
+             ready = true;
+             TMPro.TMP_Text talkLabel = ui.talkButton.GetComponentInChildren<TMPro.TMP_Text>();
+             TMPro.TMP_Text ignoreLabel = ui.ignoreButton.GetComponentInChildren<TMPro.TMP_Text>();
+@@ -41,19 +45,25 @@
+         private void Update()
+         {
+             if (!ready || bridge == null || !bridge.isActiveAndEnabled || ui == null) return;
++            if (!ui.isActiveAndEnabled) { Close(false); return; }
+             Keyboard keyboard = Keyboard.current;
+             if (IsDialogueOpen)
+             {
+-                if (current == null || !current.isActiveAndEnabled || bridge.IsMinigameActive) { Close(false); return; }
++                if (speaker == null || !speaker.isActiveAndEnabled || bridge.IsMinigameActive
++                    || overhead == null || !overhead.IsReady || overhead.Speaker != speaker) { Close(false); return; }
+                 if (bridge.IsPaused) return;
+-                if (Time.frameCount != openingFrame && (Pressed(keyboard, talkKey) || Pressed(keyboard, Key.Escape))) Finish();
++                if (Time.frameCount != openingFrame)
++                {
++                    if (Pressed(keyboard, Key.Escape)) Finish();
++                    else if (Pressed(keyboard, talkKey)) Continue();
++                }
+                 return;
+             }
+             if (bridge.IsModal || bridge.IsMinigameActive)
+-            { if (ui.choicePanel != null) ui.choicePanel.SetActive(false); current = null; return; }
++            { ui.choicePanel.SetActive(false); current = null; overhead.SetCandidate(null); return; }
+             current = bridge.NearestWaitingVeteran;
+-            if (ui.choicePanel == null || ui.choiceText == null) return;
+             ui.choicePanel.SetActive(current != null);
++            overhead.SetCandidate(current);
+             if (current == null) return;
+             ui.choiceText.text = $"{current.DisplayName}停在附近。\n[{talkKey}] 交談　[{ignoreKey}] 先不要\n也可以直接走開，繼續訓練。";
+             if (Pressed(keyboard, talkKey)) Talk();
+@@ -62,44 +72,65 @@
+ 
+         private void Talk()
+         {
+-            if (!ready || bridge == null || bridge.IsModal || bridge.IsMinigameActive || current == null || !current.BeginTalk()) return;
++            if (!ready || bridge == null || bridge.IsModal || bridge.IsMinigameActive || current == null) return;
++            GymVeteranNPC selected = current; // Capture the owner once; nearby NPC changes never replace a speaker.
++            if (!selected.BeginTalk()) return;
++            if (!overhead.ShowConversation(selected, NextFriendlyLine(selected), talkKey.ToString()))
++            { selected.Dismiss(); return; }
++            speaker = selected; current = null;
+             IsDialogueOpen = true;
+             openingFrame = Time.frameCount;
+             ui.choicePanel.SetActive(false);
+-            ui.friendlyText.text = NextFriendlyLine();
+-            ui.dialoguePanel.SetActive(true);
+             previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+             bridge.RefreshInteractionLock();
+         }
+         private void Ignore()
+         {
+-            if (current != null && !IsDialogueOpen) current.Dismiss();
++            if (IsDialogueOpen || bridge == null || bridge.IsPaused) return;
++            if (current != null) current.Dismiss();
+             if (ui != null && ui.choicePanel != null) ui.choicePanel.SetActive(false);
+             current = null;
++            if (overhead != null) overhead.SetCandidate(null);
++        }
++        private void Continue()
++        {
++            if (!IsDialogueOpen || bridge == null || bridge.IsPaused || Time.frameCount == openingFrame) return;
++            if (overhead != null && overhead.AdvancePage()) return;
++            Finish();
+         }
+         private void Finish() { if (bridge != null && !bridge.IsPaused) Close(true); }
+         public void Cancel() { Close(false); }
+         private void Close(bool friendlyCompleted)
+         {
+             if (!IsDialogueOpen) return;
+-            IsDialogueOpen = false;
++            GymVeteranNPC closingSpeaker = speaker;
++            bool completed = friendlyCompleted && closingSpeaker != null && closingSpeaker.isActiveAndEnabled
++                && overhead != null && overhead.Speaker == closingSpeaker;
++            IsDialogueOpen = false; speaker = null; current = null;
++            if (overhead != null) overhead.HideConversation();
+             if (ui != null && ui.dialoguePanel != null) ui.dialoguePanel.SetActive(false);
+-            if (current != null) current.Dismiss();
+-            current = null;
+-            if (friendlyCompleted && bridge != null && bridge.Anxiety != null) bridge.Anxiety.ApplyFriendlyRelief();
++            if (closingSpeaker != null) closingSpeaker.Dismiss();
++            if (completed && bridge != null && bridge.Anxiety != null) bridge.Anxiety.ApplyFriendlyRelief();
+             if (EventSystem.current != null)
+                 EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy ? previousSelection : null);
+             previousSelection = null;
+             if (bridge != null) bridge.RefreshInteractionLock();
+         }
+-        private string NextFriendlyLine()
++        private string NextFriendlyLine(GymVeteranNPC owner)
+         {
+             List<string> options = new List<string>();
+-            if (friendlyLines != null) foreach (string line in friendlyLines)
+-                if (!string.IsNullOrWhiteSpace(line) && line != lastLine) options.Add(line);
++            AddLines(owner.FriendlyDialogueLines);
++            if (options.Count == 0) AddLines(friendlyLines);
++            if (options.Count > 1) options.RemoveAll(line => line == lastLine);
+             lastLine = options.Count > 0 ? options[random.Next(options.Count)] : "不用急，慢慢來就好。";
+             return lastLine;
++            void AddLines(IReadOnlyList<string> lines)
++            {
++                if (lines == null) return;
++                foreach (string line in lines)
++                    if (!string.IsNullOrWhiteSpace(line) && !options.Contains(line)) options.Add(line);
++            }
+         }
+         private static bool Pressed(Keyboard keyboard, Key key) => keyboard != null && key != Key.None && keyboard[key].wasPressedThisFrame;
+         private void Unsubscribe()
+@@ -108,7 +139,7 @@
+             if (ui == null) return;
+             if (ui.talkButton != null) ui.talkButton.onClick.RemoveListener(Talk);
+             if (ui.ignoreButton != null) ui.ignoreButton.onClick.RemoveListener(Ignore);
+-            if (ui.dialogueCloseButton != null) ui.dialogueCloseButton.onClick.RemoveListener(Finish);
++            if (ui.dialogueCloseButton != null) ui.dialogueCloseButton.onClick.RemoveListener(Continue);
+         }
+         private void OnDisable() { Cancel(); Unsubscribe(); }
+         private void OnEnable() { if (Application.isPlaying && bridge != null && ui != null) Bind(bridge, ui); }
+--- before/Assets/script/GymCore/NPCDialoguePlacement.cs
++++ after/Assets/script/GymCore/NPCDialoguePlacement.cs
+@@ -0,0 +1,74 @@
++using System;
++using System.Collections.Generic;
++
++namespace FinalProject.Gym.Core
++{
++    public readonly struct NPCDialogueRect
++    {
++        public readonly float X, Y, Width, Height;
++        public float Right => X + Width;
++        public float Top => Y + Height;
++        public NPCDialogueRect(float x, float y, float width, float height)
++        { X = x; Y = y; Width = width; Height = height; }
++        public bool Contains(float x, float y) => x >= X && x <= Right && y >= Y && y <= Top;
++        public bool Overlaps(NPCDialogueRect other, float gap = 0f) => X < other.Right + gap && Right > other.X - gap
++            && Y < other.Top + gap && Top > other.Y - gap;
++    }
++
++    // Canvas-local coordinates, independent of Unity rendering, so edge/HUD placement can be tested.
++    public static class NPCDialoguePlacement
++    {
++        public static bool TryPlace(float headX, float headY, float width, float height, NPCDialogueRect viewport,
++            IReadOnlyList<NPCDialogueRect> obstacles, float padding, float headGap, out NPCDialogueRect result)
++        {
++            result = default;
++            if (!Finite(headX) || !Finite(headY) || !Finite(width) || !Finite(height) || width <= 0f || height <= 0f) return false;
++            padding = Math.Max(0f, padding); headGap = Math.Max(0f, headGap);
++            NPCDialogueRect safe = new NPCDialogueRect(viewport.X + padding, viewport.Y + padding,
++                viewport.Width - padding * 2f, viewport.Height - padding * 2f);
++            if (width > safe.Width || height > safe.Height) return false;
++
++            // Choose the closest clear position to the preferred head-top anchor, rather than
++            // jumping to a distant corner as soon as one protected HUD region blocks it.
++            NPCDialogueRect best = default;
++            float bestScore = float.PositiveInfinity;
++            Consider(headX - width * 0.5f, headY + headGap);
++            Consider(headX - width * 0.5f, headY - headGap - height);
++            Consider(headX - headGap - width, headY - height * 0.5f);
++            Consider(headX + headGap, headY - height * 0.5f);
++            if (obstacles != null)
++                foreach (NPCDialogueRect obstacle in obstacles)
++                {
++                    Consider(headX - width * 0.5f, obstacle.Top + 8f);
++                    Consider(headX - width * 0.5f, obstacle.Y - height - 8f);
++                    Consider(obstacle.X - width - 8f, headY + headGap);
++                    Consider(obstacle.Right + 8f, headY + headGap);
++                }
++            Consider(safe.X, safe.Top - height);
++            Consider(safe.Right - width, safe.Top - height);
++            Consider(safe.X, safe.Y);
++            Consider(safe.Right - width, safe.Y);
++            result = best;
++            return !float.IsPositiveInfinity(bestScore);
++
++            void Consider(float x, float y)
++            {
++                if (!Candidate(x, y, out NPCDialogueRect candidate)) return;
++                float dx = candidate.X + width * 0.5f - headX;
++                float dy = candidate.Y - headY - headGap;
++                float score = dx * dx + dy * dy;
++                if (score < bestScore) { bestScore = score; best = candidate; }
++            }
++
++            bool Candidate(float x, float y, out NPCDialogueRect candidate)
++            {
++                candidate = new NPCDialogueRect(Math.Max(safe.X, Math.Min(safe.Right - width, x)),
++                    Math.Max(safe.Y, Math.Min(safe.Top - height, y)), width, height);
++                if (obstacles != null)
++                    foreach (NPCDialogueRect obstacle in obstacles) if (candidate.Overlaps(obstacle, 6f)) return false;
++                return true;
++            }
++        }
++        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
++    }
++}
+--- before/Assets/script/GymCore/NPCDialoguePlacement.cs.meta
++++ after/Assets/script/GymCore/NPCDialoguePlacement.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 4d5861911915840dca27caf4803f1795--- before/Assets/script/GymCore/NPCOverheadDialogueView.cs
++++ after/Assets/script/GymCore/NPCOverheadDialogueView.cs
+@@ -0,0 +1,245 @@
++using System.Collections.Generic;
++using TMPro;
++using UnityEngine;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    [DefaultExecutionOrder(1000), DisallowMultipleComponent]
++    public sealed class NPCOverheadDialogueView : MonoBehaviour
++    {
++        [SerializeField] private Camera gameplayCamera;
++        [SerializeField, Min(180f)] private float maximumWidth = 380f;
++        [SerializeField, Range(1, 8)] private int maximumLines = 4;
++        [SerializeField, Range(16f, 32f)] private float bodyFontSize = 22f;
++        [SerializeField, Min(0f)] private float screenPadding = 12f;
++        [SerializeField, Min(0f)] private float headGap = 8f;
++        [SerializeField] private bool showSpeakerMarker = true;
++        [SerializeField] private RectTransform speechPanel;
++        [SerializeField] private TMP_Text speakerName;
++        [SerializeField] private TMP_Text message;
++        [SerializeField] private RectTransform fixedControls;
++        private GymCoreUI ui;
++        private RectTransform canvasRect;
++        private NPCSpeechBubbleGraphic background;
++        private RectTransform marker;
++        private TMP_Text controlsLabel;
++        private TMP_Text buttonLabel;
++        private GymVeteranNPC speaker;
++        private GymVeteranNPC candidate;
++        private string shortcut;
++        private int page = 1;
++        private int pageCount = 1;
++        private float measuredWidth;
++        private float measuredCanvasHeight;
++        private int measuredLines;
++        private readonly List<RectTransform> reserved = new List<RectTransform>();
++        private readonly List<NPCDialogueRect> obstacles = new List<NPCDialogueRect>();
++        private readonly Vector3[] corners = new Vector3[4];
++        public bool IsReady => isActiveAndEnabled && ui != null && canvasRect != null && background != null && marker != null
++            && speechPanel != null && speakerName != null && message != null && fixedControls != null;
++        public RectTransform FixedControls => fixedControls;
++        public GymVeteranNPC Speaker => speaker;
++
++        public bool Bind(GymCoreUI view)
++        {
++            ui = view;
++            canvasRect = view.transform as RectTransform;
++            speechPanel = view.dialoguePanel != null ? view.dialoguePanel.transform as RectTransform : null;
++            message = view.friendlyText;
++            if (canvasRect == null || speechPanel == null || message == null || view.dialogueCloseButton == null) return false;
++            if (speakerName == null)
++            {
++                Transform title = speechPanel.Find("Title");
++                if (title != null) speakerName = title.GetComponent<TMP_Text>();
++                if (speakerName == null) speakerName = GymCoreFactory.Label("SpeakerName", speechPanel, string.Empty, Vector2.zero, Vector2.one, 20f);
++            }
++            Image oldBackground = speechPanel.GetComponent<Image>();
++            if (oldBackground != null) { oldBackground.color = Color.clear; oldBackground.raycastTarget = false; }
++            if (background == null)
++            {
++                Transform existing = speechPanel.Find("RoundedSpeechBackground");
++                if (existing != null) background = existing.GetComponent<NPCSpeechBubbleGraphic>();
++            }
++            if (background == null)
++            {
++                RectTransform rect = GymCoreFactory.Rect("RoundedSpeechBackground", speechPanel, Vector2.zero, Vector2.one);
++                background = rect.gameObject.AddComponent<NPCSpeechBubbleGraphic>();
++                background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
++                rect.SetAsFirstSibling();
++            }
++            if (fixedControls == null)
++            {
++                Transform existing = canvasRect.Find("NPCDialogueControls");
++                if (existing != null) fixedControls = existing as RectTransform;
++            }
++            if (fixedControls == null)
++            {
++                fixedControls = GymCoreFactory.Panel("NPCDialogueControls", canvasRect,
++                    new Vector2(0.32f, 0.025f), new Vector2(0.68f, 0.13f), new Color32(19, 36, 51, 245));
++                controlsLabel = GymCoreFactory.Label("SpeakerAndPage", fixedControls, string.Empty,
++                    new Vector2(0.02f, 0.73f), new Vector2(0.98f, 0.99f), 16f);
++            }
++            if (controlsLabel == null && fixedControls.Find("SpeakerAndPage") != null)
++                controlsLabel = fixedControls.Find("SpeakerAndPage").GetComponent<TMP_Text>();
++            if (controlsLabel != null) { controlsLabel.margin = Vector4.zero; controlsLabel.fontSizeMin = 14f; }
++            view.dialogueCloseButton.transform.SetParent(fixedControls, false);
++            Stretch((RectTransform)view.dialogueCloseButton.transform, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.71f));
++            buttonLabel = view.dialogueCloseButton.GetComponentInChildren<TMP_Text>(true);
++            if (marker == null)
++            {
++                Transform existing = canvasRect.Find("NPCSpeakerMarker");
++                if (existing != null) marker = existing as RectTransform;
++            }
++            if (marker == null)
++            {
++                marker = GymCoreFactory.Rect("NPCSpeakerMarker", canvasRect, canvasRect.pivot, canvasRect.pivot);
++                marker.sizeDelta = new Vector2(10f, 10f);
++                marker.localRotation = Quaternion.Euler(0f, 0f, 45f);
++                Image image = marker.gameObject.AddComponent<Image>();
++                image.color = new Color32(242, 184, 66, 255); image.raycastTarget = false;
++            }
++            speechPanel.anchorMin = speechPanel.anchorMax = canvasRect.pivot;
++            speechPanel.pivot = Vector2.zero; speechPanel.localScale = Vector3.one;
++            speechPanel.localRotation = Quaternion.identity;
++            speakerName.alignment = TextAlignmentOptions.MidlineLeft;
++            speakerName.fontStyle = FontStyles.Bold;
++            speakerName.fontSizeMin = 15f; speakerName.fontSizeMax = 20f; speakerName.enableAutoSizing = true;
++            speakerName.textWrappingMode = TextWrappingModes.NoWrap;
++            speakerName.overflowMode = TextOverflowModes.Ellipsis;
++            speakerName.color = new Color32(99, 66, 17, 255); speakerName.margin = Vector4.zero; speakerName.richText = false;
++            speakerName.rectTransform.anchorMin = new Vector2(0f, 1f);
++            speakerName.rectTransform.anchorMax = Vector2.one;
++            speakerName.rectTransform.offsetMin = new Vector2(16f, -40f);
++            speakerName.rectTransform.offsetMax = new Vector2(-16f, -12f);
++            message.alignment = TextAlignmentOptions.TopLeft; message.enableAutoSizing = false;
++            message.fontSize = bodyFontSize; message.textWrappingMode = TextWrappingModes.Normal;
++            message.overflowMode = TextOverflowModes.Page; message.margin = Vector4.zero; message.richText = false;
++            message.maxVisibleLines = int.MaxValue; message.color = new Color32(37, 40, 45, 255);
++            Stretch(message.rectTransform, Vector2.zero, Vector2.one);
++            message.rectTransform.offsetMin = new Vector2(16f, 18f);
++            message.rectTransform.offsetMax = new Vector2(-16f, -48f);
++            speakerName.raycastTarget = message.raycastTarget = false;
++            ChineseFontProvider.ApplyToChildren(speechPanel, ui.chineseFont);
++            ChineseFontProvider.ApplyToChildren(fixedControls, ui.chineseFont);
++            HideConversation();
++            return true;
++        }
++
++        public void SetCandidate(GymVeteranNPC value) { candidate = value; }
++        public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut)
++        {
++            if (!IsReady || owner == null) return false;
++            speaker = owner; candidate = null; shortcut = continueShortcut;
++            speakerName.text = owner.DisplayName;
++            message.text = words; message.pageToDisplay = page = 1;
++            measuredWidth = 0f;
++            speechPanel.gameObject.SetActive(true); fixedControls.gameObject.SetActive(true);
++            speechPanel.SetAsLastSibling(); fixedControls.SetAsLastSibling(); marker.SetAsLastSibling();
++            Resize(); UpdateControls();
++            return true;
++        }
++        public bool AdvancePage()
++        {
++            if (speaker == null || page >= pageCount) return false;
++            message.pageToDisplay = ++page; UpdateControls(); return true;
++        }
++        public void HideConversation()
++        {
++            speaker = null; candidate = null;
++            if (speechPanel != null) speechPanel.gameObject.SetActive(false);
++            if (fixedControls != null) fixedControls.gameObject.SetActive(false);
++            if (marker != null) marker.gameObject.SetActive(false);
++        }
++        private void UpdateControls()
++        {
++            if (speaker == null) return;
++            if (controlsLabel != null) controlsLabel.text = speaker.DisplayName + (pageCount > 1 ? $"　{page}/{pageCount}" : "　友善對話");
++            if (buttonLabel != null) buttonLabel.text = page < pageCount ? $"下一頁 [{shortcut}]" : $"繼續訓練 [{shortcut}/Esc]";
++        }
++        private void Resize()
++        {
++            float width = Mathf.Min(maximumWidth, canvasRect.rect.width * 0.65f);
++            width = Mathf.Min(width, Mathf.Max(100f, canvasRect.rect.width - screenPadding * 2f));
++            if (Mathf.Abs(width - measuredWidth) < 0.5f && Mathf.Abs(canvasRect.rect.height - measuredCanvasHeight) < 0.5f
++                && measuredLines == maximumLines && Mathf.Approximately(message.fontSize, bodyFontSize)) return;
++            measuredWidth = width;
++            measuredCanvasHeight = canvasRect.rect.height; measuredLines = maximumLines;
++            message.fontSize = bodyFontSize;
++            float lineHeight = message.font != null ? message.font.faceInfo.lineHeight / Mathf.Max(1f, message.font.faceInfo.pointSize) * bodyFontSize : bodyFontSize * 1.45f;
++            lineHeight = Mathf.Max(bodyFontSize, lineHeight);
++            float preferred = message.GetPreferredValues(message.text, width - 32f, Mathf.Infinity).y;
++            float bodyHeight = Mathf.Clamp(preferred, lineHeight, Mathf.Max(lineHeight, Mathf.Min(lineHeight * maximumLines, canvasRect.rect.height * 0.45f - 72f)));
++            speechPanel.sizeDelta = new Vector2(width, bodyHeight + 72f);
++            message.ForceMeshUpdate(true, true);
++            pageCount = Mathf.Max(1, message.textInfo.pageCount);
++            page = Mathf.Clamp(page, 1, pageCount); message.pageToDisplay = page;
++            UpdateControls();
++        }
++
++        private void LateUpdate()
++        {
++            if (!IsReady || ui == null) return;
++            GymGameBridge bridge = GymGameBridge.Instance;
++            bool suppressed = bridge == null || !bridge.isActiveAndEnabled || bridge.IsPaused || bridge.IsMinigameActive || bridge.IsVictoryVisible;
++            GymVeteranNPC owner = speaker != null ? speaker : candidate;
++            bool talking = speaker != null;
++            fixedControls.gameObject.SetActive(talking && !suppressed);
++            if (suppressed || owner == null || !owner.isActiveAndEnabled)
++            { HideVisuals(); return; }
++            Camera camera = gameplayCamera != null ? gameplayCamera
++                : bridge.Effects != null && bridge.Effects.GameplayCamera != null ? bridge.Effects.GameplayCamera : Camera.main;
++            if (camera == null || !camera.isActiveAndEnabled) { HideVisuals(); return; }
++            // Anxiety effects offset the render matrix only during rendering. In LateUpdate this is
++            // the restored, unshaken camera, so the bubble and the fixed controls never inherit shake.
++            Vector3 headPixel = camera.WorldToScreenPoint(owner.DialogueHeadPosition);
++            if (headPixel.z <= 0f || !camera.pixelRect.Contains(headPixel)) { HideVisuals(); return; }
++            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, headPixel, null, out Vector2 head);
++            CollectObstacles();
++            bool markerClear = true;
++            foreach (NPCDialogueRect obstacle in obstacles) if (obstacle.Contains(head.x, head.y + 7f)) { markerClear = false; break; }
++            marker.gameObject.SetActive(showSpeakerMarker && markerClear);
++            marker.anchoredPosition = head + new Vector2(0f, 7f);
++            if (!talking) { speechPanel.gameObject.SetActive(false); return; }
++            speakerName.text = owner.DisplayName;
++            Resize();
++            Rect safePixels = Screen.safeArea;
++            if (safePixels.width <= 0f || safePixels.height <= 0f) safePixels = new Rect(0f, 0f, Screen.width, Screen.height);
++            Rect pixels = camera.pixelRect;
++            Vector2 bottom = Vector2.Max(safePixels.min, pixels.min), top = Vector2.Min(safePixels.max, pixels.max);
++            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, bottom, null, out Vector2 localMin);
++            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, top, null, out Vector2 localMax);
++            Vector3 anchorPixel = camera.WorldToScreenPoint(owner.DialogueHeadPosition + owner.DialogueOffset);
++            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, anchorPixel, null, out Vector2 anchor);
++            NPCDialogueRect viewport = new NPCDialogueRect(localMin.x, localMin.y, localMax.x - localMin.x, localMax.y - localMin.y);
++            if (!NPCDialoguePlacement.TryPlace(anchor.x, anchor.y, speechPanel.sizeDelta.x, speechPanel.sizeDelta.y,
++                viewport, obstacles, screenPadding, headGap, out NPCDialogueRect placement))
++            { speechPanel.gameObject.SetActive(false); return; }
++            speechPanel.gameObject.SetActive(true);
++            speechPanel.anchoredPosition = new Vector2(placement.X, placement.Y);
++            bool above = placement.Y + placement.Height * 0.5f >= head.y;
++            background.PointAt(head.x - placement.X, !above);
++        }
++        private void CollectObstacles()
++        {
++            reserved.Clear(); obstacles.Clear();
++            ui.CollectDialogueObstacles(reserved);
++            if (fixedControls.gameObject.activeInHierarchy) reserved.Add(fixedControls);
++            foreach (RectTransform rect in reserved)
++            {
++                if (rect == null || !rect.gameObject.activeInHierarchy || rect == speechPanel) continue;
++                rect.GetWorldCorners(corners);
++                Vector3 min = canvasRect.InverseTransformPoint(corners[0]), max = canvasRect.InverseTransformPoint(corners[2]);
++                obstacles.Add(new NPCDialogueRect(min.x, min.y, max.x - min.x, max.y - min.y));
++            }
++        }
++        private void HideVisuals()
++        {
++            speechPanel.gameObject.SetActive(false);
++            if (marker != null) marker.gameObject.SetActive(false);
++        }
++        private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)
++        { rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero; }
++        private void OnDisable() { HideConversation(); }
++    }
++}
+--- before/Assets/script/GymCore/NPCOverheadDialogueView.cs.meta
++++ after/Assets/script/GymCore/NPCOverheadDialogueView.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 71f2583d58554dcfb4ba8dfa86d2af12
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- before/Assets/script/GymCore/NPCSpeechBubbleGraphic.cs
++++ after/Assets/script/GymCore/NPCSpeechBubbleGraphic.cs
+@@ -0,0 +1,46 @@
++using UnityEngine;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    // Rounded panel and pointer, without adding or replacing any project artwork.
++    public sealed class NPCSpeechBubbleGraphic : MaskableGraphic
++    {
++        private float tailX;
++        private bool tailAtTop;
++        public void PointAt(float x, bool atTop)
++        {
++            if (Mathf.Abs(x - tailX) < 0.1f && tailAtTop == atTop) return;
++            tailX = x; tailAtTop = atTop; SetVerticesDirty();
++        }
++        protected override void OnPopulateMesh(VertexHelper mesh)
++        {
++            mesh.Clear();
++            Rect rect = rectTransform.rect;
++            float tail = Mathf.Min(10f, rect.height * 0.12f);
++            float bottom = rect.yMin + (tailAtTop ? 0f : tail);
++            float top = rect.yMax - (tailAtTop ? tail : 0f);
++            float radius = Mathf.Min(12f, rect.width * 0.25f, (top - bottom) * 0.25f);
++            Vector2 center = new Vector2(rect.center.x, (bottom + top) * 0.5f);
++            mesh.AddVert(center, color, Vector2.zero);
++            for (int corner = 0; corner < 4; corner++)
++            {
++                Vector2 pivot = new Vector2(corner == 0 || corner == 3 ? rect.xMax - radius : rect.xMin + radius,
++                    corner < 2 ? top - radius : bottom + radius);
++                for (int step = 0; step <= 6; step++)
++                {
++                    float angle = (corner * 90f + step * 15f) * Mathf.Deg2Rad;
++                    mesh.AddVert(pivot + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius, color, Vector2.zero);
++                }
++            }
++            for (int i = 1; i <= 28; i++) mesh.AddTriangle(0, i, i == 28 ? 1 : i + 1);
++            float pointer = Mathf.Clamp(tailX, rect.xMin + radius + 9f, rect.xMax - radius - 9f);
++            int start = mesh.currentVertCount;
++            float baseY = tailAtTop ? top : bottom;
++            mesh.AddVert(new Vector3(pointer - 8f, baseY), color, Vector2.zero);
++            mesh.AddVert(new Vector3(pointer + 8f, baseY), color, Vector2.zero);
++            mesh.AddVert(new Vector3(pointer, tailAtTop ? rect.yMax : rect.yMin), color, Vector2.zero);
++            mesh.AddTriangle(start, start + 1, start + 2);
++        }
++    }
++}
+--- before/Assets/script/GymCore/NPCSpeechBubbleGraphic.cs.meta
++++ after/Assets/script/GymCore/NPCSpeechBubbleGraphic.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 8895d79b456d346e6bd7537c5335bb97--- before/Docs/NPCOverheadDialogueSetup.md
++++ after/Docs/NPCOverheadDialogueSetup.md
+@@ -0,0 +1,122 @@
++# NPC 頭頂對話框：設定與驗收
++
++已完整閱讀專案根目錄 `Unity2D_NPC_Overhead_Dialogue_Update.cmd`，當作需求文件處理，沒有執行它。
++
++修改前備份位於 `Backups/NPC_Overhead_Dialogue-20261129-182130/`。備份含原始 C#、Scene、Prefab、資產與 831 個檔案的 SHA-256 清單；`changes.patch` 提供本次完整差異。
++
++## 原有架構與修改方式
++
++- Unity 版本為 **6000.0.43f1**，現有遊戲 Scene 為 `gym.unity`、`Treadmill.unity`；深蹲使用健身房內的 UI。
++- `GymAnxietyCore` 上已有 `NPCDialogueController`、`GymGameBridge`。NPC 使用 `GymVeteranNPC` 與 `NPCWander2D`，一般內心話由 `GymInnerThoughts`／`ThoughtBubbleUI` 顯示。
++- 原全螢幕背景由 `GymCoreFactory` 的 `FriendlyDialogue` 建立；`GymCoreUI` 已有 Friendly Text 與 Continue Button 的引用，Scene 也已接好。
++- 選擇使用**既有 Screen Space Overlay Canvas**。在 LateUpdate 用遊戲相機投影 NPC 頭頂，維持清楚的螢幕字級，避免 World Space Canvas 因相機縮放而太小。既有震動只在相機渲染期間改變矩陣，氣泡在矩陣已還原的 LateUpdate 投影，固定 HUD／按鈕不套用震動位移。
++- Play 時重用原 `FriendlyDialogue`、`Title`、`FriendlyText`，縮成淺色圓角氣泡；原 Continue Button 移到同 Canvas 的下方固定小區域。沒有刪除既有物件、對話資料或按鈕事件，也沒有新增另一個對話管理器。
++- 同一時間只有一位說話者。F 選定 NPC 後，整段對話固定綁定該 NPC；附近其他 NPC 不會搶換姓名、內容或焦慮回呼。新請求在目前對話結束前不會插隊。
++
++## 每個修改檔案
++
++| 路徑 | 用途 |
++| --- | --- |
++| `Assets/script/GymCore/NPCDialogueController.cs` | 重用原 F／G／Esc、友善句子與完成流程，改呼叫頭頂氣泡；分開候選 NPC 與實際說話者；支援 NPC 自訂句子、分頁；完成僅降低一次焦慮，取消不降低。 |
++| `Assets/script/GymCore/GymCoreUI.cs` | 自動掛載並連接氣泡顯示元件；提供 HUD／內心話／操作提示的避讓範圍；隱藏對話時一併清除氣泡與固定控制列。 |
++| `Assets/script/GymCore/GymCoreFactory.cs` | 未來用 Tools 新建核心 UI 時，NPC 對話預設改成小面板；既有 Scene 不會被重建。勝利畫面與其他 UI 不變。 |
++| `Assets/script/GymCore/GymVeteranNPC.cs` | 保留 Display Name，新增頭頂 Anchor、世界座標 Offset、可選的個人對話句子；預設姓名不再依賴 GameObject 名稱。 |
++| `Assets/script/GymCore/GymGameBridge.cs` | 註冊老手時指派穩定的預設顯示名 A、B…；其他初始化、器材入口、場景切換、焦慮／進度邏輯不變。 |
++| `Assets/script/GymCore/NPCOverheadDialogueView.cs`（新增） | 單一共用氣泡、說話者標記、NPC 名稱、內容尺寸、換行分頁、頭頂跟隨、鏡頭外隱藏與 HUD 避讓。 |
++| `Assets/script/GymCore/NPCSpeechBubbleGraphic.cs`（新增） | 程式繪製圓角面板與指向尾巴，不替換現有美術或 Prefab。 |
++| `Assets/script/GymCore/NPCDialoguePlacement.cs`（新增） | 選擇靠近頭頂且不遮住保留區的位置，處理畫面邊界；沒有足夠空間時隱藏氣泡，固定結束控制仍可使用。 |
++| `Tests/NPCDialoguePlacementTests.cs`、`Tests/run_npc_dialogue_tests.py`（新增） | 驗證兩個位置、移動投影、HUD 避讓、邊界與多種解析度的幾何結果。 |
++| `Docs/NPCOverheadDialogueSetup.md`（新增） | 本設定文件。新增三支 Unity 腳本各有 `.meta`，既有 GUID 不改動。 |
++
++所有 `.unity`、`.prefab`、原玩家控制器、器材互動／小遊戲程式、焦慮數值與震動程式、原字型資產均保持不變。`GymVeteranNPC` 的移動、接近、冷卻程式沒有更動。
++
++## Unity Hierarchy 與 Inspector：必要確認
++
++### 1. 開啟現有 Scene
++
++1. 停止 Play，等待 Unity 完成編譯。
++2. 開啟現有 `Assets/Scenes/gym.unity`。
++3. 使用既有 `GymAnxietyCore` 與 `GymCoreCanvas`，不要再建立第二個核心系統或 Canvas。
++4. 選 `GymCoreCanvas → GymCoreUI`，確認原引用：
++   - **Dialogue Panel** → `GymCoreCanvas/FriendlyDialogue`。
++   - **Friendly Text** → `FriendlyDialogue/FriendlyText` 的 TMP 元件。
++   - **Dialogue Close Button** → `FriendlyDialogue/ContinueButton` 的 Button 元件。
++   - **Choice Panel / Choice Text / Talk Button / Ignore Button** → 原 `VeteranChoice` 對應物件。
++5. 新增的 **Overhead Dialogue** 可留空，Play 時自動在這個 Canvas 上取得或新增 `NPCOverheadDialogueView`。目前 Scene 的原引用已接好，正常情況不必重新拖拉。
++6. 保留 **Chinese Font** 的原 Noto TMP Asset；顯示元件沿用前次已修好的 `ChineseFontProvider`，不用重建字型。
++
++### 2. 氣泡大小與相機（選配）
++
++不做這一步也能直接 Play。若希望在退出 Play 後保留自訂大小：
++
++1. 在 `GymCoreCanvas` Add Component → **NPCOverheadDialogueView**，只掛一份。
++2. 把同一元件拖到 `GymCoreUI → Overhead Dialogue`。
++3. Inspector 建議值：
++
++| 欄位 | 預設／用途 |
++| --- | --- |
++| Gameplay Camera | 可留空；自動使用焦慮效果所綁定的遊戲相機，再備援 Main Camera。多相機時可拖真正的遊戲 Camera。 |
++| Maximum Width | 380，以 Canvas 的參考座標為單位，並限制不超過畫面寬度的一定比例。 |
++| Maximum Lines | 4，每頁內容的高度上限；長句換行，超長內容分頁。 |
++| Body Font Size | 22，可依美術調整為 20～26。 |
++| Screen Padding | 12，邊界留白。 |
++| Head Gap | 8，投影後與頭頂錨點的額外間距。 |
++| Show Speaker Marker | 勾選，顯示金色菱形，指出目前 F／G 選項或對話所屬的 NPC。 |
++| Speech Panel / Speaker Name / Message / Fixed Controls | 預設留空，Play 時由既有 `GymCoreUI` 自動接上。 |
++
++4. 使用既有 Canvas 的 **Screen Space Overlay、Canvas Scaler 1280×720、Match 0.5、Sorting Order 280**。`Use Responsive Layout` 勾選時原系統會維持這些設定。
++5. 不需額外掛腳本到 Camera、玩家或器材，也不需要新 Prefab。若要自己永久保存自訂 Inspector 值，請在 Editor 正常儲存；本次沒有自動改寫 Scene。
++
++### 3. NPC 姓名、頭頂位置與個別句子
++
++目前老手由 Spawner 產生、核心系統自動選取。維持現有設定即可，兩位預設名稱會是 **健身老手 A、健身老手 B**，不用把所有 NPC 都改成老手。
++
++若你有已放在 Scene／個別 Prefab 的老手，選其 **GymVeteranNPC**：
++
++1. **Display Name**：填入顯示名稱，例如「健身老手 A」或「教練小林」。名稱獨立於 GameObject 名稱，明確填入的名字不會被自動覆蓋。
++2. **Dialogue Anchor**：可留空，會取 NPC SpriteRenderer 上緣。自訂角色可以建立 `HeadAnchor` 子物件，放到頭部上緣，再拖入此欄。
++3. **Dialogue Offset**：預設 `(0, 0.25, 0)`，使用世界座標；太高或太低可只調 Y。一般 2D 專案保留 Z 為 0。
++4. **Friendly Dialogue Lines**：留空沿用 `NPCDialogueController` 的原隨機句子，包含「請問可以共用器材嗎？」與「你的健身服真好看！」。若需每位不同內容，個別填入，例如 A 設前一句、B 設後一句。
++5. 自動產生 NPC 的上述欄位可在 Play 中臨時調整做測試；退出 Play 不會保存這些臨時修改。永久的個人設定應放在你已配置的固定 NPC／各自 Prefab 上。
++
++### 4. Play 後會看到的 UI
++
++- `FriendlyDialogue`：NPC 頭頂的小型淺色氣泡，包含姓名、原對話內容與尾巴。
++- `NPCSpeakerMarker`：在目前對話目標頭上的金色菱形，只使用一份，不是每個 NPC 都生成 Canvas。
++- `NPCDialogueControls`：畫面下方固定小控制列，顯示說話者、頁碼／繼續按鈕。
++- 原 `VeteranChoice`：交談前仍在右側，保留 F 交談、G 先不要與滑鼠點擊。
++- 玩家「心裡話」：維持原深色 HUD、標示「心裡話」，與 NPC 淺色氣泡區分。正式對話時沿用原優先序暫停內心話，避免兩者混在一起。
++
++原 FriendlyDialogue 的 Scene 資產仍保留；尺寸與按鈕位置在 Play 時轉換，所以非 Play 的 Scene View 可能仍看到舊編輯配置。請以 Game View／Play 模式驗收，不要刪除舊引用。
++
++## 對話規則保持的部分
++
++- 靠近等待中的 NPC，F／滑鼠交談；G／滑鼠婉拒，或直接走開。
++- 選定後只有該 NPC 能擁有目前氣泡。姓名、內容、頭頂位置及完成回呼都屬於同一物件。
++- 單頁按 F 或「繼續訓練」結束；長對話先按 F／按鈕翻頁，最後一頁才完成。Esc 保留原本直接完成對話的行為。
++- 友善完成才呼叫原 `ApplyFriendlyRelief()` 一次，降低量仍由原 AnxietySettings 控制（現值 40）。翻頁、婉拒、取消、NPC 被停用／刪除及場景切換不會重複降低焦慮。
++- 保留原本正式對話期間的玩家／NPC 鎖定與焦慮暫停規則。更換顯示方式沒有重寫玩家控制器。
++- NPC 離開鏡頭時氣泡／標記隱藏；固定控制列與 F／Esc 仍可結束對話，避免卡住。暫停或小遊戲期間不讓氣泡蓋住遊戲 UI。
++- 氣泡優先放頭頂，空間不足時選擇附近較合適的位置，避開焦慮 bar、減少動態按鈕、操作提示及固定控制列；尾巴與標記共同指示說話者。
++
++## 驗收步驟
++
++1. 從 gym 按 Play，接近不同位置的兩位老手。交談前確認右側選項顯示 A／B，金色菱形指出對應 NPC。
++2. 在 Play Inspector，先給 A 的 Friendly Dialogue Lines 填「請問可以共用器材嗎？」、B 填「你的健身服真好看！」。此步只為測試，不會永久改 Scene。
++3. 按 F 與 A 交談：確認 A 的姓名、A 的句子出現在 A 頭頂。關閉後再與 B 交談，確認切換為 B，舊氣泡不殘留。
++4. 對話中可在 Play Inspector 臨時移動 NPC 或相機，確認氣泡跟隨。原正式對話會暫停 NPC 自己走動，這是保留的原規則；一般漫遊／接近期間標記也應跟隨目標。
++5. 將 NPC 放在左／右／上邊緣、焦慮 bar 下方，測試氣泡避讓與鏡頭外隱藏，確認仍可按 F／Esc／固定按鈕結束。
++6. 給其中一位填入較長的繁體中文句子，測試自動換行、分頁、頁碼與最後完成。檢查每次翻頁不降低焦慮，完成僅降低一次；重複點擊不重複獎勵。
++7. G 婉拒、直接離開，確認仍可按 E 使用器材。對話中停用 NPC，確認取消並恢復操作、不降低焦慮。
++8. 在 1280×720、1920×1080、1280×800、1920×1200、800×600 檢查名稱、長句、按鈕不裁切，並確認一般內心話仍是玩家的獨立 HUD。
++9. 先在主場景測原 2 Hz 震動，再進深蹲及跑步機驗收背景震動、原玩法與五項進度；本次沒有修改震動／小遊戲程式。
++10. 查看 Console，確認沒有新增 Missing Reference／NullReference 等錯誤。若使用測試固定焦慮，驗收友善降低量時要讓焦慮起始高於降低量，避免被 0 下限影響比較。
++
++## 自動驗證與實際限制
++
++- 新增幾何測試 **5,854 項斷言**通過，覆蓋不同 NPC 位置、位移、邊界、多種比例與 HUD 避讓。
++- 原焦慮／進度、深蹲、內耗與震動／NPC 分配模型共 **2,815 項斷言**通過。
++- 原 Noto 字型資料涵蓋目前腳本／Scene 使用的 **192 個中文字元**；Resources 引用有效。
++- 使用目前 Unity 的實際 DLL 驗證 Runtime、Editor 與移除 UNITY_EDITOR 定義的 Runtime；編譯通過。
++- 備份比對確認 Scene／Prefab、玩家、器材、小遊戲規則、字型、焦慮／震動程式與專案設定保持不變。
++- 尚未實際操作 Unity Game View；以上幾何／模型測試不等於已驗收相機渲染、TMP 分頁、滑鼠點擊與物理移動，請依前述步驟檢查。
+--- before/Tests/NPCDialoguePlacementTests.cs
++++ after/Tests/NPCDialoguePlacementTests.cs
+@@ -0,0 +1,94 @@
++using System;
++using System.Collections.Generic;
++using FinalProject.Gym.Core;
++
++public static class NPCDialoguePlacementTests
++{
++    private static int checks;
++    public static int Main()
++    {
++        try
++        {
++            TwoSpeakersAndMovement();
++            HudAvoidanceAndEdges();
++            ResolutionGrid();
++            NoSpaceAndInvalidInput();
++            Console.WriteLine($"PASS: {checks} assertions across 4 NPC bubble placement scenarios.");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++    private static void TwoSpeakersAndMovement()
++    {
++        NPCDialogueRect screen = new NPCDialogueRect(-640f, -360f, 1280f, 720f);
++        Check(Place(-350f, -150f, screen, null, out NPCDialogueRect a), "NPC A has a bubble position");
++        Check(Place(350f, 100f, screen, null, out NPCDialogueRect b), "NPC B has a bubble position");
++        Check(a.X != b.X && a.Y != b.Y, "Separate speakers must project to separate positions");
++        Check(Place(-300f, -120f, screen, null, out NPCDialogueRect moved), "Moving speaker has a valid position");
++        Near(moved.X - a.X, 50f, "Bubble follows horizontal speaker movement");
++        Near(moved.Y - a.Y, 30f, "Bubble follows vertical speaker movement");
++        Check(Place(-380f, -150f, screen, null, out NPCDialogueRect cameraMoved), "Camera motion projection is accepted");
++        Near(cameraMoved.X - a.X, -30f, "Camera projection changes are followed without accumulating offsets");
++        for (int i = 0; i < 100; i++)
++        {
++            Place(-350f, -150f, screen, null, out NPCDialogueRect same);
++            Near(same.X, a.X, "Repeated frames cannot drift");
++            Near(same.Y, a.Y, "Repeated frames cannot drift vertically");
++        }
++    }
++    private static void HudAvoidanceAndEdges()
++    {
++        NPCDialogueRect screen = new NPCDialogueRect(0f, 0f, 1280f, 720f);
++        List<NPCDialogueRect> obstacles = Hud(1280f, 720f);
++        Check(Place(1150f, 650f, screen, obstacles, out NPCDialogueRect result), "NPC under anxiety HUD finds an alternative");
++        Safe(result, screen, obstacles);
++        Check(result.Top < 650f, "Bubble can move below the speaker to avoid the top HUD");
++        foreach (float x in new[] { 0f, 1f, 1279f, 1280f })
++        {
++            Check(Place(x, 300f, screen, obstacles, out result), "Edge NPC can be clamped");
++            Safe(result, screen, obstacles);
++        }
++        Check(!screen.Contains(-1f, 300f) && !screen.Contains(1281f, 300f), "Off-screen anchors can be rejected before presenting UI");
++    }
++    private static void ResolutionGrid()
++    {
++        foreach (float[] resolution in new[] { new[] { 1280f, 720f }, new[] { 1920f, 1080f },
++            new[] { 1280f, 800f }, new[] { 1920f, 1200f }, new[] { 800f, 600f } })
++        {
++            float width = resolution[0], height = resolution[1];
++            NPCDialogueRect screen = new NPCDialogueRect(0f, 0f, width, height);
++            List<NPCDialogueRect> obstacles = Hud(width, height);
++            for (int y = 0; y <= 10; y++)
++                for (int x = 0; x <= 16; x++)
++                {
++                    Check(Place(width * x / 16f, height * y / 10f, screen, obstacles, out NPCDialogueRect result), "Visible NPC must have readable space");
++                    Safe(result, screen, obstacles);
++                }
++        }
++    }
++    private static void NoSpaceAndInvalidInput()
++    {
++        NPCDialogueRect screen = new NPCDialogueRect(0f, 0f, 320f, 180f);
++        Check(!NPCDialoguePlacement.TryPlace(100f, 50f, 380f, 120f, screen, null, 12f, 8f, out _), "Oversized bubble must not overflow");
++        Check(!NPCDialoguePlacement.TryPlace(100f, 50f, 100f, 60f, screen,
++            new[] { screen }, 12f, 8f, out _), "Completely blocked viewport hides the bubble instead of covering controls");
++        Check(!Place(float.NaN, 50f, screen, null, out _), "Invalid speaker coordinates cannot poison UI geometry");
++        Check(!NPCDialoguePlacement.TryPlace(100f, 50f, 0f, 20f, screen, null, 12f, 8f, out _), "Empty geometry is rejected");
++    }
++    private static List<NPCDialogueRect> Hud(float width, float height) => new List<NPCDialogueRect>
++    {
++        new NPCDialogueRect(width * 0.70f, height * 0.925f, width * 0.285f, height * 0.065f),
++        new NPCDialogueRect(width * 0.70f, height * 0.88f, width * 0.285f, height * 0.037f),
++        new NPCDialogueRect(width * 0.32f, height * 0.025f, width * 0.36f, height * 0.105f)
++    };
++    private static bool Place(float x, float y, NPCDialogueRect screen, IReadOnlyList<NPCDialogueRect> obstacles, out NPCDialogueRect rect)
++        => NPCDialoguePlacement.TryPlace(x, y, 380f, 120f, screen, obstacles, 12f, 8f, out rect);
++    private static void Safe(NPCDialogueRect result, NPCDialogueRect viewport, IReadOnlyList<NPCDialogueRect> obstacles)
++    {
++        Check(result.X >= viewport.X + 11.99f && result.Y >= viewport.Y + 11.99f, "Bubble stays inside lower screen padding");
++        Check(result.Right <= viewport.Right - 11.99f && result.Top <= viewport.Top - 11.99f, "Bubble stays inside upper screen padding");
++        foreach (NPCDialogueRect obstacle in obstacles) Check(!result.Overlaps(obstacle, 5.99f), "Bubble cannot overlap protected HUD or controls");
++    }
++    private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message);
++    private static void Check(bool condition, string message) { checks++; if (!condition) throw new Exception(message); }
++}
+--- before/Tests/run_npc_dialogue_tests.py
++++ after/Tests/run_npc_dialogue_tests.py
+@@ -0,0 +1,30 @@
++"""Validate NPC bubble placement geometry without loading or modifying Unity scenes."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents"
++)
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="npc-dialogue-tests-"))
++assembly = output / "NPCDialoguePlacementTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo",
++             "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(p) for p in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / "Assets/script/GymCore/NPCDialoguePlacement.cs"),
++              str(project / "Tests/NPCDialoguePlacementTests.cs")]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "NPCDialoguePlacementTests.runtimeconfig.json").write_text(json.dumps({
++    "runtimeOptions": {"tfm": "net6.0", "framework": {
++        "name": "Microsoft.NETCore.App", "version": runtime.name}}
++}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)

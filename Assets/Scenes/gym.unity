@@ -3298,6 +3298,7 @@ GameObject:
   - component: {fileID: 926971767}
   - component: {fileID: 926971766}
   - component: {fileID: 926971765}
+  - component: {fileID: 926971769}
   m_Layer: 0
   m_Name: GymCoreCanvas
   m_TagString: Untagged
@@ -3362,6 +3363,7 @@ MonoBehaviour:
   restartButton: {fileID: 23458583}
   thoughtUI: {fileID: 1506884210}
   vignette: {fileID: 1475056166}
+  overheadDialogue: {fileID: 0}
   useResponsiveLayout: 1
   interactionPanel: {fileID: 0}
   interactionText: {fileID: 0}
@@ -3433,6 +3435,29 @@ Canvas:
   m_SortingLayerID: 0
   m_SortingOrder: 280
   m_TargetDisplay: 0
+--- !u!114 &926971769
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 926971763}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71f2583d58554dcfb4ba8dfa86d2af12, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  gameplayCamera: {fileID: 0}
+  maximumWidth: 380
+  maximumLines: 4
+  bodyFontSize: 22
+  screenPadding: 12
+  headGap: 8
+  showSpeakerMarker: 1
+  speechPanel: {fileID: 0}
+  speakerName: {fileID: 0}
+  message: {fileID: 0}
+  fixedControls: {fileID: 0}
 --- !u!1 &939584202
 GameObject:
   m_ObjectHideFlags: 0
