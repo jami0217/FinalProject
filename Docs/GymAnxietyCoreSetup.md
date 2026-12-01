@@ -1,5 +1,7 @@
 # 健身焦慮核心系統：Hierarchy、Inspector 與驗收
 
+> NPC 現行操作與設定請先讀 [NPC 互動系統 2.0](NPCInteraction2Setup.md)：E 回應／Q 婉拒，新增發現狀態、驚嘆號與接近分流。以下保留原核心架構說明。
+
 已完整閱讀 `Unity2D_Gym_Anxiety_Core_Codex.cmd`，依目前 Unity 6000.0.43f1、Input System 1.13.1、UGUI／TextMeshPro、URP 17.0.4 實作。不安裝新套件、不更動渲染管線。
 
 ## 1. 本次保留與擴充

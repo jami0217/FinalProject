@@ -1,5 +1,9 @@
 # NPC 頭頂對話框：設定與驗收
 
+> Inspector 引用／安全初始化請見 [NPC 頭頂 UI 設定](NPCUIReferencesSetup.md)，其中列出可留空欄位、必要引用及目前 Scene 的實際物件路徑。
+
+> 現行版本請先讀 [NPC 互動系統 2.0](NPCInteraction2Setup.md)：E 回應／Q 婉拒，新增發現狀態、驚嘆號與接近分流。以下保留先前改版紀錄。
+
 已完整閱讀專案根目錄 `Unity2D_NPC_Overhead_Dialogue_Update.cmd`，當作需求文件處理，沒有執行它。
 
 修改前備份位於 `Backups/NPC_Overhead_Dialogue-20261129-182130/`。備份含原始 C#、Scene、Prefab、資產與 831 個檔案的 SHA-256 清單；`changes.patch` 提供本次完整差異。

@@ -8,17 +8,22 @@ namespace FinalProject.Gym.Core
     [DefaultExecutionOrder(1000), DisallowMultipleComponent]
     public sealed class NPCOverheadDialogueView : MonoBehaviour
     {
-        [SerializeField] private Camera gameplayCamera;
+        [SerializeField, Tooltip("Optional: uses the anxiety gameplay camera, then Main Camera. An assigned camera is preserved by the setup tool.")]
+        private Camera gameplayCamera;
         [SerializeField, Min(180f)] private float maximumWidth = 380f;
         [SerializeField, Range(1, 8)] private int maximumLines = 4;
         [SerializeField, Range(16f, 32f)] private float bodyFontSize = 22f;
         [SerializeField, Min(0f)] private float screenPadding = 12f;
         [SerializeField, Min(0f)] private float headGap = 8f;
         [SerializeField] private bool showSpeakerMarker = true;
-        [SerializeField] private RectTransform speechPanel;
-        [SerializeField] private TMP_Text speakerName;
-        [SerializeField] private TMP_Text message;
-        [SerializeField] private RectTransform fixedControls;
+        [SerializeField, Tooltip("Optional before Play: bound from GymCoreUI.DialoguePanel (FriendlyDialogue).")]
+        private RectTransform speechPanel;
+        [SerializeField, Tooltip("Optional before Play: reuses FriendlyDialogue/Title; creates a name label only if absent.")]
+        private TMP_Text speakerName;
+        [SerializeField, Tooltip("Optional before Play: bound from GymCoreUI.FriendlyText.")]
+        private TMP_Text message;
+        [SerializeField, Tooltip("Optional before Play: reuses or creates NPCDialogueControls in this same Canvas.")]
+        private RectTransform fixedControls;
         private GymCoreUI ui;
         private RectTransform canvasRect;
         private NPCSpeechBubbleGraphic background;
@@ -28,6 +33,9 @@ namespace FinalProject.Gym.Core
         private GymVeteranNPC speaker;
         private GymVeteranNPC candidate;
         private string shortcut;
+        private string cancelShortcut;
+        private TMP_Text noticeLabel;
+        private bool bound;
         private int page = 1;
         private int pageCount = 1;
         private float measuredWidth;
@@ -36,30 +44,43 @@ namespace FinalProject.Gym.Core
         private readonly List<RectTransform> reserved = new List<RectTransform>();
         private readonly List<NPCDialogueRect> obstacles = new List<NPCDialogueRect>();
         private readonly Vector3[] corners = new Vector3[4];
-        public bool IsReady => isActiveAndEnabled && ui != null && canvasRect != null && background != null && marker != null
+        public bool IsReady => bound && isActiveAndEnabled && ui != null && canvasRect != null && background != null && marker != null
             && speechPanel != null && speakerName != null && message != null && fixedControls != null;
+        public bool IsBound => bound;
         public RectTransform FixedControls => fixedControls;
         public GymVeteranNPC Speaker => speaker;
 
         public bool Bind(GymCoreUI view)
         {
+            bound = false;
+            if (view == null || view.gameObject != gameObject) return false;
             ui = view;
             canvasRect = view.transform as RectTransform;
             speechPanel = view.dialoguePanel != null ? view.dialoguePanel.transform as RectTransform : null;
             message = view.friendlyText;
-            if (canvasRect == null || speechPanel == null || message == null || view.dialogueCloseButton == null) return false;
+            if (canvasRect == null || speechPanel == null || message == null || view.dialogueCloseButton == null
+                || speechPanel == canvasRect || !speechPanel.IsChildOf(canvasRect) || !message.transform.IsChildOf(speechPanel)
+                || !view.dialogueCloseButton.transform.IsChildOf(canvasRect)) return false;
             if (speakerName == null)
             {
-                Transform title = speechPanel.Find("Title");
+                Transform title = speechPanel.Find("Title") ?? speechPanel.Find("SpeakerName");
                 if (title != null) speakerName = title.GetComponent<TMP_Text>();
+                if (title != null && !(title is RectTransform)) return false;
+                if (speakerName == null && title != null) speakerName = title.gameObject.AddComponent<TextMeshProUGUI>();
                 if (speakerName == null) speakerName = GymCoreFactory.Label("SpeakerName", speechPanel, string.Empty, Vector2.zero, Vector2.one, 20f);
             }
+            if (speakerName == message || !speakerName.transform.IsChildOf(speechPanel)) return false;
             Image oldBackground = speechPanel.GetComponent<Image>();
             if (oldBackground != null) { oldBackground.color = Color.clear; oldBackground.raycastTarget = false; }
             if (background == null)
             {
                 Transform existing = speechPanel.Find("RoundedSpeechBackground");
-                if (existing != null) background = existing.GetComponent<NPCSpeechBubbleGraphic>();
+                if (existing != null)
+                {
+                    if (!(existing is RectTransform)) return false;
+                    background = existing.GetComponent<NPCSpeechBubbleGraphic>();
+                    if (background == null) background = existing.gameObject.AddComponent<NPCSpeechBubbleGraphic>();
+                }
             }
             if (background == null)
             {
@@ -68,10 +89,15 @@ namespace FinalProject.Gym.Core
                 background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
                 rect.SetAsFirstSibling();
             }
+            background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
             if (fixedControls == null)
             {
                 Transform existing = canvasRect.Find("NPCDialogueControls");
-                if (existing != null) fixedControls = existing as RectTransform;
+                if (existing != null)
+                {
+                    if (!(existing is RectTransform)) return false;
+                    fixedControls = (RectTransform)existing;
+                }
             }
             if (fixedControls == null)
             {
@@ -80,8 +106,19 @@ namespace FinalProject.Gym.Core
                 controlsLabel = GymCoreFactory.Label("SpeakerAndPage", fixedControls, string.Empty,
                     new Vector2(0.02f, 0.73f), new Vector2(0.98f, 0.99f), 16f);
             }
-            if (controlsLabel == null && fixedControls.Find("SpeakerAndPage") != null)
-                controlsLabel = fixedControls.Find("SpeakerAndPage").GetComponent<TMP_Text>();
+            if (!fixedControls.IsChildOf(canvasRect) || fixedControls.IsChildOf(speechPanel) || fixedControls == canvasRect) return false;
+            if (controlsLabel == null)
+            {
+                Transform existing = fixedControls.Find("SpeakerAndPage");
+                if (existing != null)
+                {
+                    if (!(existing is RectTransform)) return false;
+                    controlsLabel = existing.GetComponent<TMP_Text>();
+                    if (controlsLabel == null) controlsLabel = existing.gameObject.AddComponent<TextMeshProUGUI>();
+                }
+                else controlsLabel = GymCoreFactory.Label("SpeakerAndPage", fixedControls, string.Empty,
+                    new Vector2(0.02f, 0.73f), new Vector2(0.98f, 0.99f), 16f);
+            }
             if (controlsLabel != null) { controlsLabel.margin = Vector4.zero; controlsLabel.fontSizeMin = 14f; }
             view.dialogueCloseButton.transform.SetParent(fixedControls, false);
             Stretch((RectTransform)view.dialogueCloseButton.transform, new Vector2(0.03f, 0.06f), new Vector2(0.97f, 0.71f));
@@ -89,16 +126,31 @@ namespace FinalProject.Gym.Core
             if (marker == null)
             {
                 Transform existing = canvasRect.Find("NPCSpeakerMarker");
-                if (existing != null) marker = existing as RectTransform;
+                if (existing != null)
+                {
+                    if (!(existing is RectTransform)) return false;
+                    marker = (RectTransform)existing;
+                }
             }
             if (marker == null)
             {
                 marker = GymCoreFactory.Rect("NPCSpeakerMarker", canvasRect, canvasRect.pivot, canvasRect.pivot);
-                marker.sizeDelta = new Vector2(10f, 10f);
-                marker.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                Image image = marker.gameObject.AddComponent<Image>();
-                image.color = new Color32(242, 184, 66, 255); image.raycastTarget = false;
             }
+            marker.sizeDelta = new Vector2(24f, 32f);
+            marker.localRotation = Quaternion.identity;
+            Image oldMarker = marker.GetComponent<Image>();
+            if (oldMarker != null) oldMarker.enabled = false;
+            if (noticeLabel == null && marker.Find("Notice") != null)
+            {
+                Transform existing = marker.Find("Notice");
+                if (!(existing is RectTransform)) return false;
+                noticeLabel = existing.GetComponent<TMP_Text>();
+                if (noticeLabel == null) noticeLabel = existing.gameObject.AddComponent<TextMeshProUGUI>();
+            }
+            if (noticeLabel == null) noticeLabel = GymCoreFactory.Label("Notice", marker, "!", Vector2.zero, Vector2.one, 32f);
+            noticeLabel.text = "!"; noticeLabel.enableAutoSizing = false; noticeLabel.margin = Vector4.zero;
+            noticeLabel.fontStyle = FontStyles.Bold; noticeLabel.color = new Color32(255, 195, 55, 255);
+            ChineseFontProvider.ApplyToChildren(marker, ui.chineseFont);
             speechPanel.anchorMin = speechPanel.anchorMax = canvasRect.pivot;
             speechPanel.pivot = Vector2.zero; speechPanel.localScale = Vector3.one;
             speechPanel.localRotation = Quaternion.identity;
@@ -122,15 +174,27 @@ namespace FinalProject.Gym.Core
             speakerName.raycastTarget = message.raycastTarget = false;
             ChineseFontProvider.ApplyToChildren(speechPanel, ui.chineseFont);
             ChineseFontProvider.ApplyToChildren(fixedControls, ui.chineseFont);
+            bound = true;
             HideConversation();
             return true;
         }
 
-        public void SetCandidate(GymVeteranNPC value) { candidate = value; }
-        public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut)
+        public void SetCandidate(GymVeteranNPC value, string words = null)
+        {
+            if (speaker != null) return;
+            if (candidate == value && (value == null || message.text == words)) return;
+            candidate = value;
+            if (value == null) { if (speechPanel != null) speechPanel.gameObject.SetActive(false); return; }
+            if (!IsReady) return;
+            speakerName.text = value.DisplayName;
+            message.text = words ?? string.Empty; message.pageToDisplay = page = 1; measuredWidth = 0f;
+            speechPanel.gameObject.SetActive(true);
+            Resize();
+        }
+        public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut, string declineShortcut = "Q")
         {
             if (!IsReady || owner == null) return false;
-            speaker = owner; candidate = null; shortcut = continueShortcut;
+            speaker = owner; candidate = null; shortcut = continueShortcut; cancelShortcut = declineShortcut;
             speakerName.text = owner.DisplayName;
             message.text = words; message.pageToDisplay = page = 1;
             measuredWidth = 0f;
@@ -154,8 +218,9 @@ namespace FinalProject.Gym.Core
         private void UpdateControls()
         {
             if (speaker == null) return;
-            if (controlsLabel != null) controlsLabel.text = speaker.DisplayName + (pageCount > 1 ? $"　{page}/{pageCount}" : "　友善對話");
-            if (buttonLabel != null) buttonLabel.text = page < pageCount ? $"下一頁 [{shortcut}]" : $"繼續訓練 [{shortcut}/Esc]";
+            if (controlsLabel != null) controlsLabel.text = speaker.DisplayName + (pageCount > 1 ? $"　{page}/{pageCount}" : "　友善對話")
+                + $"　[{cancelShortcut}/Esc] 離開";
+            if (buttonLabel != null) buttonLabel.text = page < pageCount ? $"下一頁 [{shortcut}]" : $"繼續訓練 [{shortcut}]";
         }
         private void Resize()
         {
@@ -181,8 +246,9 @@ namespace FinalProject.Gym.Core
         {
             if (!IsReady || ui == null) return;
             GymGameBridge bridge = GymGameBridge.Instance;
-            bool suppressed = bridge == null || !bridge.isActiveAndEnabled || bridge.IsPaused || bridge.IsMinigameActive || bridge.IsVictoryVisible;
-            GymVeteranNPC owner = speaker != null ? speaker : candidate;
+            bool suppressed = bridge == null || !bridge.isActiveAndEnabled || !ui.isActiveAndEnabled
+                || bridge.IsPaused || bridge.IsMinigameActive || bridge.IsVictoryVisible;
+            GymVeteranNPC owner = speaker != null ? speaker : candidate != null ? candidate : bridge != null ? bridge.EncounterOwner : null;
             bool talking = speaker != null;
             fixedControls.gameObject.SetActive(talking && !suppressed);
             if (suppressed || owner == null || !owner.isActiveAndEnabled)
@@ -196,11 +262,16 @@ namespace FinalProject.Gym.Core
             if (headPixel.z <= 0f || !camera.pixelRect.Contains(headPixel)) { HideVisuals(); return; }
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, headPixel, null, out Vector2 head);
             CollectObstacles();
-            bool markerClear = true;
-            foreach (NPCDialogueRect obstacle in obstacles) if (obstacle.Contains(head.x, head.y + 7f)) { markerClear = false; break; }
-            marker.gameObject.SetActive(showSpeakerMarker && markerClear);
-            marker.anchoredPosition = head + new Vector2(0f, 7f);
-            if (!talking) { speechPanel.gameObject.SetActive(false); return; }
+            NPCDialogueRect noticeRect = new NPCDialogueRect(head.x - 12f, head.y + 3f, 24f, 32f);
+            bool markerClear = canvasRect.rect.Contains(new Vector2(noticeRect.X, noticeRect.Y))
+                && canvasRect.rect.Contains(new Vector2(noticeRect.Right, noticeRect.Top));
+            foreach (NPCDialogueRect obstacle in obstacles) if (obstacle.Overlaps(noticeRect, 3f)) { markerClear = false; break; }
+            bool showNotice = showSpeakerMarker && markerClear && !talking && owner.IsAnxietySource;
+            marker.gameObject.SetActive(showNotice);
+            marker.anchoredPosition = head + new Vector2(0f, 19f);
+            if (showNotice) obstacles.Add(noticeRect);
+            bool preview = candidate != null && candidate.CanTalk;
+            if (!talking && !preview) { speechPanel.gameObject.SetActive(false); return; }
             speakerName.text = owner.DisplayName;
             Resize();
             Rect safePixels = Screen.safeArea;

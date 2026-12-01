@@ -1,0 +1,66 @@
+using FinalProject.Gym.Core;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public static class GymCoreMenu
+{
+    [MenuItem("Tools/Gym/Create Anxiety Core System")]
+    private static void Create()
+    {
+        GymGameBridge existing = Object.FindFirstObjectByType<GymGameBridge>(FindObjectsInactive.Include);
+        if (existing != null) { Selection.activeGameObject = existing.gameObject; return; }
+        GameObject root = GymCoreFactory.CreateSystem();
+        Undo.RegisterCreatedObjectUndo(root, "Create Gym Anxiety Core");
+        EditorSceneManager.MarkSceneDirty(root.scene);
+        Selection.activeGameObject = root;
+    }
+    [MenuItem("Tools/Gym/Create Anxiety Core System", true)]
+    private static bool CanCreate() => !Application.isPlaying && PrefabStageUtility.GetCurrentPrefabStage() == null;
+}
+
+[CustomEditor(typeof(AnxietyManager))]
+public sealed class AnxietyManagerEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        if (!Application.isPlaying) return;
+        AnxietyManager anxiety = (AnxietyManager)target;
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("目前焦慮", anxiety.Value.ToString("F1"));
+        anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
+        EditorGUILayout.BeginHorizontal();
+        foreach (int value in new[] { 0, 40, 70, 100 })
+            if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
+        EditorGUILayout.EndHorizontal();
+        EditorGUILayout.HelpBox("只供 Play 模式驗收。取消固定後恢復正常焦慮增減。下方切換使用現有 Scene，不修改 Build Settings 或正式器材入口。", MessageType.Info);
+        if (GUILayout.Button("測試切換：現有 Treadmill Scene")) LoadForTesting("Assets/Scenes/Treadmill.unity");
+        if (GUILayout.Button("測試返回：現有 gym Scene")) LoadForTesting("Assets/Scenes/gym.unity");
+    }
+    private static void LoadForTesting(string path)
+    {
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(path) != null)
+            EditorSceneManager.LoadSceneInPlayMode(path, new LoadSceneParameters(LoadSceneMode.Single));
+        else Debug.LogWarning("找不到既有測試場景：" + path);
+    }
+}
+
+[CustomEditor(typeof(GymProgressManager))]
+public sealed class GymProgressManagerEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        GymProgressManager progress = (GymProgressManager)target;
+        EditorGUILayout.Space();
+        EditorGUILayout.HelpBox("以下測試按鈕只存在 Unity Editor，正式遊戲不會提供模擬完成入口。", MessageType.Info);
+        using (new EditorGUI.DisabledScope(!Application.isPlaying || (GymGameManager.Instance != null && GymGameManager.Instance.IsMiniGameOpen)))
+        {
+            if (!Application.isPlaying) return;
+            foreach (GymStationDefinition station in progress.Stations)
+                if (GUILayout.Button("模擬完成：" + station.displayName)) { progress.StartStation(station.id); progress.CompleteStation(station.id); }
+        }
+    }
+}

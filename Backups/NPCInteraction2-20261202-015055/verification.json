@@ -1,0 +1,36 @@
+{
+  "model_assertions": {
+    "gym_core": 202,
+    "npc_placement": 5904,
+    "overthinking": 489,
+    "squat": 957,
+    "anxiety_distribution": 1213
+  },
+  "total_assertions": 8765,
+  "compile": {
+    "runtime_files": 75,
+    "editor_files": 3,
+    "runtime_without_unity_editor_files": 75,
+    "status": "passed"
+  },
+  "font": "passed; 205 CJK characters",
+  "protected_files_unchanged": 92,
+  "game_view_tested": false,
+  "changed_files": [
+    "Assets/Editor/GymCoreMenu.cs",
+    "Assets/script/GymCore/GymCoreFactory.cs",
+    "Assets/script/GymCore/GymCoreModels.cs",
+    "Assets/script/GymCore/GymGameBridge.cs",
+    "Assets/script/GymCore/GymInnerThoughts.cs",
+    "Assets/script/GymCore/GymVeteranNPC.cs",
+    "Assets/script/GymCore/NPCDialogueController.cs",
+    "Assets/script/GymCore/NPCOverheadDialogueView.cs",
+    "Assets/script/PlayerGymInteractor.cs",
+    "Docs/GymAnxietyCoreSetup.md",
+    "Docs/NPCInteraction2Setup.md",
+    "Docs/NPCOverheadDialogueSetup.md",
+    "Tests/GymCoreModelTests.cs",
+    "Tests/NPCDialoguePlacementTests.cs",
+    "Tests/compile_unity_scripts.py"
+  ]
+}

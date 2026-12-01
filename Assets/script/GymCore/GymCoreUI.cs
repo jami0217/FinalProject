@@ -7,6 +7,7 @@ using UnityEngine.UI;
 namespace FinalProject.Gym.Core
 {
     // References to the independent core Canvas; no existing Canvas is repurposed.
+    [DisallowMultipleComponent]
     public sealed class GymCoreUI : MonoBehaviour
     {
         public TMP_FontAsset chineseFont;
@@ -27,6 +28,7 @@ namespace FinalProject.Gym.Core
         public Button restartButton;
         public ThoughtBubbleUI thoughtUI;
         public AnxietyVignetteGraphic vignette;
+        [Tooltip("Optional before Play: reuses the NPCOverheadDialogueView on this Canvas. The Editor setup tool saves this link.")]
         public NPCOverheadDialogueView overheadDialogue;
         [Tooltip("Apply the non-overlapping layout in Play mode, including an older saved core Canvas.")]
         public bool useResponsiveLayout = true;
@@ -53,7 +55,8 @@ namespace FinalProject.Gym.Core
             ApplyFont();
             if (overheadDialogue == null) overheadDialogue = GetComponent<NPCOverheadDialogueView>();
             if (overheadDialogue == null) overheadDialogue = gameObject.AddComponent<NPCOverheadDialogueView>();
-            overheadDialogue.Bind(this);
+            if (overheadDialogue.gameObject != gameObject || !overheadDialogue.Bind(this))
+                Debug.LogError("NPC overhead UI could not bind. Check FriendlyDialogue, Title, FriendlyText and ContinueButton on this GymCoreCanvas, or run Tools/Gym/Initialize NPC Overhead UI (Reuse Existing).", this);
             previousPrompt = game.UseExternalInteractionPrompt;
             previousMinigame = game.UseExternalMiniGameUI;
             game.UseExternalInteractionPrompt = interactionPanel != null && interactionText != null;

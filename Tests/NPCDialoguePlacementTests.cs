@@ -13,7 +13,8 @@ public static class NPCDialoguePlacementTests
             HudAvoidanceAndEdges();
             ResolutionGrid();
             NoSpaceAndInvalidInput();
-            Console.WriteLine($"PASS: {checks} assertions across 4 NPC bubble placement scenarios.");
+            NoticeAndWaitingPreview();
+            Console.WriteLine($"PASS: {checks} assertions across 5 NPC bubble placement scenarios.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -74,6 +75,20 @@ public static class NPCDialoguePlacementTests
             new[] { screen }, 12f, 8f, out _), "Completely blocked viewport hides the bubble instead of covering controls");
         Check(!Place(float.NaN, 50f, screen, null, out _), "Invalid speaker coordinates cannot poison UI geometry");
         Check(!NPCDialoguePlacement.TryPlace(100f, 50f, 0f, 20f, screen, null, 12f, 8f, out _), "Empty geometry is rejected");
+    }
+    private static void NoticeAndWaitingPreview()
+    {
+        NPCDialogueRect screen = new NPCDialogueRect(0f, 0f, 1280f, 720f);
+        foreach (float x in new[] { 80f, 400f, 640f, 950f, 1200f })
+        {
+            List<NPCDialogueRect> obstacles = Hud(1280f, 720f);
+            obstacles.Add(new NPCDialogueRect(15f, 460f, 305f, 248f)); // Progress HUD.
+            obstacles.Add(new NPCDialogueRect(920f, 274f, 341f, 201f)); // E/Q choices.
+            obstacles.Add(new NPCDialogueRect(333f, 108f, 563f, 122f)); // Inner thoughts.
+            obstacles.Add(new NPCDialogueRect(x - 12f, 303f, 24f, 32f)); // Notice above the head.
+            Check(Place(x, 300f, screen, obstacles, out NPCDialogueRect preview), "Waiting preview can coexist with notice, thoughts and choices");
+            Safe(preview, screen, obstacles);
+        }
     }
     private static List<NPCDialogueRect> Hud(float width, float height) => new List<NPCDialogueRect>
     {

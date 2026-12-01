@@ -1,0 +1,24 @@
+{
+  "saved_scene_unchanged": true,
+  "existing_files_unchanged": 140,
+  "disk_scene_audit": "passed; required refs valid; optional fields are empty",
+  "compile": "Runtime 75 files, Editor 5 files, Runtime without UNITY_EDITOR 75 files: passed",
+  "model_assertions": 6106,
+  "cjk_characters": 205,
+  "editor_native_checks_executed": false,
+  "game_view_tested": false,
+  "changed_files": [
+    "Assets/Editor/NPCOverheadUISetup.cs",
+    "Assets/Editor/NPCOverheadUISetup.cs.meta",
+    "Assets/Editor/NPCOverheadUISetupChecks.cs",
+    "Assets/Editor/NPCOverheadUISetupChecks.cs.meta",
+    "Assets/script/GymCore/GymCoreUI.cs",
+    "Assets/script/GymCore/GymGameBridge.cs",
+    "Assets/script/GymCore/NPCDialogueController.cs",
+    "Assets/script/GymCore/NPCOverheadDialogueView.cs",
+    "Docs/NPCInteraction2Setup.md",
+    "Docs/NPCOverheadDialogueSetup.md",
+    "Docs/NPCUIReferencesSetup.md",
+    "Tests/audit_npc_ui_scene.py"
+  ]
+}

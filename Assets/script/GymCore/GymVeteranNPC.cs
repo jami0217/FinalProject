@@ -17,6 +17,10 @@ namespace FinalProject.Gym.Core
         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
         [SerializeField] private Collider2D walkableArea;
         [SerializeField] private LayerMask obstacleLayers = Physics2D.DefaultRaycastLayers;
+        [SerializeField, Tooltip("Walls in Obstacle Layers block discovery and conversation.")]
+        private bool requireLineOfSight = true;
+        [SerializeField, Min(0), Tooltip("Number of completed stations needed before this NPC approaches. Zero is available immediately.")]
+        private int minimumCompletedStations;
         private GymGameBridge bridge;
         private VeteranApproachModel model;
         private Rigidbody2D body;
@@ -51,19 +55,26 @@ namespace FinalProject.Gym.Core
         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
         public float PlayerDistance => bridge != null && bridge.Player != null
             ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
-        public bool IsAnxietySource => isActiveAndEnabled && (State == VeteranState.Approaching || State == VeteranState.Waiting)
+        public bool IsAnxietySource => isActiveAndEnabled && (State == VeteranState.Detected
+            || State == VeteranState.Approaching || State == VeteranState.Waiting)
             && PlayerDistance <= settings.detectionRadius;
-        public bool CanTalk => isActiveAndEnabled && State == VeteranState.Waiting && PlayerDistance <= settings.stopDistance + 1.2f;
+        public bool CanTalk => isActiveAndEnabled && bridge != null && bridge.EncounterOwner == this
+            && State == VeteranState.Waiting && PlayerDistance <= settings.stopDistance + 1.2f && HasLineOfSight();
+        public bool CanDiscoverPlayer => isActiveAndEnabled && bridge != null && bridge.Progress != null && model != null
+            && bridge.Progress.CompletedCount >= minimumCompletedStations
+            && model.CanDiscover(PlayerDistance, Vector2.Distance(body.position, home)) && HasLineOfSight();
 
-        public void ConfigureApproach(VeteranApproachSettings configuration, float speed)
+        public void ConfigureApproach(VeteranApproachSettings configuration, float speed, int minimumStations = 0)
         {
             if (model != null) return;
             settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy();
             approachSpeed = Mathf.Max(0.05f, speed);
+            minimumCompletedStations = Mathf.Max(0, minimumStations);
         }
 
         public void Initialize(GymGameBridge context)
         {
+            if (context == null || !isActiveAndEnabled) return;
             if (bridge == context && model != null) return;
             bridge = context;
             body = GetComponent<Rigidbody2D>();
@@ -94,6 +105,8 @@ namespace FinalProject.Gym.Core
 
         private void FixedUpdate()
         {
+            // Also binds NPCs re-enabled or spawned after the initial scene scan.
+            if (bridge == null && GymGameBridge.Instance != null) Initialize(GymGameBridge.Instance);
             if (bridge == null || !bridge.isActiveAndEnabled || bridge.Player == null || model == null) return;
             if (bridge.ShouldFreezeVeterans)
             {
@@ -101,9 +114,13 @@ namespace FinalProject.Gym.Core
                 body.linearVelocity = Vector2.zero;
                 return;
             }
-            model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false);
+            bool allowDiscovery = State != VeteranState.Wandering || bridge.TryReserveEncounter(this);
+            if ((State == VeteranState.Detected || State == VeteranState.Approaching || State == VeteranState.Waiting)
+                && !HasLineOfSight()) model.Dismiss();
+            model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false, allowDiscovery);
             if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
             {
+                bridge.ReleaseEncounter(this);
                 ReleaseMovement();
                 return;
             }
@@ -122,7 +139,27 @@ namespace FinalProject.Gym.Core
 
         public bool BeginTalk() => CanTalk && model.BeginTalk();
         public void Dismiss() { if (model != null) model.Dismiss(); }
-        public void ResetForNewRound() { if (model != null) { model.Reset(); ReleaseMovement(); } }
+        public void ResetForNewRound()
+        {
+            if (bridge != null) bridge.ReleaseEncounter(this);
+            if (model != null) { model.Reset(); ReleaseMovement(); }
+        }
+
+        private bool HasLineOfSight()
+        {
+            if (!requireLineOfSight) return true;
+            if (bridge == null || bridge.Player == null || body == null) return false;
+            ContactFilter2D filter = NPCPhysics2D.ObstacleFilter(obstacleLayers);
+            int count = Physics2D.Linecast(body.position, bridge.Player.transform.position, filter, hits);
+            if (count == hits.Length) return false;
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D hit = hits[i].collider;
+                if (hit != null && hit != walkableArea && hit.attachedRigidbody != body
+                    && !NPCPhysics2D.TryGetPlayer(hit, out _)) return false;
+            }
+            return true;
+        }
 
         public void Unbind()
         {
@@ -186,6 +223,7 @@ namespace FinalProject.Gym.Core
         {
             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
             approachSpeed = Mathf.Max(0.05f, approachSpeed);
+            minimumCompletedStations = Mathf.Max(0, minimumCompletedStations);
         }
         private void OnDrawGizmosSelected()
         {
