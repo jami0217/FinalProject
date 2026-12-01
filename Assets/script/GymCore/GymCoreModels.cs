@@ -133,7 +133,8 @@ namespace FinalProject.Gym.Core
         }
     }
 
-    public enum VeteranState { Wandering, Approaching, Waiting, Talking, Leaving, Cooldown }
+    // Keep the original numeric values for existing serialized data.
+    public enum VeteranState { Wandering, Approaching, Waiting, Talking, Leaving, Cooldown, Detected }
 
     [Serializable]
     public sealed class VeteranApproachSettings
@@ -146,6 +147,8 @@ namespace FinalProject.Gym.Core
         public float waitingTimeout = 8f;
         public float returnTimeout = 8f;
         public float cooldown = 15f;
+        public float noticeDuration = 0.65f;
+        public bool requirePlayerExitBeforeRepeat = true;
         public VeteranApproachSettings NormalizedCopy()
         {
             VeteranApproachSettings copy = (VeteranApproachSettings)MemberwiseClone();
@@ -157,6 +160,7 @@ namespace FinalProject.Gym.Core
             copy.waitingTimeout = AnxietySettings.Clamp(waitingTimeout, 0.5f, 60f, 8f);
             copy.returnTimeout = AnxietySettings.Clamp(returnTimeout, 0.5f, 60f, 8f);
             copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 15f);
+            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 0.65f);
             return copy;
         }
     }
@@ -165,17 +169,29 @@ namespace FinalProject.Gym.Core
     {
         private readonly VeteranApproachSettings settings;
         private float elapsed;
+        private bool needsPlayerExit;
         public VeteranState State { get; private set; } = VeteranState.Wandering;
         public VeteranApproachModel(VeteranApproachSettings configuration) { settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy(); }
-        public void Tick(float deltaTime, float playerDistance, float homeDistance, bool frozen)
+        public bool CanDiscover(float playerDistance, float homeDistance) => State == VeteranState.Wandering
+            && !needsPlayerExit && playerDistance <= settings.detectionRadius && homeDistance <= settings.homeLeash;
+        public void Tick(float deltaTime, float playerDistance, float homeDistance, bool frozen, bool allowDiscovery = true)
         {
             if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
             if (frozen) return;
+            if (playerDistance > settings.detectionRadius + 0.5f) needsPlayerExit = false;
             elapsed += deltaTime;
             switch (State)
             {
                 case VeteranState.Wandering:
-                    if (playerDistance <= settings.detectionRadius && homeDistance <= settings.homeLeash) Change(VeteranState.Approaching);
+                    if (allowDiscovery && CanDiscover(playerDistance, homeDistance))
+                    {
+                        needsPlayerExit = settings.requirePlayerExitBeforeRepeat;
+                        Change(VeteranState.Detected);
+                    }
+                    break;
+                case VeteranState.Detected:
+                    if (playerDistance > settings.chaseLimit || homeDistance > settings.homeLeash) Change(VeteranState.Leaving);
+                    else if (elapsed >= settings.noticeDuration) Change(VeteranState.Approaching);
                     break;
                 case VeteranState.Approaching:
                     if (playerDistance > settings.chaseLimit || homeDistance > settings.homeLeash || elapsed >= settings.approachTimeout) Change(VeteranState.Leaving);
@@ -198,8 +214,43 @@ namespace FinalProject.Gym.Core
             Change(VeteranState.Talking);
             return true;
         }
-        public void Dismiss() { if (State != VeteranState.Cooldown) Change(VeteranState.Leaving); }
-        public void Reset() { Change(VeteranState.Wandering); }
+        public void Dismiss()
+        {
+            if (State == VeteranState.Detected || State == VeteranState.Approaching
+                || State == VeteranState.Waiting || State == VeteranState.Talking) Change(VeteranState.Leaving);
+        }
+        public void Reset() { needsPlayerExit = false; Change(VeteranState.Wandering); }
         private void Change(VeteranState state) { State = state; elapsed = 0f; }
+    }
+
+    // Scene-local lease: one visitor, including its return trip, followed by a quiet interval.
+    public sealed class NPCEncounterGate
+    {
+        private int? owner;
+        private double availableAt;
+        public bool IsOwner(int id) => owner == id;
+        public bool TryAcquire(int id, double now)
+        {
+            if (double.IsNaN(now) || double.IsInfinity(now)) return false;
+            if (owner.HasValue) return owner == id;
+            if (now < availableAt) return false;
+            owner = id;
+            return true;
+        }
+        public void Release(int id, double now, float quietSeconds)
+        {
+            if (owner != id) return;
+            owner = null;
+            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 6f);
+        }
+        public void Reset() { owner = null; availableAt = 0d; }
+    }
+
+    public sealed class NPCInteractionInputGate
+    {
+        private int consumedFrame = -1;
+        public void Consume(int frame) { consumedFrame = frame; }
+        public bool ReservesEquipment(int frame, bool dialogueOpen, bool candidateUsesE)
+            => consumedFrame == frame || dialogueOpen || candidateUsesE;
     }
 }

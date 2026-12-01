@@ -1,0 +1,1017 @@
+--- a/Assets/Editor/GymCoreMenu.cs
++++ b/Assets/Editor/GymCoreMenu.cs
+@@ -64,3 +64,26 @@
+         }
+     }
+ }
++
++[CustomEditor(typeof(GymVeteranNPC))]
++public sealed class GymVeteranNPCEditor : Editor
++{
++    public override void OnInspectorGUI()
++    {
++        DrawDefaultInspector();
++        if (!Application.isPlaying) return;
++        GymVeteranNPC npc = (GymVeteranNPC)target;
++        EditorGUILayout.Space();
++        EditorGUILayout.LabelField("顯示姓名", npc.DisplayName);
++        EditorGUILayout.LabelField("FSM 狀態", npc.State.ToString());
++        EditorGUILayout.LabelField("玩家距離", npc.PlayerDistance.ToString("F2"));
++        EditorGUILayout.LabelField("可回應 / 焦慮來源", npc.CanTalk + " / " + npc.IsAnxietySource);
++        using (new EditorGUI.DisabledScope(!npc.isActiveAndEnabled))
++            if (GUILayout.Button("模擬婉拒 / 離開")) npc.Dismiss();
++        if (GUILayout.Button("選取核心系統"))
++        {
++            if (GymGameBridge.Instance != null) Selection.activeGameObject = GymGameBridge.Instance.gameObject;
++        }
++        Repaint();
++    }
++}
+--- a/Assets/script/GymCore/GymCoreFactory.cs
++++ b/Assets/script/GymCore/GymCoreFactory.cs
+@@ -56,8 +56,8 @@
+             RectTransform choice = Panel("VeteranChoice", root.transform, new Vector2(0.69f, 0.35f), new Vector2(0.985f, 0.62f), panelColor);
+             ui.choicePanel = choice.gameObject;
+             ui.choiceText = Label("ChoiceText", choice, string.Empty, new Vector2(0.04f, 0.39f), new Vector2(0.96f, 0.96f), 23f);
+-            ui.talkButton = Button("TalkButton", choice, "交談 [F]", new Vector2(0.05f, 0.08f), new Vector2(0.47f, 0.31f));
+-            ui.ignoreButton = Button("IgnoreButton", choice, "先不要 [G]", new Vector2(0.53f, 0.08f), new Vector2(0.95f, 0.31f));
++            ui.talkButton = Button("TalkButton", choice, "回應 [E]", new Vector2(0.05f, 0.08f), new Vector2(0.47f, 0.31f));
++            ui.ignoreButton = Button("IgnoreButton", choice, "婉拒 [Q]", new Vector2(0.53f, 0.08f), new Vector2(0.95f, 0.31f));
+ 
+             RectTransform dialogue = Panel("FriendlyDialogue", root.transform, new Vector2(0.35f, 0.45f), new Vector2(0.65f, 0.65f), Color.clear);
+             ui.dialoguePanel = dialogue.gameObject;
+--- a/Assets/script/GymCore/GymCoreModels.cs
++++ b/Assets/script/GymCore/GymCoreModels.cs
+@@ -133,7 +133,8 @@
+         }
+     }
+ 
+-    public enum VeteranState { Wandering, Approaching, Waiting, Talking, Leaving, Cooldown }
++    // Keep the original numeric values for existing serialized data.
++    public enum VeteranState { Wandering, Approaching, Waiting, Talking, Leaving, Cooldown, Detected }
+ 
+     [Serializable]
+     public sealed class VeteranApproachSettings
+@@ -146,6 +147,8 @@
+         public float waitingTimeout = 8f;
+         public float returnTimeout = 8f;
+         public float cooldown = 15f;
++        public float noticeDuration = 0.65f;
++        public bool requirePlayerExitBeforeRepeat = true;
+         public VeteranApproachSettings NormalizedCopy()
+         {
+             VeteranApproachSettings copy = (VeteranApproachSettings)MemberwiseClone();
+@@ -157,6 +160,7 @@
+             copy.waitingTimeout = AnxietySettings.Clamp(waitingTimeout, 0.5f, 60f, 8f);
+             copy.returnTimeout = AnxietySettings.Clamp(returnTimeout, 0.5f, 60f, 8f);
+             copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 15f);
++            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 0.65f);
+             return copy;
+         }
+     }
+@@ -165,17 +169,29 @@
+     {
+         private readonly VeteranApproachSettings settings;
+         private float elapsed;
++        private bool needsPlayerExit;
+         public VeteranState State { get; private set; } = VeteranState.Wandering;
+         public VeteranApproachModel(VeteranApproachSettings configuration) { settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy(); }
+-        public void Tick(float deltaTime, float playerDistance, float homeDistance, bool frozen)
++        public bool CanDiscover(float playerDistance, float homeDistance) => State == VeteranState.Wandering
++            && !needsPlayerExit && playerDistance <= settings.detectionRadius && homeDistance <= settings.homeLeash;
++        public void Tick(float deltaTime, float playerDistance, float homeDistance, bool frozen, bool allowDiscovery = true)
+         {
+             if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
+             if (frozen) return;
++            if (playerDistance > settings.detectionRadius + 0.5f) needsPlayerExit = false;
+             elapsed += deltaTime;
+             switch (State)
+             {
+                 case VeteranState.Wandering:
+-                    if (playerDistance <= settings.detectionRadius && homeDistance <= settings.homeLeash) Change(VeteranState.Approaching);
++                    if (allowDiscovery && CanDiscover(playerDistance, homeDistance))
++                    {
++                        needsPlayerExit = settings.requirePlayerExitBeforeRepeat;
++                        Change(VeteranState.Detected);
++                    }
++                    break;
++                case VeteranState.Detected:
++                    if (playerDistance > settings.chaseLimit || homeDistance > settings.homeLeash) Change(VeteranState.Leaving);
++                    else if (elapsed >= settings.noticeDuration) Change(VeteranState.Approaching);
+                     break;
+                 case VeteranState.Approaching:
+                     if (playerDistance > settings.chaseLimit || homeDistance > settings.homeLeash || elapsed >= settings.approachTimeout) Change(VeteranState.Leaving);
+@@ -198,8 +214,43 @@
+             Change(VeteranState.Talking);
+             return true;
+         }
+-        public void Dismiss() { if (State != VeteranState.Cooldown) Change(VeteranState.Leaving); }
+-        public void Reset() { Change(VeteranState.Wandering); }
++        public void Dismiss()
++        {
++            if (State == VeteranState.Detected || State == VeteranState.Approaching
++                || State == VeteranState.Waiting || State == VeteranState.Talking) Change(VeteranState.Leaving);
++        }
++        public void Reset() { needsPlayerExit = false; Change(VeteranState.Wandering); }
+         private void Change(VeteranState state) { State = state; elapsed = 0f; }
+     }
++
++    // Scene-local lease: one visitor, including its return trip, followed by a quiet interval.
++    public sealed class NPCEncounterGate
++    {
++        private int? owner;
++        private double availableAt;
++        public bool IsOwner(int id) => owner == id;
++        public bool TryAcquire(int id, double now)
++        {
++            if (double.IsNaN(now) || double.IsInfinity(now)) return false;
++            if (owner.HasValue) return owner == id;
++            if (now < availableAt) return false;
++            owner = id;
++            return true;
++        }
++        public void Release(int id, double now, float quietSeconds)
++        {
++            if (owner != id) return;
++            owner = null;
++            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 6f);
++        }
++        public void Reset() { owner = null; availableAt = 0d; }
++    }
++
++    public sealed class NPCInteractionInputGate
++    {
++        private int consumedFrame = -1;
++        public void Consume(int frame) { consumedFrame = frame; }
++        public bool ReservesEquipment(int frame, bool dialogueOpen, bool candidateUsesE)
++            => consumedFrame == frame || dialogueOpen || candidateUsesE;
++    }
+ }
+--- a/Assets/script/GymCore/GymGameBridge.cs
++++ b/Assets/script/GymCore/GymGameBridge.cs
+@@ -19,7 +19,10 @@
+         [SerializeField] private NPCWander2D[] veteranCandidates;
+         [SerializeField] private VeteranApproachSettings automaticVeteranSettings = new VeteranApproachSettings();
+         [SerializeField, Min(0.05f)] private float automaticVeteranSpeed = 0.8f;
++        [SerializeField, Min(0)] private int automaticVeteranMinimumCompletedStations;
+         [SerializeField] private bool freezeVeteransDuringMinigames = true;
++        [SerializeField, Min(0f), Tooltip("Quiet time after a visitor returns, before another NPC may approach.")]
++        private float encounterQuietSeconds = 6f;
+         [SerializeField] private bool paused;
+         private readonly List<GymVeteranNPC> veterans = new List<GymVeteranNPC>();
+         private readonly List<OverthinkingManager> legacyThoughts = new List<OverthinkingManager>();
+@@ -28,6 +31,7 @@
+         private bool playerLocked;
+         private bool playerWasEnabled;
+         private int nextVeteranName;
++        private readonly NPCEncounterGate encounterGate = new NPCEncounterGate();
+         public static GymGameBridge Instance { get; private set; }
+         public Player Player => player;
+         public GymGameManager Game { get; private set; }
+@@ -36,6 +40,8 @@
+         public NPCDialogueController Dialogue { get; private set; }
+         public AnxietyEffectsController Effects { get; private set; }
+         public GymCoreUI UI => ui;
++        public GymVeteranNPC EncounterOwner { get; private set; }
++        public bool NPCUsesInteractionKey => Dialogue != null && Dialogue.ConsumesEquipmentInteraction;
+         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
+         public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
+         public bool IsPaused => paused || Time.timeScale <= 0f;
+@@ -124,7 +130,7 @@
+                 if (veteran == null)
+                 {
+                     veteran = candidates[index].gameObject.AddComponent<GymVeteranNPC>();
+-                    veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed);
++                    veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed, automaticVeteranMinimumCompletedStations);
+                 }
+                 if (veteran.enabled) veteran.Initialize(this);
+             }
+@@ -149,7 +155,27 @@
+             veteran.AssignAutomaticDisplayName(nextVeteranName++);
+             veterans.Add(veteran);
+         }
+-        public void UnregisterVeteran(GymVeteranNPC veteran) { veterans.Remove(veteran); }
++        public void UnregisterVeteran(GymVeteranNPC veteran) { ReleaseEncounter(veteran); veterans.Remove(veteran); }
++        public bool TryReserveEncounter(GymVeteranNPC requester)
++        {
++            // Minigames never start new visits even when movement freezing is disabled.
++            if (requester == null || IsModal || IsMinigameActive || !requester.CanDiscoverPlayer) return false;
++            GymVeteranNPC nearest = requester;
++            foreach (GymVeteranNPC other in veterans)
++                if (other != null && other != requester && other.CanDiscoverPlayer
++                    && (other.PlayerDistance < nearest.PlayerDistance
++                        || (Mathf.Approximately(other.PlayerDistance, nearest.PlayerDistance)
++                            && other.GetInstanceID() < nearest.GetInstanceID()))) nearest = other;
++            if (nearest != requester || !encounterGate.TryAcquire(requester.GetInstanceID(), Time.timeAsDouble)) return false;
++            EncounterOwner = requester;
++            return true;
++        }
++        public void ReleaseEncounter(GymVeteranNPC veteran)
++        {
++            if (veteran == null || !encounterGate.IsOwner(veteran.GetInstanceID())) return;
++            encounterGate.Release(veteran.GetInstanceID(), Time.timeAsDouble, encounterQuietSeconds);
++            EncounterOwner = null;
++        }
+         private GymVeteranNPC Nearest(bool waiting)
+         {
+             GymVeteranNPC best = null;
+@@ -184,6 +210,7 @@
+             Progress.ConfigureStations(stations);
+             Anxiety.ResetRound();
+             foreach (GymVeteranNPC veteran in veterans) if (veteran != null) veteran.ResetForNewRound();
++            encounterGate.Reset(); EncounterOwner = null;
+             GetOrAdd<GymInnerThoughts>().ResetRound();
+             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null) manager.ResetState();
+             RefreshInteractionLock();
+@@ -197,6 +224,7 @@
+             if (Effects != null) Effects.Unbind(this);
+             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
+             veterans.Clear();
++            encounterGate.Reset(); EncounterOwner = null;
+             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null)
+             { manager.SetThoughtChannelSuppressed(this, false); manager.SetRuntimeSuppressed(this, false); }
+             legacyThoughts.Clear();
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -22,13 +22,15 @@
+         {
+             if (bridge == null || !bridge.isActiveAndEnabled || view == null) return;
+             GymVeteranNPC nearest = bridge.NearestAnxietySource;
+-            if (bridge.IsModal || bridge.IsMinigameActive || nearest == null || bridge.Anxiety.Value < anxietyThreshold)
++            if (bridge.IsModal || bridge.IsMinigameActive || nearest == null)
+             { view.Hide(); source = null; return; }
+             if (view.IsVisible)
+             {
+                 if (source == null || !source.IsAnxietySource) { view.Hide(); source = null; }
+                 return;
+             }
++            // The initial notice may show a thought even below the recurring-anxiety threshold.
++            if (nearest.State != VeteranState.Detected && bridge.Anxiety.Value < anxietyThreshold) return;
+             if (!view.CanDisplay) return;
+             if (session.TryThought(nearest.GetInstanceID(), Time.timeAsDouble, globalCooldown, sameNpcCooldown, thoughts, out string line))
+             { source = nearest; view.Show(line); }
+--- a/Assets/script/GymCore/GymVeteranNPC.cs
++++ b/Assets/script/GymCore/GymVeteranNPC.cs
+@@ -17,6 +17,10 @@
+         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
+         [SerializeField] private Collider2D walkableArea;
+         [SerializeField] private LayerMask obstacleLayers = Physics2D.DefaultRaycastLayers;
++        [SerializeField, Tooltip("Walls in Obstacle Layers block discovery and conversation.")]
++        private bool requireLineOfSight = true;
++        [SerializeField, Min(0), Tooltip("Number of completed stations needed before this NPC approaches. Zero is available immediately.")]
++        private int minimumCompletedStations;
+         private GymGameBridge bridge;
+         private VeteranApproachModel model;
+         private Rigidbody2D body;
+@@ -51,19 +55,26 @@
+         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
+         public float PlayerDistance => bridge != null && bridge.Player != null
+             ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
+-        public bool IsAnxietySource => isActiveAndEnabled && (State == VeteranState.Approaching || State == VeteranState.Waiting)
++        public bool IsAnxietySource => isActiveAndEnabled && (State == VeteranState.Detected
++            || State == VeteranState.Approaching || State == VeteranState.Waiting)
+             && PlayerDistance <= settings.detectionRadius;
+-        public bool CanTalk => isActiveAndEnabled && State == VeteranState.Waiting && PlayerDistance <= settings.stopDistance + 1.2f;
+-
+-        public void ConfigureApproach(VeteranApproachSettings configuration, float speed)
++        public bool CanTalk => isActiveAndEnabled && bridge != null && bridge.EncounterOwner == this
++            && State == VeteranState.Waiting && PlayerDistance <= settings.stopDistance + 1.2f && HasLineOfSight();
++        public bool CanDiscoverPlayer => isActiveAndEnabled && bridge != null && bridge.Progress != null && model != null
++            && bridge.Progress.CompletedCount >= minimumCompletedStations
++            && model.CanDiscover(PlayerDistance, Vector2.Distance(body.position, home)) && HasLineOfSight();
++
++        public void ConfigureApproach(VeteranApproachSettings configuration, float speed, int minimumStations = 0)
+         {
+             if (model != null) return;
+             settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy();
+             approachSpeed = Mathf.Max(0.05f, speed);
++            minimumCompletedStations = Mathf.Max(0, minimumStations);
+         }
+ 
+         public void Initialize(GymGameBridge context)
+         {
++            if (context == null || !isActiveAndEnabled) return;
+             if (bridge == context && model != null) return;
+             bridge = context;
+             body = GetComponent<Rigidbody2D>();
+@@ -94,6 +105,8 @@
+ 
+         private void FixedUpdate()
+         {
++            // Also binds NPCs re-enabled or spawned after the initial scene scan.
++            if (bridge == null && GymGameBridge.Instance != null) Initialize(GymGameBridge.Instance);
+             if (bridge == null || !bridge.isActiveAndEnabled || bridge.Player == null || model == null) return;
+             if (bridge.ShouldFreezeVeterans)
+             {
+@@ -101,9 +114,13 @@
+                 body.linearVelocity = Vector2.zero;
+                 return;
+             }
+-            model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false);
++            bool allowDiscovery = State != VeteranState.Wandering || bridge.TryReserveEncounter(this);
++            if ((State == VeteranState.Detected || State == VeteranState.Approaching || State == VeteranState.Waiting)
++                && !HasLineOfSight()) model.Dismiss();
++            model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false, allowDiscovery);
+             if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
+             {
++                bridge.ReleaseEncounter(this);
+                 ReleaseMovement();
+                 return;
+             }
+@@ -122,7 +139,27 @@
+ 
+         public bool BeginTalk() => CanTalk && model.BeginTalk();
+         public void Dismiss() { if (model != null) model.Dismiss(); }
+-        public void ResetForNewRound() { if (model != null) { model.Reset(); ReleaseMovement(); } }
++        public void ResetForNewRound()
++        {
++            if (bridge != null) bridge.ReleaseEncounter(this);
++            if (model != null) { model.Reset(); ReleaseMovement(); }
++        }
++
++        private bool HasLineOfSight()
++        {
++            if (!requireLineOfSight) return true;
++            if (bridge == null || bridge.Player == null || body == null) return false;
++            ContactFilter2D filter = NPCPhysics2D.ObstacleFilter(obstacleLayers);
++            int count = Physics2D.Linecast(body.position, bridge.Player.transform.position, filter, hits);
++            if (count == hits.Length) return false;
++            for (int i = 0; i < count; i++)
++            {
++                Collider2D hit = hits[i].collider;
++                if (hit != null && hit != walkableArea && hit.attachedRigidbody != body
++                    && !NPCPhysics2D.TryGetPlayer(hit, out _)) return false;
++            }
++            return true;
++        }
+ 
+         public void Unbind()
+         {
+@@ -186,6 +223,7 @@
+         {
+             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
+             approachSpeed = Mathf.Max(0.05f, approachSpeed);
++            minimumCompletedStations = Mathf.Max(0, minimumCompletedStations);
+         }
+         private void OnDrawGizmosSelected()
+         {
+--- a/Assets/script/GymCore/NPCDialogueController.cs
++++ b/Assets/script/GymCore/NPCDialogueController.cs
+@@ -5,12 +5,16 @@
+ 
+ namespace FinalProject.Gym.Core
+ {
++    [DefaultExecutionOrder(-50), DisallowMultipleComponent]
+     public sealed class NPCDialogueController : MonoBehaviour
+     {
+-        [SerializeField] private Key talkKey = Key.F;
+-        [SerializeField] private Key ignoreKey = Key.G;
++        [SerializeField] private Key talkKey = Key.E;
++        [SerializeField] private Key ignoreKey = Key.Q;
++        [SerializeField, HideInInspector] private int keyBindingVersion;
+         [SerializeField, TextArea(1, 3)] private string[] friendlyLines =
+         { "請問可以共用器材嗎？", "你的健身服真好看！", "你剛開始練嗎？不用急，慢慢來就好。" };
++        [SerializeField, TextArea(1, 3)] private string[] progressLines =
++        { "已經完成 {completed}/{total} 項訓練了，很努力呢！記得休息、喝水。", "每一步都有進步，剩下的訓練慢慢來就好。" };
+         private GymGameBridge bridge;
+         private GymCoreUI ui;
+         private NPCOverheadDialogueView overhead;
+@@ -19,14 +23,23 @@
+         private GameObject previousSelection;
+         private int openingFrame;
+         private string lastLine;
++        private string candidateLine;
++        private readonly NPCInteractionInputGate inputGate = new NPCInteractionInputGate();
+         private bool ready;
+         private readonly System.Random random = new System.Random();
+         public bool IsDialogueOpen { get; private set; }
+         public GymVeteranNPC CurrentSpeaker => speaker;
++        // This is queried before equipment input, including the frame that closes a conversation.
++        public bool ConsumesEquipmentInteraction => isActiveAndEnabled && ready && bridge != null
++            && inputGate.ReservesEquipment(Time.frameCount, IsDialogueOpen,
++                ui != null && ui.isActiveAndEnabled && overhead != null && overhead.IsReady
++                    && (talkKey == Key.E || ignoreKey == Key.E) && !bridge.IsModal && !bridge.IsMinigameActive
++                    && bridge.NearestWaitingVeteran != null);
+ 
+         public void Bind(GymGameBridge context, GymCoreUI view)
+         {
+             Cancel(); Unsubscribe();
++            UpgradeKeyBindings();
+             bridge = context; ui = view;
+             overhead = ui != null ? ui.overheadDialogue : null;
+             if (ui == null || ui.talkButton == null || ui.ignoreButton == null || ui.dialogueCloseButton == null
+@@ -39,13 +52,14 @@
+             TMPro.TMP_Text talkLabel = ui.talkButton.GetComponentInChildren<TMPro.TMP_Text>();
+             TMPro.TMP_Text ignoreLabel = ui.ignoreButton.GetComponentInChildren<TMPro.TMP_Text>();
+             if (talkLabel != null) talkLabel.text = $"交談 [{talkKey}]";
+-            if (ignoreLabel != null) ignoreLabel.text = $"先不要 [{ignoreKey}]";
++            if (ignoreLabel != null) ignoreLabel.text = $"婉拒 [{ignoreKey}]";
+         }
+ 
+         private void Update()
+         {
+             if (!ready || bridge == null || !bridge.isActiveAndEnabled || ui == null) return;
+             if (!ui.isActiveAndEnabled) { Close(false); return; }
++            if (overhead == null || !overhead.IsReady) { Close(false); ClearCandidate(); return; }
+             Keyboard keyboard = Keyboard.current;
+             if (IsDialogueOpen)
+             {
+@@ -54,18 +68,24 @@
+                 if (bridge.IsPaused) return;
+                 if (Time.frameCount != openingFrame)
+                 {
+-                    if (Pressed(keyboard, Key.Escape)) Finish();
+-                    else if (Pressed(keyboard, talkKey)) Continue();
++                    if (Pressed(keyboard, Key.Escape) || Pressed(keyboard, ignoreKey))
++                    { inputGate.Consume(Time.frameCount); Close(false); }
++                    else if (Pressed(keyboard, talkKey)) { inputGate.Consume(Time.frameCount); Continue(); }
+                 }
+                 return;
+             }
+             if (bridge.IsModal || bridge.IsMinigameActive)
+-            { ui.choicePanel.SetActive(false); current = null; overhead.SetCandidate(null); return; }
+-            current = bridge.NearestWaitingVeteran;
++            { ClearCandidate(); return; }
++            GymVeteranNPC next = bridge.NearestWaitingVeteran;
++            if (next != current)
++            {
++                current = next;
++                candidateLine = current != null ? NextFriendlyLine(current) : null;
++            }
+             ui.choicePanel.SetActive(current != null);
+-            overhead.SetCandidate(current);
++            overhead.SetCandidate(current, candidateLine);
+             if (current == null) return;
+-            ui.choiceText.text = $"{current.DisplayName}停在附近。\n[{talkKey}] 交談　[{ignoreKey}] 先不要\n也可以直接走開，繼續訓練。";
++            ui.choiceText.text = $"{current.DisplayName}想和你搭話。\n[{talkKey}] 回應　[{ignoreKey}] 婉拒\n也可以直接走開，繼續訓練。";
+             if (Pressed(keyboard, talkKey)) Talk();
+             else if (Pressed(keyboard, ignoreKey)) Ignore();
+         }
+@@ -75,7 +95,8 @@
+             if (!ready || bridge == null || bridge.IsModal || bridge.IsMinigameActive || current == null) return;
+             GymVeteranNPC selected = current; // Capture the owner once; nearby NPC changes never replace a speaker.
+             if (!selected.BeginTalk()) return;
+-            if (!overhead.ShowConversation(selected, NextFriendlyLine(selected), talkKey.ToString()))
++            inputGate.Consume(Time.frameCount);
++            if (!overhead.ShowConversation(selected, candidateLine ?? NextFriendlyLine(selected), talkKey.ToString(), ignoreKey.ToString()))
+             { selected.Dismiss(); return; }
+             speaker = selected; current = null;
+             IsDialogueOpen = true;
+@@ -88,26 +109,34 @@
+         private void Ignore()
+         {
+             if (IsDialogueOpen || bridge == null || bridge.IsPaused) return;
++            inputGate.Consume(Time.frameCount);
+             if (current != null) current.Dismiss();
+-            if (ui != null && ui.choicePanel != null) ui.choicePanel.SetActive(false);
+-            current = null;
+-            if (overhead != null) overhead.SetCandidate(null);
++            ClearCandidate();
+         }
+         private void Continue()
+         {
+             if (!IsDialogueOpen || bridge == null || bridge.IsPaused || Time.frameCount == openingFrame) return;
++            inputGate.Consume(Time.frameCount);
+             if (overhead != null && overhead.AdvancePage()) return;
+             Finish();
+         }
+         private void Finish() { if (bridge != null && !bridge.IsPaused) Close(true); }
+-        public void Cancel() { Close(false); }
++        public void Cancel() { Close(false); ClearCandidate(); }
++        private void ClearCandidate()
++        {
++            if (ui != null && ui.choicePanel != null) ui.choicePanel.SetActive(false);
++            current = null; candidateLine = null;
++            if (overhead != null) overhead.SetCandidate(null);
++        }
+         private void Close(bool friendlyCompleted)
+         {
+             if (!IsDialogueOpen) return;
+             GymVeteranNPC closingSpeaker = speaker;
+             bool completed = friendlyCompleted && closingSpeaker != null && closingSpeaker.isActiveAndEnabled
+                 && overhead != null && overhead.Speaker == closingSpeaker;
+-            IsDialogueOpen = false; speaker = null; current = null;
++            inputGate.Consume(Time.frameCount);
++            IsDialogueOpen = false; speaker = null;
++            ClearCandidate();
+             if (overhead != null) overhead.HideConversation();
+             if (ui != null && ui.dialoguePanel != null) ui.dialoguePanel.SetActive(false);
+             if (closingSpeaker != null) closingSpeaker.Dismiss();
+@@ -121,10 +150,12 @@
+         {
+             List<string> options = new List<string>();
+             AddLines(owner.FriendlyDialogueLines);
++            if (options.Count == 0 && bridge.Progress != null && bridge.Progress.CompletedCount > 0) AddLines(progressLines);
+             if (options.Count == 0) AddLines(friendlyLines);
+             if (options.Count > 1) options.RemoveAll(line => line == lastLine);
+             lastLine = options.Count > 0 ? options[random.Next(options.Count)] : "不用急，慢慢來就好。";
+-            return lastLine;
++            return lastLine.Replace("{completed}", (bridge.Progress != null ? bridge.Progress.CompletedCount : 0).ToString())
++                .Replace("{total}", (bridge.Progress != null ? bridge.Progress.TotalCount : 5).ToString());
+             void AddLines(IReadOnlyList<string> lines)
+             {
+                 if (lines == null) return;
+@@ -143,10 +174,16 @@
+         }
+         private void OnDisable() { Cancel(); Unsubscribe(); }
+         private void OnEnable() { if (Application.isPlaying && bridge != null && ui != null) Bind(bridge, ui); }
+-        private void OnValidate()
++        private void UpgradeKeyBindings()
+         {
+-            if (talkKey == Key.None || talkKey == Key.E) talkKey = Key.F;
+-            if (ignoreKey == Key.None || ignoreKey == Key.E || ignoreKey == talkKey) ignoreKey = talkKey != Key.G ? Key.G : Key.F;
++            // Migrate the saved F/G pair without rewriting existing scenes or custom key choices.
++            if (keyBindingVersion < 2 && talkKey == Key.F && ignoreKey == Key.G)
++            { talkKey = Key.E; ignoreKey = Key.Q; }
++            keyBindingVersion = 2;
++            if (talkKey == Key.None || talkKey == Key.Escape) talkKey = Key.E;
++            if (ignoreKey == Key.None || ignoreKey == Key.Escape || ignoreKey == talkKey)
++                ignoreKey = talkKey != Key.Q ? Key.Q : Key.E;
+         }
++        private void OnValidate() { UpgradeKeyBindings(); }
+     }
+ }
+--- a/Assets/script/GymCore/NPCOverheadDialogueView.cs
++++ b/Assets/script/GymCore/NPCOverheadDialogueView.cs
+@@ -28,6 +28,8 @@
+         private GymVeteranNPC speaker;
+         private GymVeteranNPC candidate;
+         private string shortcut;
++        private string cancelShortcut;
++        private TMP_Text noticeLabel;
+         private int page = 1;
+         private int pageCount = 1;
+         private float measuredWidth;
+@@ -94,11 +96,16 @@
+             if (marker == null)
+             {
+                 marker = GymCoreFactory.Rect("NPCSpeakerMarker", canvasRect, canvasRect.pivot, canvasRect.pivot);
+-                marker.sizeDelta = new Vector2(10f, 10f);
+-                marker.localRotation = Quaternion.Euler(0f, 0f, 45f);
+-                Image image = marker.gameObject.AddComponent<Image>();
+-                image.color = new Color32(242, 184, 66, 255); image.raycastTarget = false;
+-            }
++            }
++            marker.sizeDelta = new Vector2(24f, 32f);
++            marker.localRotation = Quaternion.identity;
++            Image oldMarker = marker.GetComponent<Image>();
++            if (oldMarker != null) oldMarker.enabled = false;
++            if (noticeLabel == null && marker.Find("Notice") != null) noticeLabel = marker.Find("Notice").GetComponent<TMP_Text>();
++            if (noticeLabel == null) noticeLabel = GymCoreFactory.Label("Notice", marker, "!", Vector2.zero, Vector2.one, 32f);
++            noticeLabel.text = "!"; noticeLabel.enableAutoSizing = false; noticeLabel.margin = Vector4.zero;
++            noticeLabel.fontStyle = FontStyles.Bold; noticeLabel.color = new Color32(255, 195, 55, 255);
++            ChineseFontProvider.ApplyToChildren(marker, ui.chineseFont);
+             speechPanel.anchorMin = speechPanel.anchorMax = canvasRect.pivot;
+             speechPanel.pivot = Vector2.zero; speechPanel.localScale = Vector3.one;
+             speechPanel.localRotation = Quaternion.identity;
+@@ -126,11 +133,22 @@
+             return true;
+         }
+ 
+-        public void SetCandidate(GymVeteranNPC value) { candidate = value; }
+-        public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut)
++        public void SetCandidate(GymVeteranNPC value, string words = null)
++        {
++            if (speaker != null) return;
++            if (candidate == value && (value == null || message.text == words)) return;
++            candidate = value;
++            if (value == null) { if (speechPanel != null) speechPanel.gameObject.SetActive(false); return; }
++            if (!IsReady) return;
++            speakerName.text = value.DisplayName;
++            message.text = words ?? string.Empty; message.pageToDisplay = page = 1; measuredWidth = 0f;
++            speechPanel.gameObject.SetActive(true);
++            Resize();
++        }
++        public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut, string declineShortcut = "Q")
+         {
+             if (!IsReady || owner == null) return false;
+-            speaker = owner; candidate = null; shortcut = continueShortcut;
++            speaker = owner; candidate = null; shortcut = continueShortcut; cancelShortcut = declineShortcut;
+             speakerName.text = owner.DisplayName;
+             message.text = words; message.pageToDisplay = page = 1;
+             measuredWidth = 0f;
+@@ -154,8 +172,9 @@
+         private void UpdateControls()
+         {
+             if (speaker == null) return;
+-            if (controlsLabel != null) controlsLabel.text = speaker.DisplayName + (pageCount > 1 ? $"　{page}/{pageCount}" : "　友善對話");
+-            if (buttonLabel != null) buttonLabel.text = page < pageCount ? $"下一頁 [{shortcut}]" : $"繼續訓練 [{shortcut}/Esc]";
++            if (controlsLabel != null) controlsLabel.text = speaker.DisplayName + (pageCount > 1 ? $"　{page}/{pageCount}" : "　友善對話")
++                + $"　[{cancelShortcut}/Esc] 離開";
++            if (buttonLabel != null) buttonLabel.text = page < pageCount ? $"下一頁 [{shortcut}]" : $"繼續訓練 [{shortcut}]";
+         }
+         private void Resize()
+         {
+@@ -181,8 +200,9 @@
+         {
+             if (!IsReady || ui == null) return;
+             GymGameBridge bridge = GymGameBridge.Instance;
+-            bool suppressed = bridge == null || !bridge.isActiveAndEnabled || bridge.IsPaused || bridge.IsMinigameActive || bridge.IsVictoryVisible;
+-            GymVeteranNPC owner = speaker != null ? speaker : candidate;
++            bool suppressed = bridge == null || !bridge.isActiveAndEnabled || !ui.isActiveAndEnabled
++                || bridge.IsPaused || bridge.IsMinigameActive || bridge.IsVictoryVisible;
++            GymVeteranNPC owner = speaker != null ? speaker : candidate != null ? candidate : bridge != null ? bridge.EncounterOwner : null;
+             bool talking = speaker != null;
+             fixedControls.gameObject.SetActive(talking && !suppressed);
+             if (suppressed || owner == null || !owner.isActiveAndEnabled)
+@@ -196,11 +216,16 @@
+             if (headPixel.z <= 0f || !camera.pixelRect.Contains(headPixel)) { HideVisuals(); return; }
+             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, headPixel, null, out Vector2 head);
+             CollectObstacles();
+-            bool markerClear = true;
+-            foreach (NPCDialogueRect obstacle in obstacles) if (obstacle.Contains(head.x, head.y + 7f)) { markerClear = false; break; }
+-            marker.gameObject.SetActive(showSpeakerMarker && markerClear);
+-            marker.anchoredPosition = head + new Vector2(0f, 7f);
+-            if (!talking) { speechPanel.gameObject.SetActive(false); return; }
++            NPCDialogueRect noticeRect = new NPCDialogueRect(head.x - 12f, head.y + 3f, 24f, 32f);
++            bool markerClear = canvasRect.rect.Contains(new Vector2(noticeRect.X, noticeRect.Y))
++                && canvasRect.rect.Contains(new Vector2(noticeRect.Right, noticeRect.Top));
++            foreach (NPCDialogueRect obstacle in obstacles) if (obstacle.Overlaps(noticeRect, 3f)) { markerClear = false; break; }
++            bool showNotice = showSpeakerMarker && markerClear && !talking && owner.IsAnxietySource;
++            marker.gameObject.SetActive(showNotice);
++            marker.anchoredPosition = head + new Vector2(0f, 19f);
++            if (showNotice) obstacles.Add(noticeRect);
++            bool preview = candidate != null && candidate.CanTalk;
++            if (!talking && !preview) { speechPanel.gameObject.SetActive(false); return; }
+             speakerName.text = owner.DisplayName;
+             Resize();
+             Rect safePixels = Screen.safeArea;
+--- a/Assets/script/PlayerGymInteractor.cs
++++ b/Assets/script/PlayerGymInteractor.cs
+@@ -12,6 +12,13 @@
+         GymGameManager manager = GymGameManager.Instance;
+         if (manager == null || manager.IsMiniGameOpen)
+         {
++            return;
++        }
++
++        FinalProject.Gym.Core.GymGameBridge core = FinalProject.Gym.Core.GymGameBridge.Instance;
++        if (manager.InteractionsBlocked || (core != null && core.NPCUsesInteractionKey))
++        {
++            manager.SetInteractionPrompt(string.Empty);
+             return;
+         }
+ 
+@@ -67,4 +74,4 @@
+ 
+         return nearest;
+     }
+-}+}
+--- a/Docs/GymAnxietyCoreSetup.md
++++ b/Docs/GymAnxietyCoreSetup.md
+@@ -1,4 +1,6 @@
+ # 健身焦慮核心系統：Hierarchy、Inspector 與驗收
++
++> NPC 現行操作與設定請先讀 [NPC 互動系統 2.0](NPCInteraction2Setup.md)：E 回應／Q 婉拒，新增發現狀態、驚嘆號與接近分流。以下保留原核心架構說明。
+ 
+ 已完整閱讀 `Unity2D_Gym_Anxiety_Core_Codex.cmd`，依目前 Unity 6000.0.43f1、Input System 1.13.1、UGUI／TextMeshPro、URP 17.0.4 實作。不安裝新套件、不更動渲染管線。
+ 
+--- /dev/null
++++ b/Docs/NPCInteraction2Setup.md
+@@ -0,0 +1,116 @@
++# NPC 互動系統 2.0：Inspector 與驗收
++
++沿用現有 `gym.unity`、`GymAnxietyCore`、Spawner、頭頂氣泡、焦慮與五項健身進度系統。既有 Scene、Prefab、玩家移動與小遊戲保留。
++
++修改前快照：`Backups/NPCInteraction2-20261202-015055/`，含 144 個既有檔案及 `sha256-before.json`。開始時 `gym.unity` 與 Noto SDF 字型已有工作區修改，備份保留當時的版本，沒有覆蓋成 Git 舊版。
++
++## 直接使用
++
++1. 等待 Unity 編譯，開啟原 `Assets/Scenes/gym.unity`，按 Play。
++2. 沿用原 `GymAnxietyCore`、Canvas、Player 與 Spawner，不需重建。只有完全沒有 Core 的場景才使用 `Tools > Gym > Create Anxiety Core System`。
++3. 預設從原 NPC 挑兩位老手，沿用原左／中／右分區與出生間距；其他 NPC 繼續漫遊。
++4. 玩家靠近：NPC 停頓、頭頂顯示 **!**，出現有冷卻的玩家內心話，焦慮增加，然後接近。
++5. NPC 停下後，頭頂顯示姓名及友善台詞。**E 回應、Q 婉拒**，也可點原按鈕或直接走開。
++6. 正式對話中，E 翻頁／最後一頁完成；Q 或 Esc 取消離開。完成才降低焦慮一次；翻頁、婉拒、取消不給減免。
++
++舊 Scene 的 F／G 配對自動遷移成 E／Q，無需修改 Scene YAML。其他自訂鍵保留。本文件取代舊說明中的 F／G 與 Esc 完成對話規則。
++
++## FSM 與去重
++
++`Wandering → Detected → Approaching → Waiting → Talking → Leaving → Cooldown → Wandering`
++
++- **Wandering**：使用原 `NPCWander2D` 活動中心與分區。需符合進度、感知、視線及全域名額才能發現玩家。
++- **Detected**：停頓 0.65 秒、顯示驚嘆號。首次發現的內心話可低於焦慮門檻顯示，後續仍遵守門檻與全域／同 NPC 冷卻。
++- **Approaching**：接近安全距離。碰撞探測避開牆、NPC、玩家及器材；失去視線、追太遠或超時就離開。
++- **Waiting**：顯示單一姓名／台詞氣泡與 E／Q 選項，預覽與正式對話使用同一句；走開或等待超時即離開。
++- **Talking**：固定說話者，暫停玩家移動、NPC 與焦慮計時；長句換行／分頁。
++- **Leaving**：返回原活動中心，回程仍佔用接近名額，避免多位老手集中追來。
++- **Cooldown**：恢復巡邏、冷卻 15 秒；同 NPC 預設還需拉開至 `Detection Radius + 0.5` 之外，再次進入才能觸發。
++
++玩家不交談也可完成所有訓練；聊天不會增加器材完成數。
++
++## Inspector 設定
++
++### GymAnxietyCore → GymGameBridge
++
++| 欄位 | 建議／作用 |
++| --- | --- |
++| Player / UI | 沿用原引用；留空時找原 Player／同根 Canvas。 |
++| Veteran Count | 2；只控制自動挑選數，手動配置老手仍保留。 |
++| Veteran Candidates | 可留空，跨地圖挑選原 NPC；指定時使用這些角色。 |
++| Automatic Veteran Settings | 自動老手的 FSM 設定，見下表。 |
++| Automatic Veteran Speed | 0.8。 |
++| Automatic Veteran Minimum Completed Stations | 0，立即開放；設 1 表示完成第一項訓練後才接近。 |
++| Encounter Quiet Seconds | 6，前一位回程完成或停用後，到下一位接近的間隔。 |
++| Freeze Veterans / Anxiety During Minigames | 開啟。小遊戲期間不新增接近事件。 |
++
++### GymVeteranNPC → Settings（或 Automatic Veteran Settings）
++
++| 欄位 | 預設 |
++| --- | --- |
++| Detection Radius / Stop Distance | 4 / 1.25 |
++| Chase Limit / Home Leash | 6 / 6 |
++| Notice Duration | 0.65 秒 |
++| Approach / Waiting / Return Timeout | 各 8 秒 |
++| Cooldown | 15 秒 |
++| Require Player Exit Before Repeat | 開啟，避免站在原地反覆搭話。 |
++
++每位固定 NPC 另可設定：
++
++- **Display Name**：自訂姓名；留原預設時自動命名「健身老手 A／B」。
++- **Friendly Dialogue Lines**：個人台詞，優先於共用句庫；支援 `{completed}`、`{total}` 替換目前進度。
++- **Dialogue Anchor / Dialogue Offset**：預設 Sprite 上緣加 `(0, 0.25, 0)`，不同角色可指定 HeadAnchor。
++- **Minimum Completed Stations**：該角色開始接近所需的完成數。
++- **Require Line Of Sight**：開啟，牆面阻擋發現與搭話。
++- **Walkable Area / Obstacle Layers**：與原 `NPCWander2D` 共用。地板範圍為 Trigger，牆為實體 Collider；Obstacle Layers 包含牆所在 Layer。
++
++Play Inspector 額外顯示 FSM 狀態、玩家距離、可回應／焦慮來源，並提供「模擬婉拒／離開」按鈕。Play 修改不會永久保存。調整自動老手 FSM 時，先停止 Play、改 Bridge 再重開。
++
++### NPCDialogueController、UI、焦慮
++
++- **Talk Key / Ignore Key**：E / Q。Friendly Lines 為初始共用台詞；完成至少一項後優先用 **Progress Lines**。個人台詞仍優先。
++- 原 `GymCoreUI` 的 Dialogue Panel、Friendly Text、Close Button、Choice Panel／Text、Talk／Ignore Button 引用不變。事件由 Bind 註冊，不要再手動重複加 On Click。
++- `NPCOverheadDialogueView` 自動接原 Canvas；Maximum Width 380、Maximum Lines 4、Body Font Size 22。Show Speaker Marker 現控制驚嘆號。
++- 僅一份頭頂氣泡與驚嘆號，避開 HUD、選項、器材提示、內心話；超長內容分頁，鏡頭外隱藏。沒有可讀空間時隱藏氣泡，仍保留固定對話控制。
++- `GymInnerThoughts`：焦慮門檻 30、全域冷卻 6 秒、同 NPC 冷卻 10 秒；正式對話／小遊戲期間收起。
++- 原 `AnxietySettings` 保留：初始 20、靠近 +8/秒、離開 -3/秒、完成友善對話 -40；來源不疊加。
++- E 優先順序：等待中的 NPC → 正式對話 → 器材。完成／婉拒的當幀仍消耗互動鍵，下一幀恢復器材提示。NPC 尚在發現／接近時，E 仍可訓練。
++
++## Game View 驗收
++
++1. **原功能**：從原 gym 按 Play，確認移動、原器材 E 提示、深蹲與跑步機正常。
++2. **FSM**：選 Play 中老手並靠近，觀察 Wandering → Detected（!／內心話）→ Approaching → Waiting；確認停留距離、姓名與友善句子。
++3. **E 搶鍵**：在器材旁等 NPC 停下，E 只開對話；再 E 完成，當幀不開器材。下一次 E 才能訓練。Q 婉拒亦同。
++4. **去重**：連按 E／關閉按鈕，只結算一次 -40；Q／Esc 不降低。站著超過冷卻時間，同 NPC 不應重複；離開感知範圍再回來可重開。
++5. **分流**：兩位同在感知範圍，只一位發現／接近。婉拒後等其返回，再隔至少 6 秒才開放下一位；其他 NPC 保留巡邏。
++6. **牆與超時**：牆後不觸發；阻擋接近／回程，8 秒後應退出狀態，不能永久佔用名額。
++7. **進度**：Minimum Completed Stations 設 1，0/5 不接近；正常完成一項後開放。也可用 Play 的 GymProgressManager 既有 Editor 模擬完成按鈕，確認台詞／數字與進度一致。
++8. **文字**：1280×720、1920×1080、800×600，測長姓名、長中文、畫面四邊、HUD／內心話並存，確認避讓與分頁。
++9. **中斷**：對話中停用／刪除 NPC，應取消並恢復玩家；重新啟用能重新註冊。小遊戲／暫停期間不新增對話。
++10. **重開**：保留原通關；重新開始清除名額、冷卻、內心話與進度。確認 Console 無新增錯誤。
++
++## 自動檢查
++
++在專案根目錄執行；預設 Unity 6000.0.43f1，各編譯／模型腳本可帶 Unity `Contents` 路徑：
++
++```sh
++python3 Tests/run_gym_core_tests.py
++python3 Tests/run_npc_dialogue_tests.py
++python3 Tests/run_overthinking_tests.py
++python3 Tests/run_squat_tests.py
++python3 Tests/run_anxiety_update_tests.py
++python3 Tests/verify_chinese_font.py
++python3 Tests/compile_unity_scripts.py
++```
++
++模型測試涵蓋發現停頓、暫停、超時、重複婉拒、回程名額、全域間隔、離開重進、E 當幀消耗、進度、焦慮、原深蹲與分區；幾何測試涵蓋驚嘆號／內心話／選項的避讓。共 **8,765 項斷言通過**，字型涵蓋新增台詞。
++
++編譯檢查使用 `.csproj` 的 Unity DLL，分別編譯 Runtime、Editor、移除 `UNITY_EDITOR` 的 Runtime，輸出只寫暫存目錄；三者均通過。CS0649／CS0169 為 Inspector 欄位／原範例警告。此檢查不等於完整 Player Build。
++
++**尚未實際操作 Unity Game View**。移動使用原碰撞探測與超時退出，沒有加入完整繞障尋路，請實測場景的可通行路線。
++
++## 修改範圍
++
++修改既有 `GymCoreModels`、`GymVeteranNPC`、`GymGameBridge`、`NPCDialogueController`、`NPCOverheadDialogueView`、`GymInnerThoughts`、`GymCoreFactory`、`PlayerGymInteractor`、`GymCoreMenu`；擴充模型／幾何測試，新增本文件與編譯檢查腳本。
++
++未改寫 `.unity`／`.prefab`、玩家移動、小遊戲規則、焦慮數值／震動程式、字型或 ProjectSettings。保留原 `.meta` GUID；`PlayerGymInteractor` 只新增互動閘門，原 E 器材入口沿用。
+--- a/Docs/NPCOverheadDialogueSetup.md
++++ b/Docs/NPCOverheadDialogueSetup.md
+@@ -1,4 +1,6 @@
+ # NPC 頭頂對話框：設定與驗收
++
++> 現行版本請先讀 [NPC 互動系統 2.0](NPCInteraction2Setup.md)：E 回應／Q 婉拒，新增發現狀態、驚嘆號與接近分流。以下保留先前改版紀錄。
+ 
+ 已完整閱讀專案根目錄 `Unity2D_NPC_Overhead_Dialogue_Update.cmd`，當作需求文件處理，沒有執行它。
+ 
+--- a/Tests/GymCoreModelTests.cs
++++ b/Tests/GymCoreModelTests.cs
+@@ -16,7 +16,11 @@
+             VeteranTimeoutLeashAndFreeze();
+             IgnoringDialogueStillAllowsVictory();
+             NormalizeSettings();
+-            Console.WriteLine($"PASS: {checks} assertions across 8 gym core scenarios.");
++            DiscoveryGateAndReentry();
++            SingleVisitorAndQuietInterval();
++            DeclineIsIdempotent();
++            EquipmentKeyOwnership();
++            Console.WriteLine($"PASS: {checks} assertions across 12 gym core scenarios.");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -105,6 +109,8 @@
+         VeteranApproachModel veteran = new VeteranApproachModel(new VeteranApproachSettings());
+         Check(veteran.State == VeteranState.Wandering, "Veteran begins with existing wandering.");
+         veteran.Tick(0.02f, 3f, 0f, false);
++        Check(veteran.State == VeteranState.Detected, "Discovery has a separate notice state.");
++        veteran.Tick(0.65f, 3f, 0f, false);
+         Check(veteran.State == VeteranState.Approaching, "Player in range starts approach, not dialogue.");
+         Check(!veteran.BeginTalk(), "Cannot talk before the veteran stops.");
+         veteran.Tick(0.02f, 1.25f, 0f, false);
+@@ -120,7 +126,9 @@
+         Check(veteran.State == VeteranState.Cooldown, "Cooldown prevents immediate retrigger.");
+         veteran.Tick(1f, 1f, 0f, false);
+         Check(veteran.State == VeteranState.Wandering, "Veteran can become available later.");
+-        veteran.Tick(0.02f, 1.25f, 0f, false); veteran.Tick(0.02f, 1.25f, 0f, false);
++        veteran.Tick(0.02f, 5f, 0f, false); // Leave before attempting another visit.
++        veteran.Tick(0.02f, 1.25f, 0f, false); veteran.Tick(0.65f, 1.25f, 0f, false);
++        veteran.Tick(0.02f, 1.25f, 0f, false);
+         veteran.Dismiss();
+         Check(veteran.State == VeteranState.Leaving, "Ignoring does not force dialogue.");
+     }
+@@ -129,6 +137,7 @@
+     {
+         VeteranApproachModel veteran = new VeteranApproachModel(new VeteranApproachSettings());
+         veteran.Tick(0.02f, 3f, 0f, false);
++        veteran.Tick(0.65f, 3f, 0f, false);
+         veteran.Tick(100f, 3f, 0f, true);
+         Check(veteran.State == VeteranState.Approaching, "Pause/minigame freeze must not consume chase timeout.");
+         veteran.Tick(8f, 3f, 0f, false);
+@@ -139,7 +148,8 @@
+         Check(veteran.State == VeteranState.Leaving, "Veteran must not chase beyond range.");
+         veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.02f, 3f, 7f, false);
+         Check(veteran.State == VeteranState.Leaving, "Veteran must obey its home leash.");
+-        veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.02f, 1f, 0f, false); veteran.Tick(8f, 1f, 0f, false);
++        veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.65f, 1f, 0f, false);
++        veteran.Tick(0.02f, 1f, 0f, false); veteran.Tick(8f, 1f, 0f, false);
+         Check(veteran.State == VeteranState.Leaving, "Ignoring a prompt must expire without trapping the player.");
+     }
+ 
+@@ -165,6 +175,80 @@
+         VeteranApproachSettings normalized = settings.NormalizedCopy();
+         Check(normalized.stopDistance >= 0.8f && normalized.detectionRadius > normalized.stopDistance
+             && normalized.chaseLimit >= normalized.detectionRadius && normalized.cooldown >= 1f, "Approach configuration must remain safe.");
++        Near(new VeteranApproachSettings { noticeDuration = float.NaN }.NormalizedCopy().noticeDuration, 0.65f, "Invalid notice time is normalized");
++    }
++
++    private static void DiscoveryGateAndReentry()
++    {
++        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
++        npc.Tick(1f, 1f, 0f, false, false);
++        Check(npc.State == VeteranState.Wandering, "A busy encounter gate keeps other NPCs wandering.");
++        npc.Tick(0.02f, 1f, 0f, false);
++        npc.Tick(20f, 1f, 0f, true);
++        Check(npc.State == VeteranState.Detected, "Pausing also freezes notice duration.");
++        npc.Tick(0.6f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Detected, "Notice stays visible for its full duration.");
++        npc.Tick(0.05f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Approaching, "Notice transitions to approach.");
++        npc.Tick(0.02f, 1f, 0f, false); npc.Dismiss();
++        npc.Tick(0.02f, 1f, 0f, false); npc.Tick(15f, 1f, 0f, false);
++        for (int i = 0; i < 100; i++) npc.Tick(1f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Wandering && !npc.CanDiscover(1f, 0f), "Cooldown alone cannot farm another visit while standing still.");
++        npc.Tick(0.02f, 4.1f, 0f, false);
++        Check(!npc.CanDiscover(1f, 0f), "Small range-edge movement cannot retrigger a visit.");
++        npc.Tick(0.02f, 5f, 0f, false);
++        Check(npc.CanDiscover(1f, 0f), "Leaving the outer range rearms the NPC.");
++        npc.Tick(0.02f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Detected, "A real reentry can start another visit.");
++        npc.Reset();
++        Check(npc.CanDiscover(1f, 0f), "Round reset clears reentry history.");
++        npc.Tick(0.02f, 1f, 7f, false);
++        Check(npc.State == VeteranState.Wandering, "NPCs outside their home leash cannot discover.");
++        VeteranApproachModel repeat = new VeteranApproachModel(new VeteranApproachSettings { requirePlayerExitBeforeRepeat = false });
++        repeat.Tick(0.02f, 1f, 0f, false); repeat.Dismiss();
++        repeat.Tick(0.02f, 1f, 0f, false); repeat.Tick(15f, 1f, 0f, false);
++        Check(repeat.CanDiscover(1f, 0f), "Designers may explicitly allow timed repeat visits.");
++    }
++
++    private static void SingleVisitorAndQuietInterval()
++    {
++        NPCEncounterGate gate = new NPCEncounterGate();
++        Check(gate.TryAcquire(1, 0d) && gate.IsOwner(1), "The first visitor owns the encounter.");
++        for (int id = 2; id < 20; id++) Check(!gate.TryAcquire(id, 100d), "No other visitor may join even after a long wait.");
++        gate.Release(2, 1d, 6f);
++        Check(gate.IsOwner(1), "Another NPC cannot release the current visitor.");
++        gate.Release(1, 10d, 6f);
++        Check(!gate.IsOwner(1) && !gate.TryAcquire(2, 15.99d), "A return trip is followed by a global quiet interval.");
++        gate.Release(1, 15d, 6f);
++        Check(gate.TryAcquire(2, 16d), "Repeated release cannot extend cooldown indefinitely.");
++        gate.Reset();
++        Check(gate.TryAcquire(3, 0d), "Restart/unload clears owner and time history.");
++        gate.Release(3, 1d, float.NaN);
++        Check(!gate.TryAcquire(4, 6d) && gate.TryAcquire(4, 7d), "Invalid quiet settings use the safe default.");
++    }
++
++    private static void DeclineIsIdempotent()
++    {
++        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
++        npc.Dismiss();
++        Check(npc.State == VeteranState.Wandering, "A stale decline must not interrupt wandering.");
++        npc.Tick(0.02f, 1f, 0f, false); npc.Dismiss();
++        for (int i = 0; i < 8; i++) { npc.Tick(1f, 1f, 5f, false); npc.Dismiss(); }
++        Check(npc.State == VeteranState.Cooldown, "Repeated decline must not restart the return timeout.");
++    }
++
++    private static void EquipmentKeyOwnership()
++    {
++        NPCInteractionInputGate input = new NPCInteractionInputGate();
++        Check(!input.ReservesEquipment(10, false, false), "Equipment owns E when there is no visitor.");
++        Check(input.ReservesEquipment(10, false, true), "A waiting visitor reserves E before Update ordering matters.");
++        input.Consume(10);
++        Check(input.ReservesEquipment(10, true, false), "Opening dialogue consumes the interaction frame.");
++        Check(input.ReservesEquipment(11, true, false), "Open dialogue blocks equipment even on later frames.");
++        input.Consume(12);
++        Check(input.ReservesEquipment(12, false, false), "Closing or declining cannot also open equipment in the same frame.");
++        Check(!input.ReservesEquipment(13, false, false), "Equipment is usable again on the following frame.");
++        Check(!input.ReservesEquipment(14, false, false), "Custom non-E dialogue shortcuts leave equipment E available.");
+     }
+     private static void Near(float actual, float expected, string message) { Check(Math.Abs(actual - expected) < 0.0001f, message); }
+     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
+--- a/Tests/NPCDialoguePlacementTests.cs
++++ b/Tests/NPCDialoguePlacementTests.cs
+@@ -13,7 +13,8 @@
+             HudAvoidanceAndEdges();
+             ResolutionGrid();
+             NoSpaceAndInvalidInput();
+-            Console.WriteLine($"PASS: {checks} assertions across 4 NPC bubble placement scenarios.");
++            NoticeAndWaitingPreview();
++            Console.WriteLine($"PASS: {checks} assertions across 5 NPC bubble placement scenarios.");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -75,6 +76,20 @@
+         Check(!Place(float.NaN, 50f, screen, null, out _), "Invalid speaker coordinates cannot poison UI geometry");
+         Check(!NPCDialoguePlacement.TryPlace(100f, 50f, 0f, 20f, screen, null, 12f, 8f, out _), "Empty geometry is rejected");
+     }
++    private static void NoticeAndWaitingPreview()
++    {
++        NPCDialogueRect screen = new NPCDialogueRect(0f, 0f, 1280f, 720f);
++        foreach (float x in new[] { 80f, 400f, 640f, 950f, 1200f })
++        {
++            List<NPCDialogueRect> obstacles = Hud(1280f, 720f);
++            obstacles.Add(new NPCDialogueRect(15f, 460f, 305f, 248f)); // Progress HUD.
++            obstacles.Add(new NPCDialogueRect(920f, 274f, 341f, 201f)); // E/Q choices.
++            obstacles.Add(new NPCDialogueRect(333f, 108f, 563f, 122f)); // Inner thoughts.
++            obstacles.Add(new NPCDialogueRect(x - 12f, 303f, 24f, 32f)); // Notice above the head.
++            Check(Place(x, 300f, screen, obstacles, out NPCDialogueRect preview), "Waiting preview can coexist with notice, thoughts and choices");
++            Safe(preview, screen, obstacles);
++        }
++    }
+     private static List<NPCDialogueRect> Hud(float width, float height) => new List<NPCDialogueRect>
+     {
+         new NPCDialogueRect(width * 0.70f, height * 0.925f, width * 0.285f, height * 0.065f),
+--- /dev/null
++++ b/Tests/compile_unity_scripts.py
+@@ -0,0 +1,51 @@
++"""Compile project scripts against this Unity installation without opening/saving scenes.
++
++Uses Unity-generated csproj references; open the project once if these are missing.
++This checks C# compilation, not a full Player build or native Unity behaviour.
++"""
++from pathlib import Path
++import os
++import subprocess
++import sys
++import tempfile
++import xml.etree.ElementTree as ET
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents"
++)
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++output = Path(tempfile.mkdtemp(prefix="npc-unity-compile-"))
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++
++
++def compile_project(name, editor=True, extra_references=()):
++    tree = ET.parse(project / (name + ".csproj"))
++    constants = tree.findtext(".//DefineConstants").split(";")
++    if not editor:
++        constants = [value for value in constants if not value.startswith("UNITY_EDITOR")]
++    references = [project / element.text for element in tree.findall(".//Reference/HintPath")]
++    references += list(extra_references)
++    missing = [str(path) for path in references if not path.is_file()]
++    if missing:
++        raise SystemExit("Missing Unity references. Regenerate project files in Unity:\n" + "\n".join(missing))
++    sources = {project / element.attrib["Include"] for element in tree.findall(".//Compile")}
++    # Include newly added project scripts even before Unity regenerates the csproj.
++    sources.update((project / "Assets" / ("Editor" if name.endswith("Editor") else "script")).rglob("*.cs"))
++    target = output / ((name if editor else name + "-Player") + ".dll")
++    arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-noconfig",
++                 "-nostdlib+", "-target:library", "-langversion:9", "-out:" + str(target),
++                 "-define:" + ";".join(constants)]
++    arguments += ["-r:" + str(path) for path in references]
++    arguments += [str(path) for path in sorted(sources)]
++    subprocess.run(arguments, check=True, env=environment, cwd=project)
++    print(f"PASS: {target.name} ({len(sources)} C# files)", flush=True)
++    return target
++
++
++runtime = compile_project("Assembly-CSharp")
++compile_project("Assembly-CSharp-Editor", extra_references=(runtime,))
++compile_project("Assembly-CSharp", editor=False)
++print("Compiled assemblies:", output)

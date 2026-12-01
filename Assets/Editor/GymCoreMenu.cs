@@ -64,3 +64,26 @@ public sealed class GymProgressManagerEditor : Editor
         }
     }
 }
+
+[CustomEditor(typeof(GymVeteranNPC))]
+public sealed class GymVeteranNPCEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        if (!Application.isPlaying) return;
+        GymVeteranNPC npc = (GymVeteranNPC)target;
+        EditorGUILayout.Space();
+        EditorGUILayout.LabelField("顯示姓名", npc.DisplayName);
+        EditorGUILayout.LabelField("FSM 狀態", npc.State.ToString());
+        EditorGUILayout.LabelField("玩家距離", npc.PlayerDistance.ToString("F2"));
+        EditorGUILayout.LabelField("可回應 / 焦慮來源", npc.CanTalk + " / " + npc.IsAnxietySource);
+        using (new EditorGUI.DisabledScope(!npc.isActiveAndEnabled))
+            if (GUILayout.Button("模擬婉拒 / 離開")) npc.Dismiss();
+        if (GUILayout.Button("選取核心系統"))
+        {
+            if (GymGameBridge.Instance != null) Selection.activeGameObject = GymGameBridge.Instance.gameObject;
+        }
+        Repaint();
+    }
+}

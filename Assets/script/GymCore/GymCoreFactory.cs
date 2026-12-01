@@ -56,8 +56,8 @@ namespace FinalProject.Gym.Core
             RectTransform choice = Panel("VeteranChoice", root.transform, new Vector2(0.69f, 0.35f), new Vector2(0.985f, 0.62f), panelColor);
             ui.choicePanel = choice.gameObject;
             ui.choiceText = Label("ChoiceText", choice, string.Empty, new Vector2(0.04f, 0.39f), new Vector2(0.96f, 0.96f), 23f);
-            ui.talkButton = Button("TalkButton", choice, "交談 [F]", new Vector2(0.05f, 0.08f), new Vector2(0.47f, 0.31f));
-            ui.ignoreButton = Button("IgnoreButton", choice, "先不要 [G]", new Vector2(0.53f, 0.08f), new Vector2(0.95f, 0.31f));
+            ui.talkButton = Button("TalkButton", choice, "回應 [E]", new Vector2(0.05f, 0.08f), new Vector2(0.47f, 0.31f));
+            ui.ignoreButton = Button("IgnoreButton", choice, "婉拒 [Q]", new Vector2(0.53f, 0.08f), new Vector2(0.95f, 0.31f));
 
             RectTransform dialogue = Panel("FriendlyDialogue", root.transform, new Vector2(0.35f, 0.45f), new Vector2(0.65f, 0.65f), Color.clear);
             ui.dialoguePanel = dialogue.gameObject;

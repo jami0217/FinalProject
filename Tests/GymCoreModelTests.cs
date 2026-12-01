@@ -16,7 +16,11 @@ public static class GymCoreModelTests
             VeteranTimeoutLeashAndFreeze();
             IgnoringDialogueStillAllowsVictory();
             NormalizeSettings();
-            Console.WriteLine($"PASS: {checks} assertions across 8 gym core scenarios.");
+            DiscoveryGateAndReentry();
+            SingleVisitorAndQuietInterval();
+            DeclineIsIdempotent();
+            EquipmentKeyOwnership();
+            Console.WriteLine($"PASS: {checks} assertions across 12 gym core scenarios.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -105,6 +109,8 @@ public static class GymCoreModelTests
         VeteranApproachModel veteran = new VeteranApproachModel(new VeteranApproachSettings());
         Check(veteran.State == VeteranState.Wandering, "Veteran begins with existing wandering.");
         veteran.Tick(0.02f, 3f, 0f, false);
+        Check(veteran.State == VeteranState.Detected, "Discovery has a separate notice state.");
+        veteran.Tick(0.65f, 3f, 0f, false);
         Check(veteran.State == VeteranState.Approaching, "Player in range starts approach, not dialogue.");
         Check(!veteran.BeginTalk(), "Cannot talk before the veteran stops.");
         veteran.Tick(0.02f, 1.25f, 0f, false);
@@ -120,7 +126,9 @@ public static class GymCoreModelTests
         Check(veteran.State == VeteranState.Cooldown, "Cooldown prevents immediate retrigger.");
         veteran.Tick(1f, 1f, 0f, false);
         Check(veteran.State == VeteranState.Wandering, "Veteran can become available later.");
-        veteran.Tick(0.02f, 1.25f, 0f, false); veteran.Tick(0.02f, 1.25f, 0f, false);
+        veteran.Tick(0.02f, 5f, 0f, false); // Leave before attempting another visit.
+        veteran.Tick(0.02f, 1.25f, 0f, false); veteran.Tick(0.65f, 1.25f, 0f, false);
+        veteran.Tick(0.02f, 1.25f, 0f, false);
         veteran.Dismiss();
         Check(veteran.State == VeteranState.Leaving, "Ignoring does not force dialogue.");
     }
@@ -129,6 +137,7 @@ public static class GymCoreModelTests
     {
         VeteranApproachModel veteran = new VeteranApproachModel(new VeteranApproachSettings());
         veteran.Tick(0.02f, 3f, 0f, false);
+        veteran.Tick(0.65f, 3f, 0f, false);
         veteran.Tick(100f, 3f, 0f, true);
         Check(veteran.State == VeteranState.Approaching, "Pause/minigame freeze must not consume chase timeout.");
         veteran.Tick(8f, 3f, 0f, false);
@@ -139,7 +148,8 @@ public static class GymCoreModelTests
         Check(veteran.State == VeteranState.Leaving, "Veteran must not chase beyond range.");
         veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.02f, 3f, 7f, false);
         Check(veteran.State == VeteranState.Leaving, "Veteran must obey its home leash.");
-        veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.02f, 1f, 0f, false); veteran.Tick(8f, 1f, 0f, false);
+        veteran.Reset(); veteran.Tick(0.02f, 3f, 0f, false); veteran.Tick(0.65f, 1f, 0f, false);
+        veteran.Tick(0.02f, 1f, 0f, false); veteran.Tick(8f, 1f, 0f, false);
         Check(veteran.State == VeteranState.Leaving, "Ignoring a prompt must expire without trapping the player.");
     }
 
@@ -165,6 +175,80 @@ public static class GymCoreModelTests
         VeteranApproachSettings normalized = settings.NormalizedCopy();
         Check(normalized.stopDistance >= 0.8f && normalized.detectionRadius > normalized.stopDistance
             && normalized.chaseLimit >= normalized.detectionRadius && normalized.cooldown >= 1f, "Approach configuration must remain safe.");
+        Near(new VeteranApproachSettings { noticeDuration = float.NaN }.NormalizedCopy().noticeDuration, 0.65f, "Invalid notice time is normalized");
+    }
+
+    private static void DiscoveryGateAndReentry()
+    {
+        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
+        npc.Tick(1f, 1f, 0f, false, false);
+        Check(npc.State == VeteranState.Wandering, "A busy encounter gate keeps other NPCs wandering.");
+        npc.Tick(0.02f, 1f, 0f, false);
+        npc.Tick(20f, 1f, 0f, true);
+        Check(npc.State == VeteranState.Detected, "Pausing also freezes notice duration.");
+        npc.Tick(0.6f, 1f, 0f, false);
+        Check(npc.State == VeteranState.Detected, "Notice stays visible for its full duration.");
+        npc.Tick(0.05f, 1f, 0f, false);
+        Check(npc.State == VeteranState.Approaching, "Notice transitions to approach.");
+        npc.Tick(0.02f, 1f, 0f, false); npc.Dismiss();
+        npc.Tick(0.02f, 1f, 0f, false); npc.Tick(15f, 1f, 0f, false);
+        for (int i = 0; i < 100; i++) npc.Tick(1f, 1f, 0f, false);
+        Check(npc.State == VeteranState.Wandering && !npc.CanDiscover(1f, 0f), "Cooldown alone cannot farm another visit while standing still.");
+        npc.Tick(0.02f, 4.1f, 0f, false);
+        Check(!npc.CanDiscover(1f, 0f), "Small range-edge movement cannot retrigger a visit.");
+        npc.Tick(0.02f, 5f, 0f, false);
+        Check(npc.CanDiscover(1f, 0f), "Leaving the outer range rearms the NPC.");
+        npc.Tick(0.02f, 1f, 0f, false);
+        Check(npc.State == VeteranState.Detected, "A real reentry can start another visit.");
+        npc.Reset();
+        Check(npc.CanDiscover(1f, 0f), "Round reset clears reentry history.");
+        npc.Tick(0.02f, 1f, 7f, false);
+        Check(npc.State == VeteranState.Wandering, "NPCs outside their home leash cannot discover.");
+        VeteranApproachModel repeat = new VeteranApproachModel(new VeteranApproachSettings { requirePlayerExitBeforeRepeat = false });
+        repeat.Tick(0.02f, 1f, 0f, false); repeat.Dismiss();
+        repeat.Tick(0.02f, 1f, 0f, false); repeat.Tick(15f, 1f, 0f, false);
+        Check(repeat.CanDiscover(1f, 0f), "Designers may explicitly allow timed repeat visits.");
+    }
+
+    private static void SingleVisitorAndQuietInterval()
+    {
+        NPCEncounterGate gate = new NPCEncounterGate();
+        Check(gate.TryAcquire(1, 0d) && gate.IsOwner(1), "The first visitor owns the encounter.");
+        for (int id = 2; id < 20; id++) Check(!gate.TryAcquire(id, 100d), "No other visitor may join even after a long wait.");
+        gate.Release(2, 1d, 6f);
+        Check(gate.IsOwner(1), "Another NPC cannot release the current visitor.");
+        gate.Release(1, 10d, 6f);
+        Check(!gate.IsOwner(1) && !gate.TryAcquire(2, 15.99d), "A return trip is followed by a global quiet interval.");
+        gate.Release(1, 15d, 6f);
+        Check(gate.TryAcquire(2, 16d), "Repeated release cannot extend cooldown indefinitely.");
+        gate.Reset();
+        Check(gate.TryAcquire(3, 0d), "Restart/unload clears owner and time history.");
+        gate.Release(3, 1d, float.NaN);
+        Check(!gate.TryAcquire(4, 6d) && gate.TryAcquire(4, 7d), "Invalid quiet settings use the safe default.");
+    }
+
+    private static void DeclineIsIdempotent()
+    {
+        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
+        npc.Dismiss();
+        Check(npc.State == VeteranState.Wandering, "A stale decline must not interrupt wandering.");
+        npc.Tick(0.02f, 1f, 0f, false); npc.Dismiss();
+        for (int i = 0; i < 8; i++) { npc.Tick(1f, 1f, 5f, false); npc.Dismiss(); }
+        Check(npc.State == VeteranState.Cooldown, "Repeated decline must not restart the return timeout.");
+    }
+
+    private static void EquipmentKeyOwnership()
+    {
+        NPCInteractionInputGate input = new NPCInteractionInputGate();
+        Check(!input.ReservesEquipment(10, false, false), "Equipment owns E when there is no visitor.");
+        Check(input.ReservesEquipment(10, false, true), "A waiting visitor reserves E before Update ordering matters.");
+        input.Consume(10);
+        Check(input.ReservesEquipment(10, true, false), "Opening dialogue consumes the interaction frame.");
+        Check(input.ReservesEquipment(11, true, false), "Open dialogue blocks equipment even on later frames.");
+        input.Consume(12);
+        Check(input.ReservesEquipment(12, false, false), "Closing or declining cannot also open equipment in the same frame.");
+        Check(!input.ReservesEquipment(13, false, false), "Equipment is usable again on the following frame.");
+        Check(!input.ReservesEquipment(14, false, false), "Custom non-E dialogue shortcuts leave equipment E available.");
     }
     private static void Near(float actual, float expected, string message) { Check(Math.Abs(actual - expected) < 0.0001f, message); }
     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
