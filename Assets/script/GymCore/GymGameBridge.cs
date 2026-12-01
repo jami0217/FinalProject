@@ -27,6 +27,7 @@ namespace FinalProject.Gym.Core
         private bool savedHud;
         private bool playerLocked;
         private bool playerWasEnabled;
+        private int nextVeteranName;
         public static GymGameBridge Instance { get; private set; }
         public Player Player => player;
         public GymGameManager Game { get; private set; }
@@ -142,7 +143,12 @@ namespace FinalProject.Gym.Core
                 manager.SetThoughtChannelSuppressed(this, true);
             }
         }
-        public void RegisterVeteran(GymVeteranNPC veteran) { if (veteran != null && !veterans.Contains(veteran)) veterans.Add(veteran); }
+        public void RegisterVeteran(GymVeteranNPC veteran)
+        {
+            if (veteran == null || veterans.Contains(veteran)) return;
+            veteran.AssignAutomaticDisplayName(nextVeteranName++);
+            veterans.Add(veteran);
+        }
         public void UnregisterVeteran(GymVeteranNPC veteran) { veterans.Remove(veteran); }
         private GymVeteranNPC Nearest(bool waiting)
         {

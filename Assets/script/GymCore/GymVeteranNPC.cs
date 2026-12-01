@@ -8,6 +8,11 @@ namespace FinalProject.Gym.Core
     public sealed class GymVeteranNPC : MonoBehaviour
     {
         [SerializeField] private string displayName = "健身老手";
+        [SerializeField, Tooltip("Optional head transform; otherwise the top of the NPC sprite is used.")]
+        private Transform dialogueAnchor;
+        [SerializeField] private Vector3 dialogueOffset = new Vector3(0f, 0.25f, 0f);
+        [SerializeField, TextArea(1, 4), Tooltip("Optional NPC-specific lines. Empty uses the existing dialogue controller pool.")]
+        private string[] friendlyDialogueLines = new string[0];
         [SerializeField] private VeteranApproachSettings settings = new VeteranApproachSettings();
         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
         [SerializeField] private Collider2D walkableArea;
@@ -22,8 +27,27 @@ namespace FinalProject.Gym.Core
         private bool originalWanderEnabled;
         private bool ownsMovement;
         private bool previousAvoidActors;
+        private string automaticDisplayName;
         private readonly RaycastHit2D[] hits = new RaycastHit2D[48];
-        public string DisplayName => displayName;
+        public string DisplayName => !string.IsNullOrWhiteSpace(displayName) && displayName.Trim() != "健身老手"
+            ? displayName.Trim() : automaticDisplayName ?? "健身老手";
+        public Vector3 DialogueOffset => dialogueOffset;
+        public System.Collections.Generic.IReadOnlyList<string> FriendlyDialogueLines => friendlyDialogueLines;
+        public Vector3 DialogueHeadPosition
+        {
+            get
+            {
+                if (dialogueAnchor != null) return dialogueAnchor.position;
+                if (visual == null) visual = GetComponentInChildren<SpriteRenderer>();
+                if (visual != null) return new Vector3(visual.bounds.center.x, visual.bounds.max.y, transform.position.z);
+                return transform.position + Vector3.up * 0.35f;
+            }
+        }
+        public void AssignAutomaticDisplayName(int ordinal)
+        {
+            if (automaticDisplayName != null) return;
+            automaticDisplayName = "健身老手 " + (ordinal < 26 ? ((char)('A' + Mathf.Max(0, ordinal))).ToString() : (ordinal + 1).ToString());
+        }
         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
         public float PlayerDistance => bridge != null && bridge.Player != null
             ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
