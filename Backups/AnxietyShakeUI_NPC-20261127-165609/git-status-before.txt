@@ -1,0 +1,2 @@
+ D Assets/Scenes/SampleScene.unity.meta
+?? Backups/AnxietyShakeUI_NPC-20261127-165609/
