@@ -1,0 +1,63 @@
+{
+  "baseline_files": 831,
+  "changed_existing_files": [
+    "Assets/script/GymCore/GymCoreFactory.cs",
+    "Assets/script/GymCore/GymCoreUI.cs",
+    "Assets/script/GymCore/GymGameBridge.cs",
+    "Assets/script/GymCore/GymVeteranNPC.cs",
+    "Assets/script/GymCore/NPCDialogueController.cs"
+  ],
+  "new_files": [
+    "Assets/script/GymCore/NPCDialoguePlacement.cs",
+    "Assets/script/GymCore/NPCDialoguePlacement.cs.meta",
+    "Assets/script/GymCore/NPCOverheadDialogueView.cs",
+    "Assets/script/GymCore/NPCOverheadDialogueView.cs.meta",
+    "Assets/script/GymCore/NPCSpeechBubbleGraphic.cs",
+    "Assets/script/GymCore/NPCSpeechBubbleGraphic.cs.meta",
+    "Docs/NPCOverheadDialogueSetup.md",
+    "Tests/NPCDialoguePlacementTests.cs",
+    "Tests/run_npc_dialogue_tests.py"
+  ],
+  "unchanged_baseline_files": 826,
+  "scene_check": {
+    "Assets/Scenes/gym.unity": {
+      "documents": 258,
+      "unchanged": true,
+      "duplicate_ids": [],
+      "dangling_local_refs": []
+    },
+    "Assets/Scenes/Treadmill.unity": {
+      "documents": 97,
+      "unchanged": true,
+      "duplicate_ids": [],
+      "dangling_local_refs": []
+    }
+  },
+  "compilation": {
+    "Runtime": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "Editor": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "Player": {
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  },
+  "tests": {
+    "bubble_placement": 5854,
+    "existing_models": 2815,
+    "cjk_characters": 192
+  },
+  "game_view_verified": false,
+  "preserved_initial_changes": [
+    ".DS_Store",
+    "Unity2D_NPC_Overhead_Dialogue_Update.cmd"
+  ]
+}

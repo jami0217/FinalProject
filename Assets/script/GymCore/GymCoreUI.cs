@@ -1,4 +1,5 @@
 using FinalProject.Gym.NPC;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -6,6 +7,7 @@ using UnityEngine.UI;
 namespace FinalProject.Gym.Core
 {
     // References to the independent core Canvas; no existing Canvas is repurposed.
+    [DisallowMultipleComponent]
     public sealed class GymCoreUI : MonoBehaviour
     {
         public TMP_FontAsset chineseFont;
@@ -26,6 +28,8 @@ namespace FinalProject.Gym.Core
         public Button restartButton;
         public ThoughtBubbleUI thoughtUI;
         public AnxietyVignetteGraphic vignette;
+        [Tooltip("Optional before Play: reuses the NPCOverheadDialogueView on this Canvas. The Editor setup tool saves this link.")]
+        public NPCOverheadDialogueView overheadDialogue;
         [Tooltip("Apply the non-overlapping layout in Play mode, including an older saved core Canvas.")]
         public bool useResponsiveLayout = true;
         public GameObject interactionPanel;
@@ -49,6 +53,10 @@ namespace FinalProject.Gym.Core
             EnsureViews();
             if (useResponsiveLayout) ApplyLayout();
             ApplyFont();
+            if (overheadDialogue == null) overheadDialogue = GetComponent<NPCOverheadDialogueView>();
+            if (overheadDialogue == null) overheadDialogue = gameObject.AddComponent<NPCOverheadDialogueView>();
+            if (overheadDialogue.gameObject != gameObject || !overheadDialogue.Bind(this))
+                Debug.LogError("NPC overhead UI could not bind. Check FriendlyDialogue, Title, FriendlyText and ContinueButton on this GymCoreCanvas, or run Tools/Gym/Initialize NPC Overhead UI (Reuse Existing).", this);
             previousPrompt = game.UseExternalInteractionPrompt;
             previousMinigame = game.UseExternalMiniGameUI;
             game.UseExternalInteractionPrompt = interactionPanel != null && interactionText != null;
@@ -151,6 +159,8 @@ namespace FinalProject.Gym.Core
         {
             if (!ownsPresentation) return false;
             return Overlaps(progressPanel, guiRect) || Overlaps(choicePanel, guiRect) || Overlaps(interactionPanel, guiRect)
+                || Overlaps(dialoguePanel, guiRect)
+                || (overheadDialogue != null && overheadDialogue.FixedControls != null && Overlaps(overheadDialogue.FixedControls.gameObject, guiRect))
                 || (anxietyText != null && Overlaps(anxietyText.transform.parent.gameObject, guiRect))
                 || (reduceMotionToggle != null && Overlaps(reduceMotionToggle.gameObject, guiRect))
                 || (thoughtUI != null && thoughtUI.IsVisible && thoughtUI.transform.Find("ThoughtPanel") != null
@@ -162,6 +172,18 @@ namespace FinalProject.Gym.Core
             rect.GetWorldCorners(corners);
             Rect screen = new Rect(corners[0].x, Screen.height - corners[2].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y);
             return screen.Overlaps(guiRect);
+        }
+        public void CollectDialogueObstacles(List<RectTransform> results)
+        {
+            Add(anxietyText != null ? anxietyText.transform.parent : null);
+            Add(reduceMotionToggle != null ? reduceMotionToggle.transform : null);
+            Add(progressPanel != null ? progressPanel.transform : null);
+            Add(choicePanel != null ? choicePanel.transform : null);
+            Add(interactionPanel != null ? interactionPanel.transform : null);
+            Add(equipmentPanel != null ? equipmentPanel.transform : null);
+            Add(victoryPanel != null ? victoryPanel.transform : null);
+            if (thoughtUI != null && thoughtUI.IsVisible) Add(thoughtUI.transform.Find("ThoughtPanel"));
+            void Add(Transform item) { if (item is RectTransform rect && item.gameObject.activeInHierarchy) results.Add(rect); }
         }
         private void CompleteEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.CompleteActivePlaceholder(); }
         private void ReturnEquipment() { if (game != null && bridge != null && !bridge.IsPaused) game.ReturnFromPlaceholder(); }
@@ -183,6 +205,7 @@ namespace FinalProject.Gym.Core
         {
             if (choicePanel != null) choicePanel.SetActive(false);
             if (dialoguePanel != null) dialoguePanel.SetActive(false);
+            if (overheadDialogue != null) overheadDialogue.HideConversation();
             if (victoryPanel != null) victoryPanel.SetActive(false);
             if (thoughtUI != null) thoughtUI.Hide();
             if (interactionPanel != null) interactionPanel.SetActive(false);

@@ -22,13 +22,15 @@ namespace FinalProject.Gym.Core
         {
             if (bridge == null || !bridge.isActiveAndEnabled || view == null) return;
             GymVeteranNPC nearest = bridge.NearestAnxietySource;
-            if (bridge.IsModal || bridge.IsMinigameActive || nearest == null || bridge.Anxiety.Value < anxietyThreshold)
+            if (bridge.IsModal || bridge.IsMinigameActive || nearest == null)
             { view.Hide(); source = null; return; }
             if (view.IsVisible)
             {
                 if (source == null || !source.IsAnxietySource) { view.Hide(); source = null; }
                 return;
             }
+            // The initial notice may show a thought even below the recurring-anxiety threshold.
+            if (nearest.State != VeteranState.Detected && bridge.Anxiety.Value < anxietyThreshold) return;
             if (!view.CanDisplay) return;
             if (session.TryThought(nearest.GetInstanceID(), Time.timeAsDouble, globalCooldown, sameNpcCooldown, thoughts, out string line))
             { source = nearest; view.Show(line); }

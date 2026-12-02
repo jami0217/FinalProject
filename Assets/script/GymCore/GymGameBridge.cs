@@ -10,7 +10,8 @@ namespace FinalProject.Gym.Core
     public sealed class GymGameBridge : MonoBehaviour
     {
         [SerializeField] private Player player;
-        [SerializeField] private GymCoreUI ui;
+        [SerializeField, Tooltip("Existing GymCoreCanvas / GymCoreUI. Empty finds one in this core's children, then this scene; never creates another Canvas.")]
+        private GymCoreUI ui;
         [SerializeField] private GymStationDefinition[] stations = GymStationDefinition.Defaults();
         [SerializeField] private AnxietySettings anxietySettings = new AnxietySettings();
         [SerializeField] private bool freezeAnxietyDuringMinigames = true;
@@ -19,7 +20,10 @@ namespace FinalProject.Gym.Core
         [SerializeField] private NPCWander2D[] veteranCandidates;
         [SerializeField] private VeteranApproachSettings automaticVeteranSettings = new VeteranApproachSettings();
         [SerializeField, Min(0.05f)] private float automaticVeteranSpeed = 0.8f;
+        [SerializeField, Min(0)] private int automaticVeteranMinimumCompletedStations;
         [SerializeField] private bool freezeVeteransDuringMinigames = true;
+        [SerializeField, Min(0f), Tooltip("Quiet time after a visitor returns, before another NPC may approach.")]
+        private float encounterQuietSeconds = 6f;
         [SerializeField] private bool paused;
         private readonly List<GymVeteranNPC> veterans = new List<GymVeteranNPC>();
         private readonly List<OverthinkingManager> legacyThoughts = new List<OverthinkingManager>();
@@ -27,6 +31,8 @@ namespace FinalProject.Gym.Core
         private bool savedHud;
         private bool playerLocked;
         private bool playerWasEnabled;
+        private int nextVeteranName;
+        private readonly NPCEncounterGate encounterGate = new NPCEncounterGate();
         public static GymGameBridge Instance { get; private set; }
         public Player Player => player;
         public GymGameManager Game { get; private set; }
@@ -35,6 +41,8 @@ namespace FinalProject.Gym.Core
         public NPCDialogueController Dialogue { get; private set; }
         public AnxietyEffectsController Effects { get; private set; }
         public GymCoreUI UI => ui;
+        public GymVeteranNPC EncounterOwner { get; private set; }
+        public bool NPCUsesInteractionKey => Dialogue != null && Dialogue.ConsumesEquipmentInteraction;
         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
         public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
         public bool IsPaused => paused || Time.timeScale <= 0f;
@@ -66,6 +74,13 @@ namespace FinalProject.Gym.Core
 
         private IEnumerator Initialize()
         {
+            if (!TryFindExistingUI(out GymCoreUI existingUI, out string uiError))
+            {
+                Debug.LogError(uiError + " Use Tools/Gym/Initialize NPC Overhead UI (Reuse Existing).", this);
+                enabled = false;
+                yield break;
+            }
+            ui = existingUI;
             Game = GymGameManager.EnsureInstance();
             Progress = Game.Progress;
             Progress.ConfigureStations(stations);
@@ -74,8 +89,6 @@ namespace FinalProject.Gym.Core
             Anxiety.Configure(anxietySettings, freezeAnxietyDuringMinigames);
             if (player == null) player = FindFirstObjectByType<Player>();
             if (player == null) Debug.LogWarning("Gym core needs the existing Player component. Assign Player in the Inspector.", this);
-            if (ui == null) ui = GetComponentInChildren<GymCoreUI>(true);
-            if (ui == null) ui = GymCoreFactory.CreateUI(transform);
             ui.gameObject.SetActive(true);
             ui.ApplyFont();
             Dialogue = GetOrAdd<NPCDialogueController>();
@@ -123,12 +136,40 @@ namespace FinalProject.Gym.Core
                 if (veteran == null)
                 {
                     veteran = candidates[index].gameObject.AddComponent<GymVeteranNPC>();
-                    veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed);
+                    veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed, automaticVeteranMinimumCompletedStations);
                 }
                 if (veteran.enabled) veteran.Initialize(this);
             }
             if (veteranCount > 0 && veterans.Count == 0) Debug.LogWarning("No veteran NPCs found. Check NPCSpawner2D or assign Veteran Candidates.", this);
             RefreshInteractionLock();
+        }
+
+        // Read-only discovery is also used by the Editor repair tool. Ambiguity must be resolved
+        // explicitly, otherwise a missing Inspector reference could create or bind the wrong UI.
+        public bool TryFindExistingUI(out GymCoreUI existing, out string error)
+        {
+            existing = ui;
+            error = null;
+            if (existing == null)
+            {
+                GymCoreUI[] children = GetComponentsInChildren<GymCoreUI>(true);
+                if (children.Length > 1) { error = "Multiple GymCoreUI components under " + name + ". Assign Ui explicitly."; return false; }
+                if (children.Length == 1) existing = children[0];
+            }
+            if (existing == null)
+            {
+                foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+                    foreach (GymCoreUI candidate in root.GetComponentsInChildren<GymCoreUI>(true))
+                    {
+                        if (existing != null) { error = "Multiple GymCoreUI components in this scene. Assign Ui explicitly."; existing = null; return false; }
+                        existing = candidate;
+                    }
+            }
+            if (existing == null) { error = "No existing GymCoreUI in scene " + gameObject.scene.name + "."; return false; }
+            if (existing.gameObject.scene != gameObject.scene || existing.GetComponent<Canvas>() == null
+                || !(existing.transform is RectTransform))
+            { error = "Ui must reference an existing Canvas with GymCoreUI in the same scene."; existing = null; return false; }
+            return true;
         }
 
         private T GetOrAdd<T>() where T : Component
@@ -142,8 +183,33 @@ namespace FinalProject.Gym.Core
                 manager.SetThoughtChannelSuppressed(this, true);
             }
         }
-        public void RegisterVeteran(GymVeteranNPC veteran) { if (veteran != null && !veterans.Contains(veteran)) veterans.Add(veteran); }
-        public void UnregisterVeteran(GymVeteranNPC veteran) { veterans.Remove(veteran); }
+        public void RegisterVeteran(GymVeteranNPC veteran)
+        {
+            if (veteran == null || veterans.Contains(veteran)) return;
+            veteran.AssignAutomaticDisplayName(nextVeteranName++);
+            veterans.Add(veteran);
+        }
+        public void UnregisterVeteran(GymVeteranNPC veteran) { ReleaseEncounter(veteran); veterans.Remove(veteran); }
+        public bool TryReserveEncounter(GymVeteranNPC requester)
+        {
+            // Minigames never start new visits even when movement freezing is disabled.
+            if (requester == null || IsModal || IsMinigameActive || !requester.CanDiscoverPlayer) return false;
+            GymVeteranNPC nearest = requester;
+            foreach (GymVeteranNPC other in veterans)
+                if (other != null && other != requester && other.CanDiscoverPlayer
+                    && (other.PlayerDistance < nearest.PlayerDistance
+                        || (Mathf.Approximately(other.PlayerDistance, nearest.PlayerDistance)
+                            && other.GetInstanceID() < nearest.GetInstanceID()))) nearest = other;
+            if (nearest != requester || !encounterGate.TryAcquire(requester.GetInstanceID(), Time.timeAsDouble)) return false;
+            EncounterOwner = requester;
+            return true;
+        }
+        public void ReleaseEncounter(GymVeteranNPC veteran)
+        {
+            if (veteran == null || !encounterGate.IsOwner(veteran.GetInstanceID())) return;
+            encounterGate.Release(veteran.GetInstanceID(), Time.timeAsDouble, encounterQuietSeconds);
+            EncounterOwner = null;
+        }
         private GymVeteranNPC Nearest(bool waiting)
         {
             GymVeteranNPC best = null;
@@ -178,6 +244,7 @@ namespace FinalProject.Gym.Core
             Progress.ConfigureStations(stations);
             Anxiety.ResetRound();
             foreach (GymVeteranNPC veteran in veterans) if (veteran != null) veteran.ResetForNewRound();
+            encounterGate.Reset(); EncounterOwner = null;
             GetOrAdd<GymInnerThoughts>().ResetRound();
             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null) manager.ResetState();
             RefreshInteractionLock();
@@ -191,6 +258,7 @@ namespace FinalProject.Gym.Core
             if (Effects != null) Effects.Unbind(this);
             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
             veterans.Clear();
+            encounterGate.Reset(); EncounterOwner = null;
             foreach (OverthinkingManager manager in legacyThoughts) if (manager != null)
             { manager.SetThoughtChannelSuppressed(this, false); manager.SetRuntimeSuppressed(this, false); }
             legacyThoughts.Clear();

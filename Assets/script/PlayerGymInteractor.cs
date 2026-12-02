@@ -15,6 +15,13 @@ public class PlayerGymInteractor : MonoBehaviour
             return;
         }
 
+        FinalProject.Gym.Core.GymGameBridge core = FinalProject.Gym.Core.GymGameBridge.Instance;
+        if (manager.InteractionsBlocked || (core != null && core.NPCUsesInteractionKey))
+        {
+            manager.SetInteractionPrompt(string.Empty);
+            return;
+        }
+
         currentTarget = FindNearestEquipment();
         manager.SetInteractionPrompt(currentTarget == null
             ? string.Empty
