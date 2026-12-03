@@ -1,0 +1,498 @@
+--- a/Assets/script/GymCore/NPCDialogueController.cs
++++ b/Assets/script/GymCore/NPCDialogueController.cs
+@@ -1,4 +1,3 @@
+-using System.Collections.Generic;
+ using UnityEngine;
+ using UnityEngine.InputSystem;
+ 
+@@ -11,16 +10,11 @@
+         [SerializeField] private Key ignoreKey = Key.Q;
+         [SerializeField, HideInInspector] private int keyBindingVersion;
+         [SerializeField] private string dialogueScenePath = VisualNovelDialogueCoordinator.DefaultScenePath;
+-        [SerializeField, TextArea(1, 3)] private string[] friendlyLines =
+-        { "請問可以共用器材嗎？", "你的健身服很好看耶！", "請問您還有幾組呢？可以一起用嗎！" };
+-        [SerializeField, TextArea(1, 3)] private string[] progressLines =
+-        { "你剛剛做了 {completed}/{total} 項訓練了，好厲害！", "好像第一次看到你，要記得休息、多喝水喔", "可以跟你要健身服的連結嗎？好好看"};
+         private GymGameBridge bridge;
+         private GymCoreUI ui;
+         private NPCOverheadDialogueView overhead;
+         private GymVeteranNPC current, speaker;
+         private long interactionToken;
+-        private string lastLine;
+         private readonly NPCInteractionInputGate inputGate = new NPCInteractionInputGate();
+         private readonly System.Random random = new System.Random();
+         private bool ready;
+@@ -65,16 +59,15 @@
+             inputGate.Consume(Time.frameCount);
+             interactionToken = bridge.Anxiety != null ? bridge.Anxiety.AllocateDialogueToken() : 0L;
+             VisualNovelDialogueData data = speaker.VisualNovelDialogue;
+-            List<VisualNovelDialogueEntry> entries = new List<VisualNovelDialogueEntry>();
+-            if (data != null && data.entries != null) foreach (VisualNovelDialogueEntry line in data.entries)
+-                if (line != null && !string.IsNullOrWhiteSpace(line.text)) entries.Add(new VisualNovelDialogueEntry
+-                { speaker = line.speaker, expression = line.expression, text = Expand(line.text) });
+-            if (entries.Count == 0) entries.Add(new VisualNovelDialogueEntry { text = NextFriendlyLine(speaker) });
++            VisualNovelDialogueEntry[] entries = VisualNovelDialogueContent.PrepareEntries(data != null ? data.entries : null,
++                data != null && data.randomizeEntries, random);
++            foreach (VisualNovelDialogueEntry line in entries)
++            { line.text = Expand(line.text); line.friendlyReply = Expand(line.friendlyReply); }
+             VisualNovelDialogueRequest request = new VisualNovelDialogueRequest
+             {
+                 owner = this, bridge = bridge, npc = speaker, npcName = speaker.DisplayName,
+                 playerName = bridge.Player != null ? bridge.Player.playerName : "我", data = data,
+-                entries = entries.ToArray(), scenePath = dialogueScenePath
++                entries = entries, scenePath = dialogueScenePath
+             };
+             ClearCandidate();
+             VisualNovelDialogueCoordinator coordinator = VisualNovelDialogueCoordinator.EnsureOn(bridge.Game);
+@@ -120,23 +113,8 @@
+             if (ui != null && ui.choicePanel != null) ui.choicePanel.SetActive(false);
+             if (overhead != null) overhead.SetCandidate(null);
+         }
+-        private string Expand(string line) => line.Replace("{completed}", (bridge.Progress != null ? bridge.Progress.CompletedCount : 0).ToString())
++        private string Expand(string line) => (line ?? string.Empty).Replace("{completed}", (bridge.Progress != null ? bridge.Progress.CompletedCount : 0).ToString())
+             .Replace("{total}", (bridge.Progress != null ? bridge.Progress.TotalCount : 5).ToString());
+-        private string NextFriendlyLine(GymVeteranNPC owner)
+-        {
+-            List<string> options = new List<string>();
+-            AddLines(owner.FriendlyDialogueLines);
+-            if (options.Count == 0 && bridge.Progress != null && bridge.Progress.CompletedCount > 0) AddLines(progressLines);
+-            if (options.Count == 0) AddLines(friendlyLines);
+-            if (options.Count > 1) options.RemoveAll(line => line == lastLine);
+-            lastLine = options.Count > 0 ? options[random.Next(options.Count)] : "不用急，慢慢來就好。";
+-            return Expand(lastLine);
+-            void AddLines(IReadOnlyList<string> lines)
+-            {
+-                if (lines == null) return;
+-                foreach (string line in lines) if (!string.IsNullOrWhiteSpace(line) && !options.Contains(line)) options.Add(line);
+-            }
+-        }
+         private static bool Pressed(Keyboard keyboard, Key key) => keyboard != null && key != Key.None && keyboard[key].wasPressedThisFrame;
+         private void Unsubscribe()
+         {
+--- a/Assets/script/GymCore/VisualNovelDialogueModels.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueModels.cs
+@@ -16,6 +16,33 @@
+         [UnityEngine.TextArea(2, 8)]
+ #endif
+         public string text;
++#if UNITY_5_3_OR_NEWER
++        [UnityEngine.TextArea(1, 4), UnityEngine.Tooltip("Optional player response paired with this NPC line; overrides the asset's shared Friendly Reply.")]
++#endif
++        public string friendlyReply;
++    }
++
++    public static class VisualNovelDialogueContent
++    {
++        public static VisualNovelDialogueEntry[] DefaultEntries() => new[]
++        {
++            new VisualNovelDialogueEntry { expression = "friendly", text = "你的健身服很好看誒", friendlyReply = "謝謝你 我也喜歡你的健身服" },
++            new VisualNovelDialogueEntry { expression = "friendly", text = "請問可以共用器材嗎？", friendlyReply = "好呀，可以一起用" },
++            new VisualNovelDialogueEntry { expression = "friendly", text = "請問你還有幾組呢？我們可以一起用嗎？", friendlyReply = "好呀，可以一起用" }
++        };
++
++        // Select once when the gym creates the request. The copied NPC line and reply
++        // travel together, so opening the scene or advancing text never draws again.
++        public static VisualNovelDialogueEntry[] PrepareEntries(IReadOnlyList<VisualNovelDialogueEntry> content, bool randomize, Random random)
++        {
++            List<VisualNovelDialogueEntry> valid = new List<VisualNovelDialogueEntry>();
++            if (content != null) foreach (VisualNovelDialogueEntry line in content)
++                if (line != null && !string.IsNullOrWhiteSpace(line.text) && (!randomize || line.speaker == VisualNovelSpeaker.NPC))
++                    valid.Add(new VisualNovelDialogueEntry { speaker = line.speaker, expression = line.expression,
++                        text = line.text, friendlyReply = line.friendlyReply });
++            if (valid.Count == 0) { valid.AddRange(DefaultEntries()); randomize = true; }
++            return randomize ? new[] { valid[(random ?? new Random()).Next(valid.Count)] } : valid.ToArray();
++        }
+     }
+ 
+     // No scene or rendering dependencies: state, read-before-commit and input fencing
+@@ -47,12 +74,16 @@
+             List<VisualNovelDialogueEntry> valid = new List<VisualNovelDialogueEntry>();
+             if (content != null) foreach (VisualNovelDialogueEntry line in content)
+                 if (line != null && !string.IsNullOrWhiteSpace(line.text)) valid.Add(new VisualNovelDialogueEntry
+-                { speaker = line.speaker, expression = line.expression ?? "neutral", text = line.text });
+-            if (valid.Count == 0) valid.Add(new VisualNovelDialogueEntry { text = "加油，好像第一次看到你" });
++                { speaker = line.speaker, expression = line.expression ?? "neutral", text = line.text, friendlyReply = line.friendlyReply });
++            if (valid.Count == 0) valid.Add(VisualNovelDialogueContent.DefaultEntries()[0]);
+             else if (!valid.Exists(line => line.speaker == VisualNovelSpeaker.NPC))
+-                valid.Insert(0, new VisualNovelDialogueEntry { text = "加油，好像第一次看到你" });
++                valid.Insert(0, VisualNovelDialogueContent.DefaultEntries()[0]);
+             entries = valid.ToArray();
+-            friendlyReply = string.IsNullOrWhiteSpace(reply) ? "謝謝你，我會加油的。" : reply;
++            string pairedReply = null;
++            foreach (VisualNovelDialogueEntry line in entries)
++                if (line.speaker == VisualNovelSpeaker.NPC) pairedReply = line.friendlyReply;
++            friendlyReply = !string.IsNullOrWhiteSpace(pairedReply) ? pairedReply
++                : string.IsNullOrWhiteSpace(reply) ? "謝謝你，我會加油的。" : reply;
+             declineReply = string.IsNullOrWhiteSpace(decline) ? "沒問題，祝你訓練順利，我先去練了。" : decline;
+             charactersPerSecond = float.IsNaN(speed) || float.IsInfinity(speed) ? 28f : Math.Max(1f, Math.Min(120f, speed));
+             ResetPage();
+--- a/Assets/script/GymCore/VisualNovelDialogueData.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueData.cs
+@@ -9,6 +9,8 @@
+         public Sprite gymBackground;
+         public Sprite defaultPortrait;
+         public Sprite playerPortrait;
++        [Tooltip("Choose one NPC entry per conversation instead of playing Entries as a sequence. Its Friendly Reply stays paired with that line.")]
++        public bool randomizeEntries;
+         public VisualNovelDialogueEntry[] entries = new VisualNovelDialogueEntry[0];
+         [TextArea(1, 4)] public string friendlyReply = "謝謝你，我會慢慢來。";
+         [TextArea(1, 4)] public string declineReply = "沒問題，祝你訓練順利，我先去練了。";
+--- a/Assets/script/GymCore/AnxietyPhase2Models.cs
++++ b/Assets/script/GymCore/AnxietyPhase2Models.cs
+@@ -11,6 +11,7 @@
+     [Serializable]
+     public sealed class AnxietyReflectionSettings
+     {
++        public const string DefaultThought = "好像也沒那麼恐怖";
+         public float firstReduction = 25f;
+         public float secondReduction = 20f;
+         public float laterReduction = 10f;
+@@ -18,9 +19,9 @@
+         public float charactersPerSecond = 18f;
+         public float minimumLineSeconds = 2.5f;
+         public float holdAfterTypingSeconds = 1.5f;
+-        public string[] firstThoughts = { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" };
+-        public string[] secondThoughts = { "其實好像也沒想像中可怕。" };
+-        public string[] laterThoughts = { "大家也許都在專注自己的練習。", "有人願意鼓勵我，我可以慢慢來。", "我不需要完美，也能安心地繼續練習。" };
++        public string[] firstThoughts = { DefaultThought };
++        public string[] secondThoughts = { DefaultThought };
++        public string[] laterThoughts = { DefaultThought };
+ 
+         public AnxietyReflectionSettings NormalizedCopy()
+         {
+@@ -32,9 +33,9 @@
+             copy.charactersPerSecond = AnxietySettings.Clamp(charactersPerSecond, 0f, 120f, 18f);
+             copy.minimumLineSeconds = AnxietySettings.Clamp(minimumLineSeconds, 0.5f, 30f, 2.5f);
+             copy.holdAfterTypingSeconds = AnxietySettings.Clamp(holdAfterTypingSeconds, 0.5f, 15f, 1.5f);
+-            copy.firstThoughts = Lines(firstThoughts, new[] { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" });
+-            copy.secondThoughts = Lines(secondThoughts, new[] { "其實好像也沒想像中可怕。" });
+-            copy.laterThoughts = Lines(laterThoughts, new[] { "我可以慢慢來。", "這裡也有人願意鼓勵我。" });
++            copy.firstThoughts = Lines(firstThoughts, new[] { DefaultThought });
++            copy.secondThoughts = Lines(secondThoughts, new[] { DefaultThought });
++            copy.laterThoughts = Lines(laterThoughts, new[] { DefaultThought });
+             return copy;
+         }
+         private static string[] Lines(string[] source, string[] fallback)
+--- a/Assets/Dialogue/NPC_A.asset
++++ b/Assets/Dialogue/NPC_A.asset
+@@ -15,9 +15,19 @@
+   gymBackground: {fileID: 0}
+   defaultPortrait: {fileID: 0}
+   playerPortrait: {fileID: 0}
++  randomizeEntries: 1
+   entries:
+   - speaker: 0
+     expression: friendly
+-    text: "你剛才的訓練很認真，別急，慢慢來就好。"
+-  friendlyReply: "謝謝你的鼓勵，我會繼續練習。"
++    text: "你的健身服很好看誒"
++    friendlyReply: "謝謝你 我也喜歡你的健身服"
++  - speaker: 0
++    expression: friendly
++    text: "請問可以共用器材嗎？"
++    friendlyReply: "好呀，可以一起用"
++  - speaker: 0
++    expression: friendly
++    text: "請問你還有幾組呢？我們可以一起用嗎？"
++    friendlyReply: "好呀，可以一起用"
++  friendlyReply: "好呀，可以一起用"
+   declineReply: "沒問題，祝你訓練順利。"
+--- a/Assets/Dialogue/NPC_B.asset
++++ b/Assets/Dialogue/NPC_B.asset
+@@ -15,9 +15,19 @@
+   gymBackground: {fileID: 0}
+   defaultPortrait: {fileID: 0}
+   playerPortrait: {fileID: 0}
++  randomizeEntries: 1
+   entries:
+   - speaker: 0
+     expression: friendly
+-    text: "每個人都是從新手開始，需要休息就休息。"
+-  friendlyReply: "謝謝你的鼓勵，我會繼續練習。"
++    text: "你的健身服很好看誒"
++    friendlyReply: "謝謝你 我也喜歡你的健身服"
++  - speaker: 0
++    expression: friendly
++    text: "請問可以共用器材嗎？"
++    friendlyReply: "好呀，可以一起用"
++  - speaker: 0
++    expression: friendly
++    text: "請問你還有幾組呢？我們可以一起用嗎？"
++    friendlyReply: "好呀，可以一起用"
++  friendlyReply: "好呀，可以一起用"
+   declineReply: "沒問題，祝你訓練順利。"
+--- a/Assets/Scenes/gym.unity
++++ b/Assets/Scenes/gym.unity
+@@ -787,14 +787,11 @@
+     minimumLineSeconds: 2.5
+     holdAfterTypingSeconds: 1.5
+     firstThoughts:
+-    - "\u4ED6\u525B\u525B\u662F\u5728\u5E6B\u6211\u52A0\u6CB9\u55CE\uFF1F"
+-    - "\u539F\u4F86\u4E0D\u662F\u4F86\u5632\u7B11\u6211\u7684\u55CE\uFF1F"
++    - "好像也沒那麼恐怖"
+     secondThoughts:
+-    - "\u5176\u5BE6\u597D\u50CF\u4E5F\u6C92\u60F3\u50CF\u4E2D\u53EF\u6015\u3002"
++    - "好像也沒那麼恐怖"
+     laterThoughts:
+-    - "\u5927\u5BB6\u4E5F\u8A31\u90FD\u5728\u5C08\u6CE8\u81EA\u5DF1\u7684\u7DF4\u7FD2\u3002"
+-    - "\u6709\u4EBA\u9858\u610F\u9F13\u52F5\u6211\uFF0C\u6211\u53EF\u4EE5\u6162\u6162\u4F86\u3002"
+-    - "\u6211\u4E0D\u9700\u8981\u5B8C\u7F8E\uFF0C\u4E5F\u80FD\u5B89\u5FC3\u5730\u7E7C\u7E8C\u7DF4\u7FD2\u3002"
++    - "好像也沒那麼恐怖"
+   freezeAnxietyDuringMinigames: 1
+   createNpcSupportIfMissing: 1
+   veteranCount: 2
+--- a/Tests/VisualNovelDialogueTests.cs
++++ b/Tests/VisualNovelDialogueTests.cs
+@@ -17,9 +17,10 @@
+             WorkoutAndThreeExchangeFlow();
+             DeclinesNeverCommit();
+             MissingDataAndRequestSnapshot();
++            RandomDialogueKeepsItsPairedReply();
+             PauseAndTypewriter();
+             InputStressAndCancellation();
+-            Console.WriteLine($"PASS: {checks} assertions across 7 visual-novel scenarios (no Unity Game View).");
++            Console.WriteLine($"PASS: {checks} assertions across 8 visual-novel scenarios (no Unity Game View).");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -75,7 +76,6 @@
+         AnxietyModel anxiety = new AnxietyModel(new AnxietySettings()); anxiety.SetValue(80f);
+         AnxietyReflectionModel reflection = new AnxietyReflectionModel(new AnxietyReflectionSettings
+         { charactersPerSecond = 0f, minimumLineSeconds = 0.5f, holdAfterTypingSeconds = 0.5f, reliefSeconds = 3f });
+-        string[][] expectedThoughts = { new[] { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" }, new[] { "其實好像也沒想像中可怕。" }, new[] { "大家也許都在專注自己的練習。" } };
+         float[] reductions = { 25f, 20f, 10f };
+         for (int exchange = 0; exchange < 3; exchange++)
+         {
+@@ -89,9 +89,9 @@
+             Near(anxiety.Value, held, "No immediate deduction on completion");
+             m.ObserveReflection(reflection.Phase);
+             Check(m.Stage == VisualNovelStage.Reflecting, "The visual-novel scene stays open for reflection.");
+-            foreach (string line in expectedThoughts[exchange])
++            foreach (string line in new[] { "好像也沒那麼恐怖" })
+             {
+-                Check(reflection.CurrentLine == line, "First, second and later exchanges use the specified distinct reflections.");
++                Check(reflection.CurrentLine == line, "All exchange counts use the newly requested reflection before relief.");
+                 Near(reflection.Tick(100f, false, false), 0f, "A hidden or absent reflection presenter consumes no reading time");
+                 Check(reflection.CurrentLine == line, "Hidden text cannot silently skip to the next thought.");
+                 Near(reflection.Tick(100f, true, true), 0f, "Paused reflection retains anxiety");
+@@ -147,6 +147,44 @@
+         Check(m.Speaker == VisualNovelSpeaker.NPC && Read(m) == VisualNovelAction.TextChanged && m.Speaker == VisualNovelSpeaker.Player,
+             "A player-only asset receives a safe NPC opening rather than falsely completing an unread NPC exchange.");
+     }
++    private sealed class FixedSelectionRandom : Random
++    {
++        private readonly int index;
++        public int Calls { get; private set; }
++        public FixedSelectionRandom(int selected) { index = selected; }
++        public override int Next(int maximum) { Calls++; return index % maximum; }
++    }
++    private static void RandomDialogueKeepsItsPairedReply()
++    {
++        string[] prompts = { "你的健身服很好看誒", "請問可以共用器材嗎？", "請問你還有幾組呢？我們可以一起用嗎？" };
++        string[] replies = { "謝謝你 我也喜歡你的健身服", "好呀，可以一起用", "好呀，可以一起用" };
++        VisualNovelDialogueEntry[] defaults = VisualNovelDialogueContent.DefaultEntries();
++        Check(defaults.Length == 3, "The random pool contains exactly the requested three NPC lines.");
++        for (int i = 0; i < 3; i++)
++        {
++            FixedSelectionRandom random = new FixedSelectionRandom(i);
++            VisualNovelDialogueEntry[] selected = VisualNovelDialogueContent.PrepareEntries(defaults, true, random);
++            Check(selected.Length == 1 && selected[0].text == prompts[i], "Each random branch shows only its selected NPC line.");
++            Check(selected[0].friendlyReply == replies[i], "The clothing and both equipment prompts have their required player responses.");
++            VisualNovelDialogueModel m = new VisualNovelDialogueModel(selected, "unrelated shared fallback", null, 28f);
++            selected[0].text = "後來改動的資產內容"; selected[0].friendlyReply = "另一個回覆";
++            Check(m.Text == prompts[i] && Read(m) == VisualNovelAction.Choices, "The selected dialogue is snapshotted through scene entry.");
++            ChooseFriendly(m);
++            Check(m.Text == replies[i] && !m.FriendlyCommitted, "The selected reply overrides the shared fallback and must still be read.");
++            Check(Read(m) == VisualNovelAction.CommitFriendly && random.Calls == 1, "Revealing, choosing and advancing never draw another NPC line or reply.");
++        }
++        Check(defaults[0].text == prompts[0] && defaults[0].friendlyReply == replies[0], "Snapshot edits cannot mutate the reusable dialogue pool.");
++        VisualNovelDialogueEntry[] fallback = VisualNovelDialogueContent.PrepareEntries(null, false, new FixedSelectionRandom(2));
++        Check(fallback.Length == 1 && fallback[0].text == prompts[2] && fallback[0].friendlyReply == replies[2], "Unassigned NPCs use the same paired random pool.");
++        fallback = VisualNovelDialogueContent.PrepareEntries(new[] { null, new VisualNovelDialogueEntry { text = " " },
++            new VisualNovelDialogueEntry { speaker = VisualNovelSpeaker.Player, text = "玩家句子" } }, true, new FixedSelectionRandom(0));
++        Check(fallback.Length == 1 && fallback[0].text == prompts[0], "Invalid or player-only random data falls back to an NPC prompt.");
++        VisualNovelDialogueEntry[] sequence = VisualNovelDialogueContent.PrepareEntries(defaults, false, new FixedSelectionRandom(0));
++        Check(sequence.Length == 3, "Assets without random mode keep their existing sequential dialogue behavior.");
++        VisualNovelDialogueModel custom = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = "自訂 NPC 台詞" } }, "自訂共用回覆", null, 28f);
++        Read(custom); ChooseFriendly(custom);
++        Check(custom.Text == "自訂共用回覆", "Unpaired custom dialogue retains the asset's shared friendly reply.");
++    }
+     private static void PauseAndTypewriter()
+     {
+         VisualNovelDialogueModel m = New("abcdefghij", 2f); m.MarkPresented(++frame);
+--- a/Tests/AnxietyPhase2Tests.cs
++++ b/Tests/AnxietyPhase2Tests.cs
+@@ -38,9 +38,7 @@
+         npc.Dismiss(); // Controller reports completion only after the last friendly page was shown.
+         Check(reflection.CompleteDialogue(1), "The completed friendly exchange creates one reflection.");
+         Near(anxiety.Value, 80f, "No instant friendly relief");
+-        Check(reflection.CurrentLine == "他剛剛是在幫我加油嗎？", "First reflection has the requested first line.");
+-        Near(reflection.Tick(0.5f, false, true), 0f, "First line does not lower anxiety");
+-        Check(reflection.CurrentLine == "原來不是來嘲笑我的嗎？", "First reflection has the requested second line.");
++        Check(reflection.CurrentLine == "好像也沒那麼恐怖", "First reflection uses the requested replacement text.");
+         Near(reflection.Tick(0.5f, false, true), 0f, "The last reading step also retains anxiety");
+         Check(reflection.Phase == AnxietyReflectionPhase.Relieving && npc.State == VeteranState.Leaving,
+             "NPC leaves before smooth relief, and does not block the player.");
+@@ -72,7 +70,7 @@
+         for (int i = 0; i < 50; i++) Near(m.Tick(1f, false, false), 0f, "Absent/inactive/unloaded UI cannot consume a thought");
+         Check(m.CurrentLine == line, "A scene switch preserves the pending thought.");
+         Near(m.Tick(20f, true, true), 0f, "Pause never consumes a reading step");
+-        m.Tick(0.5f, false, true); m.Tick(0.5f, false, true);
++        m.Tick(0.5f, false, true);
+         Near(m.Tick(1f, false, false), 25f * (7f / 27f), "Smoothstep relief begins after reading");
+         Near(m.Tick(100f, true, false), 0f, "Paused relief preserves its exact remaining amount");
+         float remaining = m.Tick(2f, false, false);
+@@ -84,14 +82,12 @@
+         AnxietyReflectionModel m = new AnxietyReflectionModel(Fast());
+         m.CompleteDialogue(1); Near(Drain(m), 25f, "First amount");
+         m.CompleteDialogue(2);
+-        Check(m.CurrentLine == "其實好像也沒想像中可怕。", "Second exchange uses a different growth reflection.");
++        Check(m.CurrentLine == "好像也沒那麼恐怖", "Second exchange uses the requested replacement reflection too.");
+         Near(Drain(m), 20f, "Second amount");
+-        string last = null;
+         for (long id = 3; id < 15; id++)
+         {
+             m.CompleteDialogue(id);
+-            Check(last != m.CurrentLine, "Later positive reflections do not repeat consecutively.");
+-            last = m.CurrentLine;
++            Check(m.CurrentLine == "好像也沒那麼恐怖", "Later exchanges also use the user's single reflection line.");
+             Near(Drain(m), 10f, "Later exchanges use smaller relief");
+         }
+     }
+--- a/Tests/audit_visual_novel_scene.py
++++ b/Tests/audit_visual_novel_scene.py
+@@ -1,5 +1,6 @@
+ """Read-only serialization/build-list audit; not a Unity scene-load or rendering test."""
+ from pathlib import Path
++import json
+ import re
+ 
+ project = Path(__file__).resolve().parents[1]
+@@ -55,6 +56,22 @@
+     assert script("VisualNovelDialogueData") in path.read_text(), f"Dialogue data script GUID is invalid: {path}"
+     assert "  entries:\n  - speaker:" in path.read_text(), f"Sample dialogue content is missing: {path}"
+     guid(path)
++    if path.stem in ("NPC_A", "NPC_B"):
++        text = path.read_text()
++        assert "  randomizeEntries: 1\n" in text, f"Random NPC entry selection is disabled: {path}"
++        pairs = [(json.loads(prompt), json.loads(reply)) for prompt, reply in re.findall(
++            r'^    text: (".*")\n    friendlyReply: (".*")$', text, re.M)]
++        assert pairs == [("你的健身服很好看誒", "謝謝你 我也喜歡你的健身服"),
++                         ("請問可以共用器材嗎？", "好呀，可以一起用"),
++                         ("請問你還有幾組呢？我們可以一起用嗎？", "好呀，可以一起用")], f"NPC/reply pairs differ from the requested lines: {path}"
++
++gym = (assets / "Scenes/gym.unity").read_text()
++for field in ("firstThoughts", "secondThoughts", "laterThoughts"):
++    match = re.search(r'^    ' + field + r':\n((?:    - .*\n)+)', gym, re.M)
++    assert match, f"Missing saved reflection text: {field}"
++    lines = [json.loads(line.removeprefix("    - ")) for line in match[1].splitlines()]
++    assert lines == ["好像也沒那麼恐怖"], f"Saved reflection overrides the replacement text: {field}"
++print("PASS: NPC A/B each have three random paired replies; saved first/second/later reflections use the requested replacement.")
+ 
+ new_guids = [guid(path) for path in list((assets / "script/GymCore").glob("VisualNovel*.cs"))
+              + list((assets / "Editor").glob("VisualNovel*.cs")) + [scene] + list((assets / "Dialogue").glob("*.asset"))]
+--- a/Docs/VisualNovelDialogueSceneSetup.md
++++ b/Docs/VisualNovelDialogueSceneSetup.md
+@@ -2,11 +2,27 @@
+ 
+ 已閱讀根目錄 `Unity2D_VisualNovel_DialogueScene_Codex.cmd`，依需求文字實作，沒有執行該 CMD。Unity 版本為 **6000.0.43f1**。[參考圖片](https://img.1shop.tw/B9rGMnDaXRagOzz0Ozo1ZlWE/DoBrmR7Vlwx1AwrbN8wbGZKL/original.jpg) 僅用作上方角色、下方大型文字框的版面參考，沒有匯入圖中的角色。沒有正式立繪時顯示程式繪製的人形占位圖。
+ 
++## 目前台詞與回覆（後續更新）
++
++Peetaria、Alex 維持原有姓名與立繪，沿用綁定的 `NPC_A.asset`／`NPC_B.asset`。每次接受邀請後，從下列三句**隨機只選一句**，玩家回覆與它一起固定，不在切 Scene 或選友善時重新抽選。
++
++| NPC 台詞 | 選友善後的玩家回覆 |
++| --- | --- |
++| 你的健身服很好看誒 | 謝謝你 我也喜歡你的健身服 |
++| 請問可以共用器材嗎？ | 好呀，可以一起用 |
++| 請問你還有幾組呢？我們可以一起用嗎？ | 好呀，可以一起用 |
++
++第一次、第二次及後續交流的內心話均改為「**好像也沒那麼恐怖**」。讀完後才開始原本的 25／20／10 漸降；漸降及等待返回時保留這句，狀態改在提示列顯示。婉拒流程不計次、不減免。尚未指派對話資料的 NPC 也使用同一套隨機配對預設。
++
++`NPC_A.asset`／`NPC_B.asset` 的 **Randomize Entries** 已啟用，**Entries** 每項新增 **Friendly Reply**，優先於資產外層的共用 Friendly Reply；關閉 Randomize Entries 的自訂資料仍依序播放。舊 NPCDialogueController 的 Friendly Lines／Progress Lines 已由這組配對資料取代，不再混入舊鼓勵句。
++
++本次更新前備份：`Backups/NPCDialogueCopy-20261203-072921-UTC/`。只局部更新 gym 的三組反思文字，沒有重建 Scene、NPC 或 UI，也沒有改動器材或立繪引用。停止 Play、重新開啟 gym 後測試即可，不必重跑 UI 初始化工具。
++
+ ## 備份與保留範圍
+ 
+ 修改前快照：`Backups/VisualNovelDialogue-20261203-135325/`，含 183 個既有腳本、Scene、Prefab、設定、字型資產與測試檔，以及 `sha256-before.json`。開始時已有第一、第二階段及其他工作區修改；以這份快照保留，沒有還原成 Git 舊版。
+ 
+-本次**沒有改寫任何既有 Scene／Prefab**。`gym.unity`、`gym jami ui.unity`、`Treadmill.unity`、`New Scene.unity`、原玩家 `Circle`、NPC 生成／巡邏、五項器材與小遊戲腳本皆和本次快照相同。新增 `Assets/Scenes/DialogueScene.unity`，Build Scenes 保留原順序、追加此 Scene。
++首次建立 DialogueScene 時**沒有改寫任何既有 Scene／Prefab**；其後的台詞更新僅局部調整 gym 反思文字，詳見上節。原玩家 `Circle`、NPC 生成／巡邏、五項器材與小遊戲設定保留。新增 `Assets/Scenes/DialogueScene.unity`，Build Scenes 保留原順序、追加此 Scene。
+ 
+ 對話使用 **Additive** 加載獨立 Scene。gym 留在記憶體中，暫停玩家／NPC、隱藏其 Canvas；結束只卸載 DialogueScene。因此返回沿用同一個 NPC、玩家位置／朝向、器材進度、交流次數及焦慮。協調元件掛在既有 `GymGameManager`，沒有另一個 DontDestroyOnLoad 根物件／管理器。
+ 
+@@ -24,9 +40,9 @@
+ 
+ | 全回合有效交流 | 依序顯示的反思 | 之後才執行的預設漸降 |
+ | --- | --- | --- |
+-| 第 1 次 | 他剛剛是在幫我加油嗎？ → 原來不是來嘲笑我的嗎？ | 3 秒共 -25 |
+-| 第 2 次 | 其實好像也沒想像中可怕。 | 3 秒共 -20 |
+-| 第 3 次起 | 原正向句庫輪替 | 3 秒共 -10 |
++| 第 1 次 | 好像也沒那麼恐怖 | 3 秒共 -25 |
++| 第 2 次 | 好像也沒那麼恐怖 | 3 秒共 -20 |
++| 第 3 次起 | 好像也沒那麼恐怖 | 3 秒共 -10 |
+ 
+ 次數跨 NPC 累計、重新開始回合歸零。反思期間保持當時焦慮；漸降不疊加環境減免。主場景震動／暗角、深蹲難度、跑步機倍率及 Reduce Motion 沿用第二階段。文字使用 Screen Space Overlay，不受相機震動影響。
+ 
+@@ -90,7 +106,7 @@
+ | --- | --- |
+ | NPC.Dialogue Portrait／Appearance.Portrait | 可空，顯示該 NPC 的人形占位圖；有美術時指定自己的 Sprite。 |
+ | Dialogue Expressions／Expressions | 可空。每項填 expression 名稱與 Sprite，例如 `neutral`、`friendly`、`happy`，對應 Entry.Expression，不分大小寫。 |
+-| Visual Novel Dialogue／Appearance.Dialogue | 可空，沿用該 NPC 原 Friendly Dialogue Lines／進度及友善句庫。 |
++| Visual Novel Dialogue／Appearance.Dialogue | 可空，使用上方三組隨機台詞與配對回覆。 |
+ | Data.Default Portrait | 可空，個別 NPC／自動外觀沒有立繪時使用。 |
+ | Data.Player Portrait | 可空，玩家說話／反思時顯示玩家；空時保留淡色的該 NPC 立繪。 |
+ | Data.Gym Background | 可空，半透明背景後方是原健身房；有背景 Sprite 時使用該圖。 |
+@@ -98,7 +114,7 @@
+ 
+ 立繪順序：個別 NPC 表情 → 個別 NPC 預設立繪 → 自動外觀表情 → 自動外觀預設立繪 → Data.Default Portrait → 占位圖。姓名、內容與立繪都從發起對話的同一 NPC 取得，不在新 Scene 任意搜尋其他 NPC。
+ 
+-選取 `NPC_A.asset`／`NPC_B.asset` 編輯 **Entries**（Speaker、Expression、Text）、**Friendly Reply**、**Decline Reply**。也可用 **Create → Gym → Visual Novel Dialogue** 建新資料。Speaker = NPC 使用該 NPC 姓名；Player 使用 Circle 的 `Player.playerName`（目前 Eva）。Entries 支援 `{completed}`／`{total}`。空行略過，全空使用安全開場；Friendly Reply 是友善選項之後玩家最後讀到的回應。
++選取 `NPC_A.asset`／`NPC_B.asset` 編輯 **Entries**（Speaker、Expression、Text、Friendly Reply）、**Randomize Entries**、外層共用 **Friendly Reply** 及 **Decline Reply**。也可用 **Create → Gym → Visual Novel Dialogue** 建新資料。Speaker = NPC 使用該 NPC 姓名；Player 使用 Circle 的 `Player.playerName`（目前 Eva）。Entries 的 Text／Friendly Reply 支援 `{completed}`／`{total}`。空行略過，全空使用三組隨機預設；Randomize Entries 開啟時只抽 NPC 行，關閉時保留依序播放。玩家回覆優先採最後一個 NPC Entry 的 Friendly Reply，空白時才用外層共用值。
+ 
+ ## 原 gym Inspector 與 Build Profiles
+ 
+@@ -130,9 +146,9 @@
+ 2. 關閉對話 Scene 預覽，只從原 gym 開 Play。開局靠近 NPC 不邀請；用原 **深蹲（Squat）** 完成 5 次並返回，確認 1/5，以真正玩法驗證。
+ 3. 在 DontDestroyOnLoad → GymGameManager → AnxietyManager 的既有測試 Inspector 按 **70**，保留「暫時固定焦慮」。只固定環境增減，方便量測反思漸降。
+ 4. 選一位老手：先驚嘆號／內心話與邀請，E 才載入對話 Scene。姓名／立繪應匹配，玩家／其他 NPC 停止移動，交流數仍為 0。連按 E／點擊不應同影格連跳或開器材。
+-5. 讀完 NPC、選 E 友善、讀完玩家回應，次數只加到 1。先播指定兩句反思，**閱讀保持 70**，之後約 3 秒 **70 → 45**，才有返回按鈕。
++5. 讀完隨機選中的一句 NPC 台詞，選 E 友善，確認回覆符合上方配對表。讀完玩家回應，次數只加到 1。先播「好像也沒那麼恐怖」，**閱讀保持 70**，之後約 3 秒 **70 → 45**，才有返回按鈕。
+ 6. 返回仍 1/5、玩家同位置／朝向、同一 NPC GameObject；NPC Leaving／Cooldown，不即刻再開。GymGameManager、AnxietyManager、EventSystem 沒有多一份。
+-7. 冷卻、離開範圍再靠近，同位或另一位 NPC 完成第二次交流。不同 NPC 的姓名／立繪／內容應切換；只播「其實好像也沒想像中可怕。」，閱讀保持 45，再 **45 → 25**。第三次起正向句庫、-10。
++7. 冷卻、離開範圍再靠近，同位或另一位 NPC 完成第二次交流。姓名／立繪應匹配發起 NPC，每次重新從三句隨機抽選；同樣先播「好像也沒那麼恐怖」，閱讀保持 45，再 **45 → 25**。第三次起仍為這句反思、-10。
+ 8. 分別測邀請時 Q、接受後在 NPC 內容／選項／未讀完玩家回應時 Q／Esc；後者先讀禮貌回覆再返回。次數、反思、減免不增加。已友善完成後 Q 不能跳過反思。
+ 9. 測 1280×720（16:9）、1280×800 或 1920×1200（16:10）的姓名、長文字分頁、選項、ReflectionText、焦慮 HUD。反思建議短句：會縮字至 18，超長內容省略，不支援反思分頁；長篇對話放 Entries。
+ 10. 閱讀／漸降中暫停再恢復，進度應停住再接續。另測空立繪／資料、快速按鍵、NPC／對話元件停用；未完成不計次，已產生的反思由原系統保留接續。
+@@ -156,7 +172,7 @@
+ python3 Tests/compile_unity_scripts.py
+ ```
+ 
+-新增 1,719 項對話流程斷言、既有 9,363 項模型斷言（合計 **11,082**）通過，涵蓋打字／分頁、同影格去重、缺資料、完整讀完才完成、婉拒不計次、前兩次反思後漸降、返回鍵攔截與先完成器材。Scene／Build GUID、原 gym 引用、276 個 CJK 字元覆蓋檢查亦通過。
++初版曾通過 11,082 項模型斷言。本次台詞更新重新執行對話及第二階段焦慮測試，共 **2,321** 項通過（對話 1,737、焦慮 584），加驗三種隨機分支、台詞與回覆不錯配、選定後不重抽、空資料預設，以及單句反思後才漸降。Scene／Build GUID、NPC_A/B 的配對內容與 gym 三組已序列化反思也通過稽核。
+ 
+ 使用此 Unity 安裝的編譯器與 DLL，83 個 runtime、7 個 Editor、移除 UNITY_EDITOR 後的 83 個 Player 腳本編譯通過。這不是完整 Player Build；Additive 實際載入／卸載、原生 TMP 渲染、正式立繪、碰撞、音效與 Console 仍需上方 Unity 驗收。原生排版檢查已編譯、尚未在 Editor 執行；沒有關閉使用者開啟的 Unity 或另開程序寫同一專案。
+ 
+--- a/Docs/AnxietyPhase2Setup.md
++++ b/Docs/AnxietyPhase2Setup.md
+@@ -1,6 +1,8 @@
+ # 第二階段焦慮系統 2.0：反思、漸降與器材回饋
+ 
+ > 後續已接上獨立 DialogueScene：反思與漸降在對話 Scene 完成後才返回 gym。數值、句庫及器材效果保留；目前對話流程與驗收請先看 [視覺小說對話說明](VisualNovelDialogueSceneSetup.md)。以下為第二階段原始紀錄。
++
++> 最新台詞調整已將第一次、第二次及後續反思統一為「好像也沒那麼恐怖」，仍先讀完才漸降，減免 25／20／10 不變。下方不同反思句庫為當時的歷史設定。
+ 
+ 已完整閱讀根目錄 `Unity2D_Anxiety_Phase2_Codex.cmd`，只當作需求文字，沒有執行命令。修改前快照：`Backups/AnxietyPhase2-20261203-035650/`，含 176 個檔案及 `sha256-before.json`。
+ 
+--- a/Assets/script/GymCore/VisualNovelDialogueView.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs
+@@ -207,7 +207,7 @@
+             else if (model.Stage == VisualNovelStage.Relieving || model.Stage == VisualNovelStage.ReadyToReturn)
+             {
+                 speakerName.text = "內心話";
+-                dialogueText.text = model.Stage == VisualNovelStage.Relieving ? "慢慢放鬆下來，感覺安心了一些。" : "可以繼續自己的訓練了。";
++                dialogueText.text = AnxietyReflectionSettings.DefaultThought;
+                 dialogueText.maxVisibleCharacters = int.MaxValue;
+                 continueHint.text = model.Stage == VisualNovelStage.Relieving ? "焦慮正在逐漸緩和…" : "E／Space／點擊：返回健身房";
+                 ButtonText(continueButton, "返回健身房 [E]");

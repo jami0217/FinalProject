@@ -9,11 +9,16 @@ namespace FinalProject.Gym.Core
         public float initialValue = 20f;
         public float increasePerSecond = 8f;
         public float recoveryPerSecond = 3f;
-        public float friendlyReduction = 40f;
+        public float friendlyReduction = 40f; // Serialized phase-one data only; phase two uses Reflection Settings.
         public float reassuranceSeconds = 4f;
-        public float tenseThreshold = 30f;
-        public float highThreshold = 60f;
+        public float tenseThreshold = 25f;
+        public float anxiousThreshold = 50f;
+        public float highThreshold = 75f;
         public float maximumDifficultyMultiplier = 1.35f;
+        public float maximumTimingWindowReduction = 0.2f;
+        public int mistakesBeforeIncrease = 2;
+        public float mistakeIncrease = 2f;
+        public float successReduction = 1f;
 
         public AnxietySettings NormalizedCopy()
         {
@@ -23,9 +28,16 @@ namespace FinalProject.Gym.Core
             copy.recoveryPerSecond = Clamp(recoveryPerSecond, 0f, 100f, 3f);
             copy.friendlyReduction = Clamp(friendlyReduction, 0f, 100f, 40f);
             copy.reassuranceSeconds = Clamp(reassuranceSeconds, 0f, 60f, 4f);
-            copy.tenseThreshold = Clamp(tenseThreshold, 1f, 98f, 30f);
-            copy.highThreshold = Clamp(highThreshold, copy.tenseThreshold + 1f, 100f, 60f);
+            // Upgrade the phase-one default pair without overwriting custom thresholds or scenes.
+            bool legacy = tenseThreshold == 30f && highThreshold == 60f;
+            copy.tenseThreshold = Clamp(legacy ? 25f : tenseThreshold, 1f, 97f, 25f);
+            copy.anxiousThreshold = Clamp(legacy ? 50f : anxiousThreshold, copy.tenseThreshold + 1f, 99f, 50f);
+            copy.highThreshold = Clamp(legacy ? 75f : highThreshold, copy.anxiousThreshold + 1f, 100f, 75f);
             copy.maximumDifficultyMultiplier = Clamp(maximumDifficultyMultiplier, 1f, 2f, 1.35f);
+            copy.maximumTimingWindowReduction = Clamp(legacy && maximumTimingWindowReduction == 0f ? 0.2f : maximumTimingWindowReduction, 0f, 0.35f, 0.2f);
+            copy.mistakesBeforeIncrease = Math.Max(1, Math.Min(10, legacy && mistakesBeforeIncrease == 0 ? 2 : mistakesBeforeIncrease));
+            copy.mistakeIncrease = Clamp(legacy && mistakeIncrease == 0f ? 2f : mistakeIncrease, 0f, 5f, 2f);
+            copy.successReduction = Clamp(legacy && successReduction == 0f ? 1f : successReduction, 0f, 3f, 1f);
             return copy;
         }
 
@@ -45,11 +57,7 @@ namespace FinalProject.Gym.Core
         public AnxietyModel(AnxietySettings value) { settings = (value ?? new AnxietySettings()).NormalizedCopy(); Reset(); }
         public void Reset() { Value = settings.initialValue; reassuranceRemaining = 0f; }
         public void SetValue(float value) { Value = AnxietySettings.Clamp(value, 0f, 100f, Value); }
-        public void ApplyFriendlyRelief()
-        {
-            SetValue(Value - settings.friendlyReduction);
-            reassuranceRemaining = settings.reassuranceSeconds;
-        }
+        public void BeginReassurance() { reassuranceRemaining = settings.reassuranceSeconds; }
         public void Tick(float deltaTime, bool veteranNearby, bool suspended)
         {
             if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
@@ -221,6 +229,13 @@ namespace FinalProject.Gym.Core
         }
         public void Reset() { needsPlayerExit = false; Change(VeteranState.Wandering); }
         private void Change(VeteranState state) { State = state; elapsed = 0f; }
+    }
+
+    public static class NPCWorkoutGate
+    {
+        // Old scenes may still serialize zero. Every NPC must wait for a completed workout.
+        public static bool IsUnlocked(int completedStations, int requiredStations = 1)
+            => completedStations >= Math.Max(1, requiredStations);
     }
 
     // Scene-local lease: one visitor, including its return trip, followed by a quiet interval.

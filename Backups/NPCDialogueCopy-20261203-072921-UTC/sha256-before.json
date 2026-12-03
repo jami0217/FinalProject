@@ -1,0 +1,23 @@
+{
+  "Assets/script/GymCore/NPCDialogueController.cs": "b3edb94a74879594f6f95c3fae2cd1dff448d4600700078040fe8cd876f7a7cf",
+  "Assets/script/GymCore/VisualNovelDialogueModels.cs": "491b2dd618a2e0d2a52a14d9dbcd0ad7d043379f46a37520cf5e7d9136dedecb",
+  "Assets/script/GymCore/VisualNovelDialogueData.cs": "09378965df5e826758df602a8a94b11d46cd50e4e4b257dc5833784b0d145db5",
+  "Assets/script/GymCore/AnxietyPhase2Models.cs": "d968df49470a00a049ea222a7d34dc310c18e9c27df99753688746ac44844805",
+  "Assets/Dialogue/NPC_A.asset": "3f2260dbf4589fc66424d03f35b4c363a61825d461c1080a61220f29a843d328",
+  "Assets/Dialogue/NPC_B.asset": "fe5ec4a83f39b4cd710e164c8a1f8e5d47426262a9e621772295635bc30efec7",
+  "Assets/Scenes/gym.unity": "e362a90da1f9bff5b8d5175970440cfdef36598bb45a26dcefacc877186d0b5e",
+  "Tests/VisualNovelDialogueTests.cs": "41c510256921a572465736016ba714100f96e56fc0aeeb771482e7c720877695",
+  "Tests/AnxietyPhase2Tests.cs": "5e8f0a36c697fee457581fc5bb7006b26d0b052317307d4bc107ba78a482dc51",
+  "Tests/audit_visual_novel_scene.py": "dfd327698229582ad3fe7d7d02fb042d903b2261481c120bb5d15a0487e80a3c",
+  "Docs/VisualNovelDialogueSceneSetup.md": "3887c9fad556bebd36543447ae26e72ce2be4f6d455f50f5ee6634ebbe64a8ef",
+  "Docs/AnxietyPhase2Setup.md": "3732f118be0368493f421797b4813c5927698baf6e97547831d226ac0b4b63fa",
+  "Assets/script/GymCore/NPCDialogueController.cs.meta": "667bc328f625874c281e1ccff227aa0ff4fa81c942e4643480e58528b994c02d",
+  "Assets/script/GymCore/VisualNovelDialogueModels.cs.meta": "9bfc1ce0d6853cb6089d7d56bf109d11a8d6ecdb0476eb7579477901ddd287c3",
+  "Assets/script/GymCore/VisualNovelDialogueData.cs.meta": "0c4b8ea434a030e5bf9222a1f03c6603a1397811a4303172c01cbf44c97ce720",
+  "Assets/script/GymCore/AnxietyPhase2Models.cs.meta": "35d960e27bf9143195c30b37d479d2088e49c15f5870490837e8bfa87ea32fdf",
+  "Assets/Dialogue/NPC_A.asset.meta": "b81a11139dae966f5a74cd601f5c94872f419eacd479bf9d2e8aee14322851ad",
+  "Assets/Dialogue/NPC_B.asset.meta": "23f43e917d46c125552aa4c593d7d6d9d897368835aef505a3ba8f7b546d08a4",
+  "Assets/Scenes/gym.unity.meta": "204f446bc13539151c15af875550a7fa6f791662e967572a1b4b06fd0005dad1",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs": "2c187f0f55026f1e1ddef73057b40497ccc41eb50e8e30c98b84162e05055e47",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs.meta": "8f1984d9f9cf60b236b3bba9a487e96310dc6b7f0e298bd2e778fc2ba8db0cd3"
+}

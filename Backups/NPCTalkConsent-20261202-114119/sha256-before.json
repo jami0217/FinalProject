@@ -1,0 +1,11 @@
+{
+  "Assets/Scenes/gym.unity": "3b1da260be9e9750bf8c431e0baa07983bd0c1be2d32e2704f8539583e014802",
+  "Assets/Scenes/Treadmill.unity": "09efed382474632f7e249db2103e096c8b747b1e0adb666e6cc74614ff3f1252",
+  "Assets/Scenes/Treadmill.unity.meta": "cb4af6b8284ac28cbc9120975f2514a155ad0cdf39571c5d61520c72cda4db96",
+  "Assets/Scenes/gym.unity.meta": "204f446bc13539151c15af875550a7fa6f791662e967572a1b4b06fd0005dad1",
+  "Assets/script/GymCore/NPCDialogueController.cs": "6f5e79680a540ac4b18b13d8226befff0eb532ec8fc375cf4ead870e314e5900",
+  "Assets/script/GymCore/NPCOverheadDialogueView.cs": "3a9f9700a292f2c221773634ed65d625cc16ed0c8d52cc5d426e83b74a27f0fa",
+  "Assets/Editor/NPCOverheadUISetupChecks.cs": "ad3c3acc7941f0c23d208150460e784c3708643637b8a58085caff07170a1b82",
+  "Docs/NPCInteraction2Setup.md": "810a82c22649784170098325b9a2b31306bdf74db23d7396f22fb148ca7e1641",
+  "Docs/NPCUIReferencesSetup.md": "e0bbf35a3862bf41e3d6af509dfc216c8a69fc6313419e6dd4f94389a66eb706"
+}

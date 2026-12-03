@@ -13,14 +13,19 @@ namespace FinalProject.Gym.Core
         [SerializeField] private Vector3 dialogueOffset = new Vector3(0f, 0.25f, 0f);
         [SerializeField, TextArea(1, 4), Tooltip("Optional NPC-specific lines. Empty uses the existing dialogue controller pool.")]
         private string[] friendlyDialogueLines = new string[0];
+        [Header("Visual Novel")]
+        [SerializeField] private Sprite dialoguePortrait;
+        [SerializeField] private NPCDialogueExpression[] dialogueExpressions = new NPCDialogueExpression[0];
+        [SerializeField] private VisualNovelDialogueData visualNovelDialogue;
+        private NPCDialogueAppearance automaticAppearance;
         [SerializeField] private VeteranApproachSettings settings = new VeteranApproachSettings();
         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
         [SerializeField] private Collider2D walkableArea;
         [SerializeField] private LayerMask obstacleLayers = Physics2D.DefaultRaycastLayers;
         [SerializeField, Tooltip("Walls in Obstacle Layers block discovery and conversation.")]
         private bool requireLineOfSight = true;
-        [SerializeField, Min(0), Tooltip("Number of completed stations needed before this NPC approaches. Zero is available immediately.")]
-        private int minimumCompletedStations;
+        [SerializeField, Min(1), Tooltip("Completed stations needed before this NPC approaches. At least one is always required, including old scenes saved with zero.")]
+        private int minimumCompletedStations = 1;
         private GymGameBridge bridge;
         private VeteranApproachModel model;
         private Rigidbody2D body;
@@ -37,6 +42,30 @@ namespace FinalProject.Gym.Core
             ? displayName.Trim() : automaticDisplayName ?? "健身老手";
         public Vector3 DialogueOffset => dialogueOffset;
         public System.Collections.Generic.IReadOnlyList<string> FriendlyDialogueLines => friendlyDialogueLines;
+        public VisualNovelDialogueData VisualNovelDialogue => visualNovelDialogue != null ? visualNovelDialogue : automaticAppearance?.dialogue;
+        public Color PortraitPlaceholderColor => Color.HSVToRGB(Mathf.Repeat(GetInstanceID() * 0.173f, 1f), 0.3f, 0.8f);
+        public Sprite PortraitForExpression(string expression)
+        {
+            Sprite Find(NPCDialogueExpression[] options)
+            {
+                if (options != null) foreach (NPCDialogueExpression item in options)
+                    if (item != null && item.portrait != null && string.Equals(item.expression, expression, System.StringComparison.OrdinalIgnoreCase)) return item.portrait;
+                return null;
+            }
+            Sprite result = Find(dialogueExpressions);
+            if (result != null) return result;
+            if (dialoguePortrait != null) return dialoguePortrait;
+            result = Find(automaticAppearance?.expressions);
+            if (result != null) return result;
+            if (automaticAppearance?.portrait != null) return automaticAppearance.portrait;
+            return VisualNovelDialogue != null ? VisualNovelDialogue.defaultPortrait : null;
+        }
+        public void AssignAutomaticDialogueAppearance(NPCDialogueAppearance appearance)
+        {
+            if (automaticAppearance != null || appearance == null) return;
+            automaticAppearance = appearance;
+            if (!string.IsNullOrWhiteSpace(appearance.displayName)) automaticDisplayName = appearance.displayName.Trim();
+        }
         public Vector3 DialogueHeadPosition
         {
             get
@@ -55,21 +84,22 @@ namespace FinalProject.Gym.Core
         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
         public float PlayerDistance => bridge != null && bridge.Player != null
             ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
-        public bool IsAnxietySource => isActiveAndEnabled && (State == VeteranState.Detected
+        private bool HasRequiredProgress => bridge != null && bridge.Progress != null
+            && NPCWorkoutGate.IsUnlocked(bridge.Progress.CompletedCount, minimumCompletedStations);
+        public bool IsAnxietySource => isActiveAndEnabled && HasRequiredProgress && (State == VeteranState.Detected
             || State == VeteranState.Approaching || State == VeteranState.Waiting)
             && PlayerDistance <= settings.detectionRadius;
-        public bool CanTalk => isActiveAndEnabled && bridge != null && bridge.EncounterOwner == this
+        public bool CanTalk => isActiveAndEnabled && HasRequiredProgress && bridge.EncounterOwner == this
             && State == VeteranState.Waiting && PlayerDistance <= settings.stopDistance + 1.2f && HasLineOfSight();
-        public bool CanDiscoverPlayer => isActiveAndEnabled && bridge != null && bridge.Progress != null && model != null
-            && bridge.Progress.CompletedCount >= minimumCompletedStations
+        public bool CanDiscoverPlayer => isActiveAndEnabled && model != null && HasRequiredProgress
             && model.CanDiscover(PlayerDistance, Vector2.Distance(body.position, home)) && HasLineOfSight();
 
-        public void ConfigureApproach(VeteranApproachSettings configuration, float speed, int minimumStations = 0)
+        public void ConfigureApproach(VeteranApproachSettings configuration, float speed, int minimumStations = 1)
         {
             if (model != null) return;
             settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy();
             approachSpeed = Mathf.Max(0.05f, speed);
-            minimumCompletedStations = Mathf.Max(0, minimumStations);
+            minimumCompletedStations = Mathf.Max(1, minimumStations);
         }
 
         public void Initialize(GymGameBridge context)
@@ -223,7 +253,7 @@ namespace FinalProject.Gym.Core
         {
             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
             approachSpeed = Mathf.Max(0.05f, approachSpeed);
-            minimumCompletedStations = Mathf.Max(0, minimumCompletedStations);
+            minimumCompletedStations = Mathf.Max(1, minimumCompletedStations);
         }
         private void OnDrawGizmosSelected()
         {

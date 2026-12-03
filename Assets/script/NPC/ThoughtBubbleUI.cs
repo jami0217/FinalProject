@@ -14,8 +14,17 @@ namespace FinalProject.Gym.NPC
         [SerializeField, Min(0f)] private float fadeOutDuration = 0.4f;
         private bool visible;
         private float elapsed;
+        private Object managedOwner;
         public bool IsVisible => visible && isActiveAndEnabled;
-        public bool CanDisplay => isActiveAndEnabled && message != null && group != null;
+        public bool CanDisplay
+        {
+            get
+            {
+                if (!isActiveAndEnabled || message == null || !message.isActiveAndEnabled || group == null || !group.gameObject.activeInHierarchy) return false;
+                Canvas canvas = GetComponentInParent<Canvas>();
+                return canvas == null || (canvas.isActiveAndEnabled && canvas.rootCanvas.isActiveAndEnabled);
+            }
+        }
 
         public void Configure(TMP_Text text, CanvasGroup canvasGroup) { message = text; group = canvasGroup; Hide(); }
         public void SetFont(TMP_FontAsset font)
@@ -34,6 +43,7 @@ namespace FinalProject.Gym.NPC
                 return;
             }
             ConfigureFont();
+            managedOwner = null; message.maxVisibleCharacters = int.MaxValue;
             message.text = text;
             elapsed = 0f;
             visible = true;
@@ -41,9 +51,20 @@ namespace FinalProject.Gym.NPC
             group.interactable = group.blocksRaycasts = false;
         }
 
+        public bool IsManagedBy(Object owner) => CanDisplay && IsVisible && managedOwner == owner && group.alpha > 0f;
+        public void ShowManaged(string text, int visibleCharacters, Object owner)
+        {
+            if (!CanDisplay || owner == null) return;
+            if (managedOwner != owner || message.text != text) { ConfigureFont(); message.text = text; }
+            managedOwner = owner; visible = true;
+            message.richText = false; message.maxVisibleCharacters = visibleCharacters;
+            group.alpha = 1f; group.interactable = group.blocksRaycasts = false;
+        }
+        public void HideManaged(Object owner) { if (managedOwner == owner) Hide(); }
+
         private void Update()
         {
-            if (!visible || group == null) return;
+            if (!visible || group == null || managedOwner != null) return;
             elapsed += Time.deltaTime;
             if (elapsed >= displayDuration) { Hide(); return; }
             float fadeIn = fadeInDuration > 0f ? Mathf.Clamp01(elapsed / fadeInDuration) : 1f;
@@ -54,6 +75,7 @@ namespace FinalProject.Gym.NPC
         public void Hide()
         {
             visible = false;
+            managedOwner = null;
             if (group != null) { group.alpha = 0f; group.interactable = group.blocksRaycasts = false; }
         }
 

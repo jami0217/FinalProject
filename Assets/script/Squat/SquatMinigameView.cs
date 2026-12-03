@@ -25,6 +25,7 @@ namespace FinalProject.Gym.Squat
         [SerializeField] private Button completionReturnButton;
         [SerializeField] private Button continueButton;
         [SerializeField] private Button confirmReturnButton;
+        private FinalProject.Gym.Core.AnxietyGameplayMotion gameplayMotion;
 
         public bool BindReferences()
         {
@@ -41,6 +42,8 @@ namespace FinalProject.Gym.Squat
             Bind(ref recoveryLabel, "Panel/RecoveryPanel/RecoveryLabel");
             Bind(ref completionSummary, "CompletionPanel/Summary");
             Bind(ref pointer, "Panel/TimingBar/Pointer");
+            if (Application.isPlaying && pointer != null)
+                gameplayMotion = FinalProject.Gym.Core.AnxietyGameplayMotion.EnsureOn(pointer.parent as RectTransform);
             Bind(ref recoveryFill, "Panel/RecoveryPanel/RecoveryTrack/RecoveryFill");
             Bind(ref returnButton, "Panel/ReturnButton");
             Bind(ref completionReturnButton, "CompletionPanel/ReturnButton");
@@ -114,6 +117,7 @@ namespace FinalProject.Gym.Squat
 
         public void Render(SquatGameModel model, string keyLabel, bool confirmReturn)
         {
+            if (gameplayMotion != null) gameplayMotion.Suspended = confirmReturn || model.State == SquatGameState.Completed;
             title.text = "深蹲挑戰";
             repCounter.text = $"深蹲 {model.CompletedReps}/{model.RepGoal}";
             instructions.text = model.State == SquatGameState.Exhausted

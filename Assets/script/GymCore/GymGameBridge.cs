@@ -14,13 +14,17 @@ namespace FinalProject.Gym.Core
         private GymCoreUI ui;
         [SerializeField] private GymStationDefinition[] stations = GymStationDefinition.Defaults();
         [SerializeField] private AnxietySettings anxietySettings = new AnxietySettings();
+        [SerializeField] private AnxietyReflectionSettings reflectionSettings = new AnxietyReflectionSettings();
         [SerializeField] private bool freezeAnxietyDuringMinigames = true;
         [SerializeField] private bool createNpcSupportIfMissing = true;
         [SerializeField, Range(0, 10)] private int veteranCount = 2;
         [SerializeField] private NPCWander2D[] veteranCandidates;
+        [SerializeField, Tooltip("Optional looks for automatically registered veteran A, B, etc. Explicit NPC portraits/dialogue take precedence.")]
+        private NPCDialogueAppearance[] automaticDialogueAppearances = new NPCDialogueAppearance[0];
         [SerializeField] private VeteranApproachSettings automaticVeteranSettings = new VeteranApproachSettings();
         [SerializeField, Min(0.05f)] private float automaticVeteranSpeed = 0.8f;
-        [SerializeField, Min(0)] private int automaticVeteranMinimumCompletedStations;
+        [SerializeField, Min(1), Tooltip("Completed stations needed before automatic NPCs approach. Old values below one are treated as one.")]
+        private int automaticVeteranMinimumCompletedStations = 1;
         [SerializeField] private bool freezeVeteransDuringMinigames = true;
         [SerializeField, Min(0f), Tooltip("Quiet time after a visitor returns, before another NPC may approach.")]
         private float encounterQuietSeconds = 6f;
@@ -44,7 +48,8 @@ namespace FinalProject.Gym.Core
         public GymVeteranNPC EncounterOwner { get; private set; }
         public bool NPCUsesInteractionKey => Dialogue != null && Dialogue.ConsumesEquipmentInteraction;
         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
-        public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
+        public bool IsDialogueOpen => (Dialogue != null && Dialogue.IsDialogueOpen)
+            || (VisualNovelDialogueCoordinator.Current != null && VisualNovelDialogueCoordinator.Current.OwnsContext(this));
         public bool IsPaused => paused || Time.timeScale <= 0f;
         public bool IsModal => IsPaused || IsDialogueOpen || (Progress != null && Progress.AllCompleted);
         public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen;
@@ -87,6 +92,7 @@ namespace FinalProject.Gym.Core
             Anxiety = Game.GetComponent<AnxietyManager>();
             if (Anxiety == null) Anxiety = Game.gameObject.AddComponent<AnxietyManager>();
             Anxiety.Configure(anxietySettings, freezeAnxietyDuringMinigames);
+            Anxiety.ConfigureReflection(reflectionSettings);
             if (player == null) player = FindFirstObjectByType<Player>();
             if (player == null) Debug.LogWarning("Gym core needs the existing Player component. Assign Player in the Inspector.", this);
             ui.gameObject.SetActive(true);
@@ -96,6 +102,8 @@ namespace FinalProject.Gym.Core
             Effects.Bind(this, ui.vignette, GetComponent<AnxietyEffectsController>());
             ui.Bind(this);
             Dialogue.Bind(this, ui);
+            Dialogue.FriendlyDialogueCompleted -= OnFriendlyDialogueCompleted;
+            Dialogue.FriendlyDialogueCompleted += OnFriendlyDialogueCompleted;
             GetOrAdd<AnxietyHUD>().Bind(this, ui);
             GetOrAdd<GymProgressHUD>().Bind(this, ui);
             GetOrAdd<GymInnerThoughts>().Bind(this, ui.thoughtUI);
@@ -174,6 +182,7 @@ namespace FinalProject.Gym.Core
 
         private T GetOrAdd<T>() where T : Component
         { T component = GetComponent<T>(); return component != null ? component : gameObject.AddComponent<T>(); }
+        private void OnFriendlyDialogueCompleted(long token) { if (Anxiety != null) Anxiety.CompleteFriendlyDialogue(token); }
         private void CollectLegacyThoughts()
         {
             foreach (OverthinkingManager manager in FindObjectsByType<OverthinkingManager>(FindObjectsSortMode.None))
@@ -186,14 +195,17 @@ namespace FinalProject.Gym.Core
         public void RegisterVeteran(GymVeteranNPC veteran)
         {
             if (veteran == null || veterans.Contains(veteran)) return;
-            veteran.AssignAutomaticDisplayName(nextVeteranName++);
+            int ordinal = nextVeteranName++;
+            veteran.AssignAutomaticDisplayName(ordinal);
+            if (automaticDialogueAppearances != null && ordinal < automaticDialogueAppearances.Length)
+                veteran.AssignAutomaticDialogueAppearance(automaticDialogueAppearances[ordinal]);
             veterans.Add(veteran);
         }
         public void UnregisterVeteran(GymVeteranNPC veteran) { ReleaseEncounter(veteran); veterans.Remove(veteran); }
         public bool TryReserveEncounter(GymVeteranNPC requester)
         {
             // Minigames never start new visits even when movement freezing is disabled.
-            if (requester == null || IsModal || IsMinigameActive || !requester.CanDiscoverPlayer) return false;
+            if (requester == null || IsModal || IsMinigameActive || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
             GymVeteranNPC nearest = requester;
             foreach (GymVeteranNPC other in veterans)
                 if (other != null && other != requester && other.CanDiscoverPlayer
@@ -255,6 +267,7 @@ namespace FinalProject.Gym.Core
             StopAllCoroutines();
             if (Dialogue != null) Dialogue.Cancel();
             if (ui != null) { ui.HideWindows(); ui.gameObject.SetActive(false); }
+            if (Dialogue != null) Dialogue.FriendlyDialogueCompleted -= OnFriendlyDialogueCompleted;
             if (Effects != null) Effects.Unbind(this);
             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
             veterans.Clear();

@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using FinalProject.Gym.Core;
 
 public class TreadmillGame : MonoBehaviour
 {
@@ -15,6 +16,9 @@ public class TreadmillGame : MonoBehaviour
 
     void Start()
     {
+        GymGameManager manager = GymGameManager.EnsureInstance();
+        if (manager.GetComponent<AnxietyManager>() == null) manager.gameObject.AddComponent<AnxietyManager>();
+        AnxietyEffectsController.EnsureInstance(manager);
         ResetValues();
         startPanel.SetActive(true);
     }
@@ -45,24 +49,32 @@ public class TreadmillGame : MonoBehaviour
     void Update()
     {
         if (!isPlaying) return;
+        if (Time.timeScale <= 0f || (GymGameBridge.Instance != null && GymGameBridge.Instance.IsPaused)) return;
 
-        staminaBar.value -= 0.5f * Time.deltaTime;
+        AnxietyManager anxiety = AnxietyManager.Current;
+        float drainMultiplier = anxiety != null ? anxiety.GameplayModifiers.StaminaDrainMultiplier : 1f;
+        staminaBar.value -= 0.5f * drainMultiplier * Time.deltaTime;
+        bool pressedA = Input.GetKeyDown(KeyCode.A), pressedD = Input.GetKeyDown(KeyCode.D);
+        if (anxiety != null && ((pressedA && !pressedD && lastKey == "A") || (pressedD && !pressedA && lastKey == "D")))
+            anxiety.ReportGameplayMistake();
 
-        if (Input.GetKeyDown(KeyCode.A) && lastKey != "A")
+        if (pressedA && lastKey != "A")
         {
             Step("A");
         }
-        if (Input.GetKeyDown(KeyCode.D) && lastKey != "D")
+        if (pressedD && lastKey != "D")
         {
             Step("D");
         }
 
         if (progressBar.value >= 1f)
         {
+            if (anxiety != null) anxiety.ReportGameplaySuccess();
             EndGame("SUCCESS!");
         }
         else if (staminaBar.value <= 0f)
         {
+            if (anxiety != null) anxiety.ReportGameplayMistake();
             EndGame("FAIL...");
         }
     }

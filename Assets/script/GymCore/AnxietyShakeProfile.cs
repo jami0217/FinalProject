@@ -6,9 +6,9 @@ namespace FinalProject.Gym.Core
     [Serializable]
     public sealed class AnxietyShakeProfile
     {
-        public float startThreshold = 30f;
-        public float highThreshold = 60f;
-        public float extremeThreshold = 80f;
+        public float startThreshold = 25f;
+        public float highThreshold = 50f;
+        public float extremeThreshold = 75f;
         public float tensePixels = 4f;
         public float highPixels = 10f;
         public float extremePixels = 18f;
@@ -19,9 +19,10 @@ namespace FinalProject.Gym.Core
         public AnxietyShakeProfile NormalizedCopy()
         {
             AnxietyShakeProfile p = (AnxietyShakeProfile)MemberwiseClone();
-            p.startThreshold = Clamp(p.startThreshold, 1f, 97f, 30f);
-            p.highThreshold = Clamp(p.highThreshold, p.startThreshold + 1f, 98f, 60f);
-            p.extremeThreshold = Clamp(p.extremeThreshold, p.highThreshold + 1f, 99f, 80f);
+            bool legacy = startThreshold == 30f && highThreshold == 60f && extremeThreshold == 80f;
+            p.startThreshold = Clamp(legacy ? 25f : startThreshold, 1f, 97f, 25f);
+            p.highThreshold = Clamp(legacy ? 50f : highThreshold, p.startThreshold + 1f, 98f, 50f);
+            p.extremeThreshold = Clamp(legacy ? 75f : extremeThreshold, p.highThreshold + 1f, 99f, 75f);
             p.pixelLimit = Clamp(p.pixelLimit, 0f, 60f, 32f);
             p.tensePixels = Clamp(p.tensePixels, 0f, p.pixelLimit, 4f);
             p.highPixels = Clamp(p.highPixels, p.tensePixels, p.pixelLimit, 10f);

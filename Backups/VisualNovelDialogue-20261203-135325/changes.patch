@@ -1,0 +1,2512 @@
+--- a/Assets/script/GymCore/AnxietyManager.cs
++++ b/Assets/script/GymCore/AnxietyManager.cs
+@@ -15,7 +15,7 @@
+         private AnxietyReflectionModel reflection;
+         private readonly HashSet<long> dialogueTokens = new HashSet<long>();
+         private long nextDialogueToken;
+-        private GymInnerThoughts presenter;
++        private MonoBehaviour presenter;
+         private ThoughtBubbleUI thoughtView;
+         private string presentedLine;
+         private int consecutiveMistakes;
+@@ -53,7 +53,8 @@
+             if (HoldValueForEditorTesting && !HasReflection) return;
+ #endif
+             GymGameBridge bridge = GymGameBridge.Instance;
+-            bool paused = applicationPaused || Time.timeScale <= 0f || (bridge != null && bridge.IsModal);
++            bool paused = applicationPaused || Time.timeScale <= 0f
++                || (bridge != null && (bridge.IsPaused || (bridge.IsModal && !ModalReflectionAllowed)));
+             bool minigame = bridge != null && bridge.IsMinigameActive;
+             float previous = Value;
+             if (HasReflection)
+@@ -89,23 +90,25 @@
+             FriendlyExchangeCompleted?.Invoke(SuccessfulExchanges);
+             return true;
+         }
+-        public void BindReflectionPresenter(GymInnerThoughts owner, ThoughtBubbleUI view)
++        private bool ModalReflectionAllowed => presenter != null && presenter.isActiveAndEnabled
++            && presenter is IAnxietyReflectionPresenter policy && policy.AllowModalReflection;
++        public void BindReflectionPresenter(MonoBehaviour owner, ThoughtBubbleUI view)
+         {
+             if (thoughtView != null && thoughtView != view) thoughtView.HideManaged(this);
+             presenter = owner; thoughtView = view; presentedLine = null;
+         }
+-        public void UnbindReflectionPresenter(GymInnerThoughts owner)
++        public void UnbindReflectionPresenter(MonoBehaviour owner)
+         {
+             if (presenter != owner) return;
+             if (thoughtView != null) thoughtView.HideManaged(this);
+             presenter = null; thoughtView = null; presentedLine = null;
+         }
+-        public void PresentReflection(GymInnerThoughts owner)
++        public void PresentReflection(MonoBehaviour owner)
+         {
+             if (presenter != owner || thoughtView == null) return;
+             GymGameBridge bridge = GymGameBridge.Instance;
+             if (Reflection.Phase == AnxietyReflectionPhase.Reflecting && !applicationPaused && thoughtView.CanDisplay
+-                && bridge != null && !bridge.IsModal && !bridge.IsMinigameActive)
++                && bridge != null && !bridge.IsPaused && (!bridge.IsModal || ModalReflectionAllowed) && !bridge.IsMinigameActive)
+             {
+                 thoughtView.ShowManaged(Reflection.CurrentLine, Reflection.VisibleCharacters, this);
+                 presentedLine = Reflection.CurrentLine;
+--- a/Assets/script/GymCore/AnxietyPhase2Models.cs
++++ b/Assets/script/GymCore/AnxietyPhase2Models.cs
+@@ -3,6 +3,11 @@
+ 
+ namespace FinalProject.Gym.Core
+ {
++    public interface IAnxietyReflectionPresenter
++    {
++        bool AllowModalReflection { get; }
++    }
++
+     [Serializable]
+     public sealed class AnxietyReflectionSettings
+     {
+--- a/Assets/script/GymCore/GymGameBridge.cs
++++ b/Assets/script/GymCore/GymGameBridge.cs
+@@ -19,6 +19,8 @@
+         [SerializeField] private bool createNpcSupportIfMissing = true;
+         [SerializeField, Range(0, 10)] private int veteranCount = 2;
+         [SerializeField] private NPCWander2D[] veteranCandidates;
++        [SerializeField, Tooltip("Optional looks for automatically registered veteran A, B, etc. Explicit NPC portraits/dialogue take precedence.")]
++        private NPCDialogueAppearance[] automaticDialogueAppearances = new NPCDialogueAppearance[0];
+         [SerializeField] private VeteranApproachSettings automaticVeteranSettings = new VeteranApproachSettings();
+         [SerializeField, Min(0.05f)] private float automaticVeteranSpeed = 0.8f;
+         [SerializeField, Min(1), Tooltip("Completed stations needed before automatic NPCs approach. Old values below one are treated as one.")]
+@@ -46,7 +48,8 @@
+         public GymVeteranNPC EncounterOwner { get; private set; }
+         public bool NPCUsesInteractionKey => Dialogue != null && Dialogue.ConsumesEquipmentInteraction;
+         public bool IsMinigameActive => Game != null && Game.IsMiniGameOpen;
+-        public bool IsDialogueOpen => Dialogue != null && Dialogue.IsDialogueOpen;
++        public bool IsDialogueOpen => (Dialogue != null && Dialogue.IsDialogueOpen)
++            || (VisualNovelDialogueCoordinator.Current != null && VisualNovelDialogueCoordinator.Current.OwnsContext(this));
+         public bool IsPaused => paused || Time.timeScale <= 0f;
+         public bool IsModal => IsPaused || IsDialogueOpen || (Progress != null && Progress.AllCompleted);
+         public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen;
+@@ -192,7 +195,10 @@
+         public void RegisterVeteran(GymVeteranNPC veteran)
+         {
+             if (veteran == null || veterans.Contains(veteran)) return;
+-            veteran.AssignAutomaticDisplayName(nextVeteranName++);
++            int ordinal = nextVeteranName++;
++            veteran.AssignAutomaticDisplayName(ordinal);
++            if (automaticDialogueAppearances != null && ordinal < automaticDialogueAppearances.Length)
++                veteran.AssignAutomaticDialogueAppearance(automaticDialogueAppearances[ordinal]);
+             veterans.Add(veteran);
+         }
+         public void UnregisterVeteran(GymVeteranNPC veteran) { ReleaseEncounter(veteran); veterans.Remove(veteran); }
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -43,6 +43,8 @@
+             { source = nearest; view.Show(line); }
+         }
+         public void ResetRound() { session.Reset(); session.ActivateStone(false); source = null; if (view != null) view.Hide(); }
++        public void RestoreReflectionPresenter()
++        { if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
+         private void OnDisable()
+         {
+             if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
+--- a/Assets/script/GymCore/GymVeteranNPC.cs
++++ b/Assets/script/GymCore/GymVeteranNPC.cs
+@@ -13,6 +13,11 @@
+         [SerializeField] private Vector3 dialogueOffset = new Vector3(0f, 0.25f, 0f);
+         [SerializeField, TextArea(1, 4), Tooltip("Optional NPC-specific lines. Empty uses the existing dialogue controller pool.")]
+         private string[] friendlyDialogueLines = new string[0];
++        [Header("Visual Novel")]
++        [SerializeField] private Sprite dialoguePortrait;
++        [SerializeField] private NPCDialogueExpression[] dialogueExpressions = new NPCDialogueExpression[0];
++        [SerializeField] private VisualNovelDialogueData visualNovelDialogue;
++        private NPCDialogueAppearance automaticAppearance;
+         [SerializeField] private VeteranApproachSettings settings = new VeteranApproachSettings();
+         [SerializeField, Min(0.05f)] private float approachSpeed = 0.8f;
+         [SerializeField] private Collider2D walkableArea;
+@@ -37,6 +42,30 @@
+             ? displayName.Trim() : automaticDisplayName ?? "健身老手";
+         public Vector3 DialogueOffset => dialogueOffset;
+         public System.Collections.Generic.IReadOnlyList<string> FriendlyDialogueLines => friendlyDialogueLines;
++        public VisualNovelDialogueData VisualNovelDialogue => visualNovelDialogue != null ? visualNovelDialogue : automaticAppearance?.dialogue;
++        public Color PortraitPlaceholderColor => Color.HSVToRGB(Mathf.Repeat(GetInstanceID() * 0.173f, 1f), 0.3f, 0.8f);
++        public Sprite PortraitForExpression(string expression)
++        {
++            Sprite Find(NPCDialogueExpression[] options)
++            {
++                if (options != null) foreach (NPCDialogueExpression item in options)
++                    if (item != null && item.portrait != null && string.Equals(item.expression, expression, System.StringComparison.OrdinalIgnoreCase)) return item.portrait;
++                return null;
++            }
++            Sprite result = Find(dialogueExpressions);
++            if (result != null) return result;
++            if (dialoguePortrait != null) return dialoguePortrait;
++            result = Find(automaticAppearance?.expressions);
++            if (result != null) return result;
++            if (automaticAppearance?.portrait != null) return automaticAppearance.portrait;
++            return VisualNovelDialogue != null ? VisualNovelDialogue.defaultPortrait : null;
++        }
++        public void AssignAutomaticDialogueAppearance(NPCDialogueAppearance appearance)
++        {
++            if (automaticAppearance != null || appearance == null) return;
++            automaticAppearance = appearance;
++            if (!string.IsNullOrWhiteSpace(appearance.displayName)) automaticDisplayName = appearance.displayName.Trim();
++        }
+         public Vector3 DialogueHeadPosition
+         {
+             get
+--- a/Assets/script/GymCore/NPCDialogueController.cs
++++ b/Assets/script/GymCore/NPCDialogueController.cs
+@@ -1,6 +1,5 @@
+ using System.Collections.Generic;
+ using UnityEngine;
+-using UnityEngine.EventSystems;
+ using UnityEngine.InputSystem;
+ 
+ namespace FinalProject.Gym.Core
+@@ -11,6 +10,7 @@
+         [SerializeField] private Key talkKey = Key.E;
+         [SerializeField] private Key ignoreKey = Key.Q;
+         [SerializeField, HideInInspector] private int keyBindingVersion;
++        [SerializeField] private string dialogueScenePath = VisualNovelDialogueCoordinator.DefaultScenePath;
+         [SerializeField, TextArea(1, 3)] private string[] friendlyLines =
+         { "請問可以共用器材嗎？", "你的健身服真好看！", "你剛開始練嗎？不用急，慢慢來就好。" };
+         [SerializeField, TextArea(1, 3)] private string[] progressLines =
+@@ -18,91 +18,87 @@
+         private GymGameBridge bridge;
+         private GymCoreUI ui;
+         private NPCOverheadDialogueView overhead;
+-        private GymVeteranNPC current;
+-        private GymVeteranNPC speaker;
+-        private GameObject previousSelection;
+-        private int openingFrame;
++        private GymVeteranNPC current, speaker;
+         private long interactionToken;
+         private string lastLine;
+         private readonly NPCInteractionInputGate inputGate = new NPCInteractionInputGate();
++        private readonly System.Random random = new System.Random();
+         private bool ready;
+-        private readonly System.Random random = new System.Random();
+         public bool IsDialogueOpen { get; private set; }
+         public GymVeteranNPC CurrentSpeaker => speaker;
+         public event System.Action<long> FriendlyDialogueCompleted;
+-        // This is queried before equipment input, including the frame that closes a conversation.
+         public bool ConsumesEquipmentInteraction => isActiveAndEnabled && ready && bridge != null
+-            && inputGate.ReservesEquipment(Time.frameCount, IsDialogueOpen,
+-                ui != null && ui.isActiveAndEnabled && overhead != null && overhead.IsReady
+-                    && (talkKey == Key.E || ignoreKey == Key.E) && !bridge.IsModal && !bridge.IsMinigameActive
+-                    && bridge.NearestWaitingVeteran != null);
++            && inputGate.ReservesEquipment(Time.frameCount, IsDialogueOpen || bridge.IsDialogueOpen,
++                ui != null && ui.isActiveAndEnabled && (talkKey == Key.E || ignoreKey == Key.E)
++                    && !bridge.IsModal && !bridge.IsMinigameActive && bridge.NearestWaitingVeteran != null);
+ 
+         public void Bind(GymGameBridge context, GymCoreUI view)
+         {
+-            Cancel(); Unsubscribe();
+-            UpgradeKeyBindings();
+-            bridge = context; ui = view;
+-            overhead = ui != null ? ui.overheadDialogue : null;
+-            if (ui == null || ui.talkButton == null || ui.ignoreButton == null || ui.dialogueCloseButton == null
+-                || ui.choicePanel == null || ui.choiceText == null || overhead == null
+-                || overhead.gameObject != ui.gameObject || !overhead.IsBound)
+-            { Debug.LogWarning("Dialogue UI references are incomplete. Connect GymCoreUI; its overhead view is prepared automatically during Play.", this); return; }
+-            ui.talkButton.onClick.AddListener(Talk);
+-            ui.ignoreButton.onClick.AddListener(Ignore);
+-            ui.dialogueCloseButton.onClick.AddListener(Continue);
++            Cancel(); Unsubscribe(); UpgradeKeyBindings();
++            bridge = context; ui = view; overhead = ui != null ? ui.overheadDialogue : null;
++            if (ui == null || ui.talkButton == null || ui.ignoreButton == null || ui.choicePanel == null || ui.choiceText == null)
++            { Debug.LogWarning("NPC invitation UI needs Choice Panel/Text and Talk/Ignore buttons on the existing GymCoreCanvas.", this); return; }
++            ui.talkButton.onClick.AddListener(Talk); ui.ignoreButton.onClick.AddListener(Ignore);
+             ready = true;
+             TMPro.TMP_Text talkLabel = ui.talkButton.GetComponentInChildren<TMPro.TMP_Text>();
+             TMPro.TMP_Text ignoreLabel = ui.ignoreButton.GetComponentInChildren<TMPro.TMP_Text>();
+             if (talkLabel != null) talkLabel.text = $"搭話 [{talkKey}]";
+             if (ignoreLabel != null) ignoreLabel.text = $"婉拒 [{ignoreKey}]";
+         }
+-
+         private void Update()
+         {
+-            if (!ready || bridge == null || !bridge.isActiveAndEnabled || ui == null) return;
+-            if (!ui.isActiveAndEnabled) { Close(false); return; }
+-            if (overhead == null || !overhead.IsReady) { Close(false); ClearCandidate(); return; }
+-            Keyboard keyboard = Keyboard.current;
+-            if (IsDialogueOpen)
+-            {
+-                if (speaker == null || !speaker.isActiveAndEnabled || bridge.IsMinigameActive
+-                    || overhead == null || !overhead.IsReady || overhead.Speaker != speaker) { Close(false); return; }
+-                if (bridge.IsPaused) return;
+-                if (Time.frameCount != openingFrame)
+-                {
+-                    if (Pressed(keyboard, Key.Escape) || Pressed(keyboard, ignoreKey))
+-                    { inputGate.Consume(Time.frameCount); Close(false); }
+-                    else if (Pressed(keyboard, talkKey)) { inputGate.Consume(Time.frameCount); Continue(); }
+-                }
+-                return;
+-            }
+-            if (bridge.IsModal || bridge.IsMinigameActive)
+-            { ClearCandidate(); return; }
++            if (!ready || bridge == null || !bridge.isActiveAndEnabled || ui == null || IsDialogueOpen) return;
++            if (!ui.isActiveAndEnabled || bridge.IsModal || bridge.IsMinigameActive) { ClearCandidate(); return; }
+             current = bridge.NearestWaitingVeteran;
+             ui.choicePanel.SetActive(current != null);
+-            overhead.SetCandidate(current);
++            if (overhead != null) overhead.SetCandidate(current);
+             if (current == null) return;
+             ui.choiceText.text = $"{current.DisplayName}想和你搭話。\n要和對方聊聊嗎？\n[{talkKey}] 搭話　[{ignoreKey}] 婉拒";
++            Keyboard keyboard = Keyboard.current;
+             if (Pressed(keyboard, talkKey)) Talk();
+             else if (Pressed(keyboard, ignoreKey)) Ignore();
+         }
+-
+         private void Talk()
+         {
+-            if (!ready || bridge == null || bridge.IsModal || bridge.IsMinigameActive || current == null) return;
+-            GymVeteranNPC selected = current; // Capture the owner once; nearby NPC changes never replace a speaker.
+-            if (!selected.BeginTalk()) return;
++            if (!ready || bridge == null || bridge.IsModal || bridge.IsMinigameActive || current == null || !current.BeginTalk()) return;
++            speaker = current; IsDialogueOpen = true;
+             inputGate.Consume(Time.frameCount);
+-            if (!overhead.ShowConversation(selected, NextFriendlyLine(selected), talkKey.ToString(), ignoreKey.ToString()))
+-            { selected.Dismiss(); return; }
+             interactionToken = bridge.Anxiety != null ? bridge.Anxiety.AllocateDialogueToken() : 0L;
+-            speaker = selected; current = null;
+-            IsDialogueOpen = true;
+-            openingFrame = Time.frameCount;
+-            ui.choicePanel.SetActive(false);
+-            previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+-            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+-            bridge.RefreshInteractionLock();
++            VisualNovelDialogueData data = speaker.VisualNovelDialogue;
++            List<VisualNovelDialogueEntry> entries = new List<VisualNovelDialogueEntry>();
++            if (data != null && data.entries != null) foreach (VisualNovelDialogueEntry line in data.entries)
++                if (line != null && !string.IsNullOrWhiteSpace(line.text)) entries.Add(new VisualNovelDialogueEntry
++                { speaker = line.speaker, expression = line.expression, text = Expand(line.text) });
++            if (entries.Count == 0) entries.Add(new VisualNovelDialogueEntry { text = NextFriendlyLine(speaker) });
++            VisualNovelDialogueRequest request = new VisualNovelDialogueRequest
++            {
++                owner = this, bridge = bridge, npc = speaker, npcName = speaker.DisplayName,
++                playerName = bridge.Player != null ? bridge.Player.playerName : "我", data = data,
++                entries = entries.ToArray(), scenePath = dialogueScenePath
++            };
++            ClearCandidate();
++            VisualNovelDialogueCoordinator coordinator = VisualNovelDialogueCoordinator.EnsureOn(bridge.Game);
++            if (!coordinator.TryBegin(request)) EndSceneDialogue();
++        }
++        internal bool CommitSceneFriendlyDialogue()
++        {
++            if (!IsDialogueOpen || interactionToken <= 0L || speaker == null || !speaker.isActiveAndEnabled || bridge == null || bridge.Anxiety == null) return false;
++            int before = bridge.Anxiety.SuccessfulExchanges;
++            FriendlyDialogueCompleted?.Invoke(interactionToken);
++            bool accepted = bridge.Anxiety.SuccessfulExchanges == before + 1;
++            if (accepted) interactionToken = 0L;
++            return accepted;
++        }
++        public void EndSceneDialogue()
++        {
++            if (!IsDialogueOpen) return;
++            inputGate.Consume(Time.frameCount); IsDialogueOpen = false;
++            if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.CancelDialogueToken(interactionToken);
++            interactionToken = 0L;
++            if (speaker != null) speaker.Dismiss();
++            speaker = null; ClearCandidate();
++            if (overhead != null) overhead.HideConversation();
++            if (bridge != null && bridge.isActiveAndEnabled) bridge.RefreshInteractionLock();
+         }
+         private void Ignore()
+         {
+@@ -111,42 +107,21 @@
+             if (current != null) current.Dismiss();
+             ClearCandidate();
+         }
+-        private void Continue()
++        public void Cancel()
+         {
+-            if (!IsDialogueOpen || bridge == null || bridge.IsPaused || Time.frameCount == openingFrame) return;
+-            if (overhead == null || !overhead.HasPresentedCurrentPage) return;
+-            inputGate.Consume(Time.frameCount);
+-            if (overhead != null && overhead.AdvancePage()) return;
+-            Finish();
++            VisualNovelDialogueCoordinator coordinator = VisualNovelDialogueCoordinator.Current;
++            if (coordinator != null && coordinator.IsBusy) coordinator.CancelFor(this);
++            else EndSceneDialogue();
++            ClearCandidate();
+         }
+-        private void Finish() { if (bridge != null && !bridge.IsPaused) Close(true); }
+-        public void Cancel() { Close(false); ClearCandidate(); }
+         private void ClearCandidate()
+         {
++            current = null;
+             if (ui != null && ui.choicePanel != null) ui.choicePanel.SetActive(false);
+-            current = null;
+             if (overhead != null) overhead.SetCandidate(null);
+         }
+-        private void Close(bool friendlyCompleted)
+-        {
+-            if (!IsDialogueOpen) return;
+-            GymVeteranNPC closingSpeaker = speaker;
+-            bool completed = friendlyCompleted && closingSpeaker != null && closingSpeaker.isActiveAndEnabled
+-                && overhead != null && overhead.Speaker == closingSpeaker && overhead.HasPresentedCurrentPage;
+-            long token = interactionToken; interactionToken = 0L;
+-            inputGate.Consume(Time.frameCount);
+-            IsDialogueOpen = false; speaker = null;
+-            ClearCandidate();
+-            if (overhead != null) overhead.HideConversation();
+-            if (ui != null && ui.dialoguePanel != null) ui.dialoguePanel.SetActive(false);
+-            if (closingSpeaker != null) closingSpeaker.Dismiss();
+-            if (completed) FriendlyDialogueCompleted?.Invoke(token);
+-            else if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.CancelDialogueToken(token);
+-            if (EventSystem.current != null)
+-                EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy ? previousSelection : null);
+-            previousSelection = null;
+-            if (bridge != null) bridge.RefreshInteractionLock();
+-        }
++        private string Expand(string line) => line.Replace("{completed}", (bridge.Progress != null ? bridge.Progress.CompletedCount : 0).ToString())
++            .Replace("{total}", (bridge.Progress != null ? bridge.Progress.TotalCount : 5).ToString());
+         private string NextFriendlyLine(GymVeteranNPC owner)
+         {
+             List<string> options = new List<string>();
+@@ -155,13 +130,11 @@
+             if (options.Count == 0) AddLines(friendlyLines);
+             if (options.Count > 1) options.RemoveAll(line => line == lastLine);
+             lastLine = options.Count > 0 ? options[random.Next(options.Count)] : "不用急，慢慢來就好。";
+-            return lastLine.Replace("{completed}", (bridge.Progress != null ? bridge.Progress.CompletedCount : 0).ToString())
+-                .Replace("{total}", (bridge.Progress != null ? bridge.Progress.TotalCount : 5).ToString());
++            return Expand(lastLine);
+             void AddLines(IReadOnlyList<string> lines)
+             {
+                 if (lines == null) return;
+-                foreach (string line in lines)
+-                    if (!string.IsNullOrWhiteSpace(line) && !options.Contains(line)) options.Add(line);
++                foreach (string line in lines) if (!string.IsNullOrWhiteSpace(line) && !options.Contains(line)) options.Add(line);
+             }
+         }
+         private static bool Pressed(Keyboard keyboard, Key key) => keyboard != null && key != Key.None && keyboard[key].wasPressedThisFrame;
+@@ -171,19 +144,15 @@
+             if (ui == null) return;
+             if (ui.talkButton != null) ui.talkButton.onClick.RemoveListener(Talk);
+             if (ui.ignoreButton != null) ui.ignoreButton.onClick.RemoveListener(Ignore);
+-            if (ui.dialogueCloseButton != null) ui.dialogueCloseButton.onClick.RemoveListener(Continue);
+         }
+         private void OnDisable() { Cancel(); Unsubscribe(); }
+         private void OnEnable() { if (Application.isPlaying && bridge != null && ui != null) Bind(bridge, ui); }
+         private void UpgradeKeyBindings()
+         {
+-            // Migrate the saved F/G pair without rewriting existing scenes or custom key choices.
+-            if (keyBindingVersion < 2 && talkKey == Key.F && ignoreKey == Key.G)
+-            { talkKey = Key.E; ignoreKey = Key.Q; }
++            if (keyBindingVersion < 2 && talkKey == Key.F && ignoreKey == Key.G) { talkKey = Key.E; ignoreKey = Key.Q; }
+             keyBindingVersion = 2;
+             if (talkKey == Key.None || talkKey == Key.Escape) talkKey = Key.E;
+-            if (ignoreKey == Key.None || ignoreKey == Key.Escape || ignoreKey == talkKey)
+-                ignoreKey = talkKey != Key.Q ? Key.Q : Key.E;
++            if (ignoreKey == Key.None || ignoreKey == Key.Escape || ignoreKey == talkKey) ignoreKey = talkKey != Key.Q ? Key.Q : Key.E;
+         }
+         private void OnValidate() { UpgradeKeyBindings(); }
+     }
+--- a/Docs/AnxietyPhase2Setup.md
++++ b/Docs/AnxietyPhase2Setup.md
+@@ -1,4 +1,6 @@
+ # 第二階段焦慮系統 2.0：反思、漸降與器材回饋
++
++> 後續已接上獨立 DialogueScene：反思與漸降在對話 Scene 完成後才返回 gym。數值、句庫及器材效果保留；目前對話流程與驗收請先看 [視覺小說對話說明](VisualNovelDialogueSceneSetup.md)。以下為第二階段原始紀錄。
+ 
+ 已完整閱讀根目錄 `Unity2D_Anxiety_Phase2_Codex.cmd`，只當作需求文字，沒有執行命令。修改前快照：`Backups/AnxietyPhase2-20261203-035650/`，含 176 個檔案及 `sha256-before.json`。
+ 
+--- a/Docs/NPCInteraction2Setup.md
++++ b/Docs/NPCInteraction2Setup.md
+@@ -1,4 +1,6 @@
+ # NPC 互動系統 2.0：Inspector 與驗收
++
++> 後續正式對話已改為獨立 DialogueScene，邀請與 FSM 保留。目前設定／驗收請先看 [視覺小說對話說明](VisualNovelDialogueSceneSetup.md)。以下保留原階段紀錄。
+ 
+ > 焦慮第二階段請讀 [反思、漸降與器材回饋](AnxietyPhase2Setup.md)。友善完成已改成先反思，再逐漸降低焦慮。
+ 
+--- a/Docs/NPCUIReferencesSetup.md
++++ b/Docs/NPCUIReferencesSetup.md
+@@ -1,4 +1,6 @@
+ # NPC 頭頂 UI：引用、初始化與驗收
++
++> 後續正式對話改用獨立 DialogueScene，原頭頂 UI 引用保留相容。新增 Scene／立繪設定請看 [視覺小說對話說明](VisualNovelDialogueSceneSetup.md)，以下保留原引用修復紀錄。
+ 
+ > 新的對話後反思及焦慮漸降請見 [第二階段設定](AnxietyPhase2Setup.md)；不需重建這份文件已接好的 UI。
+ 
+--- a/ProjectSettings/EditorBuildSettings.asset
++++ b/ProjectSettings/EditorBuildSettings.asset
+@@ -8,6 +8,9 @@
+   - enabled: 1
+     path: Assets/Scenes/gym.unity
+     guid: 8c9cfa26abfee488c85f1582747f6a02
++  - enabled: 1
++    path: Assets/Scenes/DialogueScene.unity
++    guid: e69bb366e5b24af5af3fea69f6a991fa
+   m_configObjects:
+     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
+   m_UseUCBPForAssetBundles: 0
+--- a/Tests/verify_chinese_font.py
++++ b/Tests/verify_chinese_font.py
+@@ -53,11 +53,11 @@
+     return index >= 0 and code <= groups[index][1] and groups[index][2] + code - groups[index][0] != 0
+ 
+ characters = set("繁體中文深蹲焦慮器材對話")
+-for path in list((assets / "script").rglob("*.cs")) + list((assets / "Scenes").glob("*.unity")):
++for path in list((assets / "script").rglob("*.cs")) + list((assets / "Scenes").glob("*.unity")) + list((assets / "Dialogue").glob("*.asset")):
+     text = path.read_text()
+     if path.suffix == ".unity":
+         text += "".join(chr(int(code, 16)) for code in re.findall(r"\\u([0-9a-fA-F]{4})", text))
+     characters.update(c for c in text if "\u3400" <= c <= "\u9fff" or "\uf900" <= c <= "\ufaff")
+ missing = sorted(c for c in characters if not has_glyph(c))
+ assert not missing, "Missing CJK glyphs: " + "".join(missing)
+-print(f"PASS: bundled font covers {len(characters)} CJK characters used by the scripts/scenes; Resources references and included font data are valid.")
++print(f"PASS: bundled font covers {len(characters)} CJK characters used by the scripts/scenes/dialogue assets; Resources references and included font data are valid.")
+--- /dev/null
++++ b/Assets/Dialogue.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: f66d69fc53b34d8194e4c7cd0553be52
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Dialogue/NPC_A.asset
+@@ -0,0 +1,23 @@
++%YAML 1.1
++%TAG !u! tag:unity3d.com,2011:
++--- !u!114 &11400000
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 0}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: 2d3fd44ec53c42688da236202c9fb345, type: 3}
++  m_Name: NPC_A
++  m_EditorClassIdentifier: 
++  gymBackground: {fileID: 0}
++  defaultPortrait: {fileID: 0}
++  playerPortrait: {fileID: 0}
++  entries:
++  - speaker: 0
++    expression: friendly
++    text: "你剛才的訓練很認真，別急，慢慢來就好。"
++  friendlyReply: "謝謝你的鼓勵，我會繼續練習。"
++  declineReply: "沒問題，祝你訓練順利。"
+--- /dev/null
++++ b/Assets/Dialogue/NPC_A.asset.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: be59a54a092243bb9ef504f58e4a4793
++NativeFormatImporter:
++  externalObjects: {}
++  mainObjectFileID: 11400000
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Dialogue/NPC_B.asset
+@@ -0,0 +1,23 @@
++%YAML 1.1
++%TAG !u! tag:unity3d.com,2011:
++--- !u!114 &11400000
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 0}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: 2d3fd44ec53c42688da236202c9fb345, type: 3}
++  m_Name: NPC_B
++  m_EditorClassIdentifier: 
++  gymBackground: {fileID: 0}
++  defaultPortrait: {fileID: 0}
++  playerPortrait: {fileID: 0}
++  entries:
++  - speaker: 0
++    expression: friendly
++    text: "每個人都是從新手開始，需要休息就休息。"
++  friendlyReply: "謝謝你的鼓勵，我會繼續練習。"
++  declineReply: "沒問題，祝你訓練順利。"
+--- /dev/null
++++ b/Assets/Dialogue/NPC_B.asset.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 287d178022454f9382e3d1f420dd404d
++NativeFormatImporter:
++  externalObjects: {}
++  mainObjectFileID: 11400000
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Editor/VisualNovelDialogueChecks.cs
+@@ -0,0 +1,90 @@
++using System;
++using System.Linq;
++using FinalProject.Gym.Core;
++using TMPro;
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++// Runs on throwaway objects only; never opens, saves or modifies gym/DialogueScene.
++public static class VisualNovelDialogueChecks
++{
++    private const string Menu = "Tools/Gym/Visual Novel/Check Layout and UI";
++    [MenuItem(Menu)]
++    public static void Run()
++    {
++        Scene original = SceneManager.GetActiveScene();
++        Scene temporary = default;
++        try
++        {
++            temporary = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
++            SceneManager.SetActiveScene(temporary);
++            GameObject root = new GameObject("DialogueCanvasCheck", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
++            VisualNovelDialogueView view = root.AddComponent<VisualNovelDialogueView>();
++            Require(view.EnsureUI(), "UI factory could not bind its required references.");
++            int[] objects = view.GetComponentsInChildren<Component>(true).Select(item => item.GetInstanceID()).OrderBy(id => id).ToArray();
++            Require(view.EnsureUI(), "A repeated repair failed.");
++            Require(objects.SequenceEqual(view.GetComponentsInChildren<Component>(true).Select(item => item.GetInstanceID()).OrderBy(id => id)),
++                "A repeated repair duplicated UI or components.");
++            Require(root.GetComponentsInChildren<Canvas>(true).Length == 1, "The dialogue UI should have exactly one Canvas.");
++            Require(view.dialogueCanvas.renderMode == RenderMode.ScreenSpaceOverlay, "Text must be independent of the shaken gameplay camera.");
++            Require(view.dialogueText.font != null && ChineseFontProvider.SourceFont != null, "Bundled Chinese font configuration is missing.");
++            view.ShowEditorPreview();
++            Require(view.npcPanel.activeSelf && !view.reflectionPanel.activeSelf && view.choicePanel.activeSelf, "NPC choices and reflection text must not be active together.");
++            // Use the same logical dimensions as CanvasScaler's 1280x720, match=0.5.
++            // A world-space test canvas avoids changing the user's Game View resolution.
++            root.GetComponent<CanvasScaler>().enabled = false;
++            view.dialogueCanvas.renderMode = RenderMode.WorldSpace;
++            RectTransform canvas = (RectTransform)root.transform;
++            foreach (Vector2 resolution in new[] { new Vector2(1280f, 720f), new Vector2(1280f, 800f) })
++            {
++                float scale = Mathf.Sqrt(resolution.x / 1280f * resolution.y / 720f);
++                canvas.sizeDelta = resolution / scale;
++                Canvas.ForceUpdateCanvases();
++                Rect panel = Box((RectTransform)view.npcPanel.transform, canvas);
++                float proportion = panel.height / canvas.rect.height;
++                Require(proportion >= 0.25f && proportion <= 0.35f, "Textbox must occupy the bottom 25-35 percent.");
++                Require(Box(view.portrait.rectTransform, canvas).yMin > panel.yMax, "The portrait overlaps the textbox.");
++                Rect text = Box(view.dialogueText.rectTransform, canvas);
++                Require(!text.Overlaps(Box(view.speakerName.rectTransform, canvas)), "Speaker name overlaps dialogue.");
++                Require(!text.Overlaps(Box((RectTransform)view.choicePanel.transform, canvas)), "Choices overlap dialogue.");
++                Require(!text.Overlaps(Box(view.continueHint.rectTransform, canvas)), "Continue hint overlaps dialogue.");
++                foreach (TMP_Text label in view.choicePanel.GetComponentsInChildren<TMP_Text>(true))
++                {
++                    label.ForceMeshUpdate(true, true);
++                    Require(!label.isTextOverflowing, "A reply button label is clipped at " + resolution);
++                }
++                // Native TMP page layout must handle long data without clipping the bottom.
++                view.dialogueText.text = string.Concat(Enumerable.Repeat("今天的訓練很認真，別急，慢慢來就好。", 30));
++                view.dialogueText.maxVisibleCharacters = int.MaxValue;
++                view.dialogueText.ForceMeshUpdate(true, true);
++                Require(view.dialogueText.textInfo.pageCount > 1, "Long dialogue must paginate at " + resolution);
++            }
++            // Misassigned Inspector references must fail before mutating another hierarchy.
++            GameObject foreign = new GameObject("ForeignUI", typeof(RectTransform), typeof(TextMeshProUGUI));
++            int before = foreign.GetComponentsInChildren<Component>(true).Length;
++            view.speakerName = foreign.GetComponent<TMP_Text>();
++            Require(!view.EnsureUI() && foreign.GetComponentsInChildren<Component>(true).Length == before,
++                "Foreign UI references must be rejected without creating or changing UI there.");
++            Debug.Log("PASS: Dialogue UI 重複初始化不增加物件；16:9／16:10 幾何、按鈕文字、TMP 分頁與引用防護通過。"
++                + "此檢查未儲存任何 Scene；實際立繪、Scene 切換及 Game View 請依說明驗收。");
++        }
++        catch (Exception error) { Debug.LogException(error); }
++        finally
++        {
++            if (original.IsValid() && original.isLoaded) SceneManager.SetActiveScene(original);
++            if (temporary.IsValid() && temporary.isLoaded) EditorSceneManager.CloseScene(temporary, true);
++        }
++    }
++    [MenuItem(Menu, true)]
++    private static bool CanRun() => !EditorApplication.isPlayingOrWillChangePlaymode && PrefabStageUtility.GetCurrentPrefabStage() == null;
++    private static Rect Box(RectTransform rect, RectTransform root)
++    {
++        Vector3[] corners = new Vector3[4]; rect.GetWorldCorners(corners);
++        Vector3 min = root.InverseTransformPoint(corners[0]), max = root.InverseTransformPoint(corners[2]);
++        return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
++    }
++    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
++}
+--- /dev/null
++++ b/Assets/Editor/VisualNovelDialogueChecks.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 908f9c9ed8d94fb59c73e3f4eb1ac93a
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Editor/VisualNovelDialogueMenu.cs
+@@ -0,0 +1,122 @@
++using System;
++using System.Collections.Generic;
++using System.IO;
++using System.Linq;
++using FinalProject.Gym.Core;
++using UnityEditor;
++using UnityEditor.Build.Profile;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++using Object = UnityEngine.Object;
++
++public static class VisualNovelDialogueMenu
++{
++    private const string Menu = "Tools/Gym/Visual Novel/Create or Repair DialogueScene";
++    private const string GymPath = "Assets/Scenes/gym.unity";
++    [MenuItem(Menu)]
++    public static void CreateOrRepair()
++    {
++        Scene original = SceneManager.GetActiveScene();
++        Scene dialogue = default;
++        bool opened = false;
++        int group = -1;
++        try
++        {
++            string backup = Backup();
++            string path = VisualNovelDialogueCoordinator.DefaultScenePath;
++            if (File.Exists(path)) AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
++            dialogue = SceneManager.GetSceneByPath(path);
++            if (!dialogue.IsValid() || !dialogue.isLoaded)
++            {
++                dialogue = File.Exists(path) ? EditorSceneManager.OpenScene(path, OpenSceneMode.Additive)
++                    : EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
++                opened = true;
++            }
++            SceneManager.SetActiveScene(dialogue);
++            List<VisualNovelDialogueView> views = dialogue.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<VisualNovelDialogueView>(true)).ToList();
++            if (views.Count > 1) throw new InvalidOperationException("DialogueScene 有多份顯示元件，工具不會刪除它們；請先保留一份。");
++            Undo.IncrementCurrentGroup(); group = Undo.GetCurrentGroup(); Undo.SetCurrentGroupName("Repair Visual Novel DialogueScene");
++            VisualNovelDialogueView view;
++            if (views.Count == 1) view = views[0];
++            else
++            {
++                Canvas[] canvases = dialogue.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Canvas>(true)).ToArray();
++                if (canvases.Length > 1) throw new InvalidOperationException("有多個 Canvas，請先指定唯一對話 Canvas；未另建重複 Canvas。");
++                GameObject root = canvases.Length == 1 ? canvases[0].gameObject
++                    : new GameObject("DialogueCanvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
++                if (canvases.Length == 0) Undo.RegisterCreatedObjectUndo(root, "Create DialogueCanvas");
++                view = Undo.AddComponent<VisualNovelDialogueView>(root);
++            }
++            Undo.RegisterFullObjectHierarchyUndo(view.gameObject, "Repair DialogueScene UI");
++            HashSet<GameObject> beforeObjects = new HashSet<GameObject>(view.GetComponentsInChildren<Transform>(true).Select(t => t.gameObject));
++            HashSet<Component> beforeComponents = new HashSet<Component>(view.GetComponentsInChildren<Component>(true));
++            if (!view.EnsureUI()) throw new InvalidOperationException("UI 引用不完整或指向其他 Scene；請查看 Console，未改寫 gym。");
++            view.ShowEditorPreview();
++            foreach (Transform child in view.GetComponentsInChildren<Transform>(true))
++                if (!beforeObjects.Contains(child.gameObject) && (child.parent == null || beforeObjects.Contains(child.parent.gameObject)))
++                    Undo.RegisterCreatedObjectUndo(child.gameObject, "Create missing dialogue UI");
++            foreach (Component component in view.GetComponentsInChildren<Component>(true))
++                if (!beforeComponents.Contains(component) && beforeObjects.Contains(component.gameObject))
++                    Undo.RegisterCreatedObjectUndo(component, "Create missing dialogue component");
++            EditorUtility.SetDirty(view);
++            EditorSceneManager.MarkSceneDirty(dialogue);
++            if (!EditorSceneManager.SaveScene(dialogue, path)) throw new IOException("DialogueScene 無法儲存；修改前備份在 " + backup);
++            EnsureBuildScenes();
++            Undo.FlushUndoRecordObjects(); Undo.CollapseUndoOperations(group);
++            Selection.activeGameObject = view.gameObject;
++            Debug.Log("DialogueScene 已建立／補接，僅儲存 DialogueScene；gym 與器材 Scene 未儲存或重建。\n"
++                + "已將 gym 與 DialogueScene 加入目前使用的 Build Scenes，保留其餘清單順序。\n備份：" + backup, view);
++        }
++        catch (Exception error)
++        {
++            if (group >= 0) { Undo.FlushUndoRecordObjects(); Undo.RevertAllDownToGroup(group); }
++            Debug.LogError("DialogueScene 設定未完成：" + error.Message + "。原 gym 未覆寫；請查看備份與 Scene 狀態。");
++        }
++        finally
++        {
++            if (original.IsValid() && original.isLoaded) SceneManager.SetActiveScene(original);
++            if (opened && dialogue.IsValid() && dialogue.isLoaded) EditorSceneManager.CloseScene(dialogue, true);
++            if (opened) Selection.activeObject = AssetDatabase.LoadAssetAtPath<SceneAsset>(VisualNovelDialogueCoordinator.DefaultScenePath);
++        }
++    }
++    [MenuItem(Menu, true)]
++    private static bool CanCreate() => !EditorApplication.isPlayingOrWillChangePlaymode && PrefabStageUtility.GetCurrentPrefabStage() == null;
++
++    private static void EnsureBuildScenes()
++    {
++        List<EditorBuildSettingsScene> scenes = EditorBuildSettings.scenes.Select(scene => new EditorBuildSettingsScene(scene.path, scene.enabled)).ToList();
++        foreach (string path in new[] { GymPath, VisualNovelDialogueCoordinator.DefaultScenePath })
++        {
++            EditorBuildSettingsScene existing = scenes.Find(scene => scene.path == path);
++            if (existing == null) scenes.Add(new EditorBuildSettingsScene(path, true)); else existing.enabled = true;
++        }
++        BuildProfile profile = BuildProfile.GetActiveBuildProfile();
++        if (profile != null && profile.overrideGlobalScenes)
++        {
++            Undo.RecordObject(profile, "Add DialogueScene to active Build Profile"); profile.scenes = scenes.ToArray();
++            EditorUtility.SetDirty(profile); AssetDatabase.SaveAssetIfDirty(profile);
++        }
++        else EditorBuildSettings.globalScenes = scenes.ToArray();
++    }
++    private static string Backup()
++    {
++        string root = "Backups/DialogueSceneSetup-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + "-UTC";
++        Directory.CreateDirectory(root);
++        List<string> files = new List<string> { GymPath, VisualNovelDialogueCoordinator.DefaultScenePath, "ProjectSettings/EditorBuildSettings.asset" };
++        BuildProfile profile = BuildProfile.GetActiveBuildProfile();
++        if (profile != null) files.Add(AssetDatabase.GetAssetPath(profile));
++        foreach (string path in files)
++        {
++            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
++            string copy = Path.Combine(root, path); Directory.CreateDirectory(Path.GetDirectoryName(copy)); File.Copy(path, copy, false);
++            if (File.Exists(path + ".meta")) File.Copy(path + ".meta", copy + ".meta", false);
++            Scene loaded = SceneManager.GetSceneByPath(path);
++            if (path.EndsWith(".unity") && loaded.IsValid() && loaded.isLoaded)
++                if (!EditorSceneManager.SaveScene(loaded, Path.Combine(root, "InEditor-" + Path.GetFileName(path)), true))
++                    throw new IOException("編輯中的 Scene 備份失敗，停止設定。");
++        }
++        return Path.GetFullPath(root);
++    }
++}
+--- /dev/null
++++ b/Assets/Editor/VisualNovelDialogueMenu.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 9372960276f9547b9b3e6bc3902543b8
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Scenes/DialogueScene.unity
+@@ -0,0 +1,260 @@
++%YAML 1.1
++%TAG !u! tag:unity3d.com,2011:
++--- !u!29 &1
++OcclusionCullingSettings:
++  m_ObjectHideFlags: 0
++  serializedVersion: 2
++  m_OcclusionBakeSettings:
++    smallestOccluder: 5
++    smallestHole: 0.25
++    backfaceThreshold: 100
++  m_SceneGUID: 00000000000000000000000000000000
++  m_OcclusionCullingData: {fileID: 0}
++--- !u!104 &2
++RenderSettings:
++  m_ObjectHideFlags: 0
++  serializedVersion: 10
++  m_Fog: 0
++  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
++  m_FogMode: 3
++  m_FogDensity: 0.01
++  m_LinearFogStart: 0
++  m_LinearFogEnd: 300
++  m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
++  m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
++  m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
++  m_AmbientIntensity: 1
++  m_AmbientMode: 3
++  m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
++  m_SkyboxMaterial: {fileID: 0}
++  m_HaloStrength: 0.5
++  m_FlareStrength: 1
++  m_FlareFadeSpeed: 3
++  m_HaloTexture: {fileID: 0}
++  m_SpotCookie: {fileID: 10001, guid: 0000000000000000e000000000000000, type: 0}
++  m_DefaultReflectionMode: 0
++  m_DefaultReflectionResolution: 128
++  m_ReflectionBounces: 1
++  m_ReflectionIntensity: 1
++  m_CustomReflection: {fileID: 0}
++  m_Sun: {fileID: 0}
++  m_UseRadianceAmbientProbe: 0
++--- !u!157 &3
++LightmapSettings:
++  m_ObjectHideFlags: 0
++  serializedVersion: 13
++  m_BakeOnSceneLoad: 0
++  m_GISettings:
++    serializedVersion: 2
++    m_BounceScale: 1
++    m_IndirectOutputScale: 1
++    m_AlbedoBoost: 1
++    m_EnvironmentLightingMode: 0
++    m_EnableBakedLightmaps: 0
++    m_EnableRealtimeLightmaps: 0
++  m_LightmapEditorSettings:
++    serializedVersion: 12
++    m_Resolution: 2
++    m_BakeResolution: 40
++    m_AtlasSize: 1024
++    m_AO: 0
++    m_AOMaxDistance: 1
++    m_CompAOExponent: 1
++    m_CompAOExponentDirect: 0
++    m_ExtractAmbientOcclusion: 0
++    m_Padding: 2
++    m_LightmapParameters: {fileID: 0}
++    m_LightmapsBakeMode: 1
++    m_TextureCompression: 1
++    m_ReflectionCompression: 2
++    m_MixedBakeMode: 2
++    m_BakeBackend: 1
++    m_PVRSampling: 1
++    m_PVRDirectSampleCount: 32
++    m_PVRSampleCount: 512
++    m_PVRBounces: 2
++    m_PVREnvironmentSampleCount: 256
++    m_PVREnvironmentReferencePointCount: 2048
++    m_PVRFilteringMode: 1
++    m_PVRDenoiserTypeDirect: 1
++    m_PVRDenoiserTypeIndirect: 1
++    m_PVRDenoiserTypeAO: 1
++    m_PVRFilterTypeDirect: 0
++    m_PVRFilterTypeIndirect: 0
++    m_PVRFilterTypeAO: 0
++    m_PVREnvironmentMIS: 1
++    m_PVRCulling: 1
++    m_PVRFilteringGaussRadiusDirect: 1
++    m_PVRFilteringGaussRadiusIndirect: 1
++    m_PVRFilteringGaussRadiusAO: 1
++    m_PVRFilteringAtrousPositionSigmaDirect: 0.5
++    m_PVRFilteringAtrousPositionSigmaIndirect: 2
++    m_PVRFilteringAtrousPositionSigmaAO: 1
++    m_ExportTrainingData: 0
++    m_TrainingDataDestination: TrainingData
++    m_LightProbeSampleCountMultiplier: 4
++  m_LightingDataAsset: {fileID: 20201, guid: 0000000000000000f000000000000000, type: 0}
++  m_LightingSettings: {fileID: 0}
++--- !u!196 &4
++NavMeshSettings:
++  serializedVersion: 2
++  m_ObjectHideFlags: 0
++  m_BuildSettings:
++    serializedVersion: 3
++    agentTypeID: 0
++    agentRadius: 0.5
++    agentHeight: 2
++    agentSlope: 45
++    agentClimb: 0.4
++    ledgeDropHeight: 0
++    maxJumpAcrossDistance: 0
++    minRegionArea: 2
++    manualCellSize: 0
++    cellSize: 0.16666667
++    manualTileSize: 0
++    tileSize: 256
++    buildHeightMesh: 0
++    maxJobWorkers: 0
++    preserveTilesOutsideBounds: 0
++    debug:
++      m_Flags: 0
++  m_NavMeshData: {fileID: 0}
++--- !u!1 &100000
++GameObject:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  serializedVersion: 6
++  m_Component:
++  - component: {fileID: 100001}
++  - component: {fileID: 100002}
++  - component: {fileID: 100003}
++  - component: {fileID: 100004}
++  - component: {fileID: 100005}
++  m_Layer: 5
++  m_Name: DialogueCanvas
++  m_TagString: Untagged
++  m_Icon: {fileID: 0}
++  m_NavMeshLayer: 0
++  m_StaticEditorFlags: 0
++  m_IsActive: 1
++--- !u!224 &100001
++RectTransform:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 100000}
++  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
++  m_LocalPosition: {x: 0, y: 0, z: 0}
++  m_LocalScale: {x: 1, y: 1, z: 1}
++  m_ConstrainProportionsScale: 0
++  m_Children: []
++  m_Father: {fileID: 0}
++  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
++  m_AnchorMin: {x: 0, y: 0}
++  m_AnchorMax: {x: 1, y: 1}
++  m_AnchoredPosition: {x: 0, y: 0}
++  m_SizeDelta: {x: 1280, y: 720}
++  m_Pivot: {x: 0.5, y: 0.5}
++--- !u!223 &100002
++Canvas:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 100000}
++  m_Enabled: 1
++  serializedVersion: 3
++  m_RenderMode: 0
++  m_Camera: {fileID: 0}
++  m_PlaneDistance: 100
++  m_PixelPerfect: 0
++  m_ReceivesEvents: 1
++  m_OverrideSorting: 0
++  m_OverridePixelPerfect: 0
++  m_SortingBucketNormalizedSize: 0
++  m_VertexColorAlwaysGammaSpace: 0
++  m_AdditionalShaderChannelsFlag: 25
++  m_UpdateRectTransformForStandalone: 0
++  m_SortingLayerID: 0
++  m_SortingOrder: 500
++  m_TargetDisplay: 0
++--- !u!114 &100003
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 100000}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: 0cd44c1031e13a943bb63640046fad76, type: 3}
++  m_Name: 
++  m_EditorClassIdentifier: 
++  m_UiScaleMode: 1
++  m_ReferencePixelsPerUnit: 100
++  m_ScaleFactor: 1
++  m_ReferenceResolution: {x: 1280, y: 720}
++  m_ScreenMatchMode: 0
++  m_MatchWidthOrHeight: 0.5
++  m_PhysicalUnit: 3
++  m_FallbackScreenDPI: 96
++  m_DefaultSpriteDPI: 96
++  m_DynamicPixelsPerUnit: 1
++  m_PresetInfoIsWorld: 0
++--- !u!114 &100004
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 100000}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: dc42784cf147c0c48a680349fa168899, type: 3}
++  m_Name: 
++  m_EditorClassIdentifier: 
++  m_IgnoreReversedGraphics: 1
++  m_BlockingObjects: 0
++  m_BlockingMask:
++    serializedVersion: 2
++    m_Bits: 4294967295
++--- !u!114 &100005
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 100000}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: a6b5986d49954890a825205a66b8c853, type: 3}
++  m_Name: 
++  m_EditorClassIdentifier: 
++  charactersPerSecond: 28
++  gymScenePath: Assets/Scenes/gym.unity
++  dialogueCanvas: {fileID: 100002}
++  safeArea: {fileID: 0}
++  background: {fileID: 0}
++  portrait: {fileID: 0}
++  anxietyFill: {fileID: 0}
++  portraitPlaceholder: {fileID: 0}
++  npcPanel: {fileID: 0}
++  reflectionPanel: {fileID: 0}
++  choicePanel: {fileID: 0}
++  speakerName: {fileID: 0}
++  dialogueText: {fileID: 0}
++  continueHint: {fileID: 0}
++  anxietyText: {fileID: 0}
++  continueButton: {fileID: 0}
++  friendlyButton: {fileID: 0}
++  declineButton: {fileID: 0}
++  reduceMotion: {fileID: 0}
++  reflectionUI: {fileID: 0}
++--- !u!1660057539 &9223372036854775807
++SceneRoots:
++  m_ObjectHideFlags: 0
++  m_Roots:
++  - {fileID: 100001}
+--- /dev/null
++++ b/Assets/Scenes/DialogueScene.unity.meta
+@@ -0,0 +1,7 @@
++fileFormatVersion: 2
++guid: e69bb366e5b24af5af3fea69f6a991fa
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueCoordinator.cs
+@@ -0,0 +1,218 @@
++using System;
++using System.Collections.Generic;
++using FinalProject.Gym.NPC;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.SceneManagement;
++
++namespace FinalProject.Gym.Core
++{
++    // A component on the EXISTING persistent GymGameManager, not a new singleton/root.
++    [DisallowMultipleComponent]
++    public sealed class VisualNovelDialogueCoordinator : MonoBehaviour
++    {
++        public const string DefaultScenePath = "Assets/Scenes/DialogueScene.unity";
++        private VisualNovelDialogueRequest request;
++        private VisualNovelDialogueView view;
++        private Scene originScene, activeBeforeDialogue, dialogueScene;
++        private AsyncOperation loading, unloading;
++        private string pendingPath;
++        private string originPath;
++        private bool returning, abandoned, quitting;
++        private int resumeFrame = -1;
++        private readonly List<Canvas> canvases = new List<Canvas>();
++        private readonly List<bool> canvasEnabled = new List<bool>();
++        private readonly List<NPCWander2D> wanderers = new List<NPCWander2D>();
++        private readonly List<bool> wanderEnabled = new List<bool>();
++        private Player player;
++        private Vector3 playerPosition, playerScale;
++        private Quaternion playerRotation;
++        private bool playerEnabled, previousBlocked;
++        private SpriteRenderer[] playerSprites;
++        private bool[] playerFacing;
++        private GameObject previousSelection;
++        public bool IsBusy => request != null;
++        public VisualNovelDialogueRequest Request => request;
++        public static VisualNovelDialogueCoordinator Current => GymGameManager.Instance != null
++            ? GymGameManager.Instance.GetComponent<VisualNovelDialogueCoordinator>() : null;
++        public static VisualNovelDialogueCoordinator EnsureOn(GymGameManager game)
++        {
++            VisualNovelDialogueCoordinator existing = game.GetComponent<VisualNovelDialogueCoordinator>();
++            return existing != null ? existing : game.gameObject.AddComponent<VisualNovelDialogueCoordinator>();
++        }
++        public bool OwnsContext(GymGameBridge context) => request != null && request.bridge == context;
++        private void OnEnable()
++        {
++            SceneManager.sceneLoaded -= SceneLoaded; SceneManager.sceneLoaded += SceneLoaded;
++            SceneManager.sceneUnloaded -= SceneUnloaded; SceneManager.sceneUnloaded += SceneUnloaded;
++        }
++        public bool TryBegin(VisualNovelDialogueRequest dialogue)
++        {
++            if (quitting || !isActiveAndEnabled || IsBusy || loading != null || dialogue == null || dialogue.owner == null
++                || dialogue.npc == null || dialogue.bridge == null || dialogue.bridge.Anxiety == null) return false;
++            if (!Application.CanStreamedLevelBeLoaded(dialogue.scenePath))
++            {
++                Debug.LogError("DialogueScene is not in the active build scene list. Run Tools/Gym/Visual Novel/Create or Repair DialogueScene.", dialogue.owner);
++                return false;
++            }
++            Scene already = SceneManager.GetSceneByPath(dialogue.scenePath);
++            if (already.IsValid() && already.isLoaded)
++            { Debug.LogError("DialogueScene is already loaded. Close its preview before starting a gym conversation.", dialogue.owner); return false; }
++            request = dialogue; originScene = dialogue.bridge.gameObject.scene;
++            activeBeforeDialogue = SceneManager.GetActiveScene();
++            originPath = originScene.path;
++            returning = abandoned = false; resumeFrame = -1; pendingPath = dialogue.scenePath;
++            CaptureWorld();
++            dialogue.bridge.RefreshInteractionLock();
++            try { loading = SceneManager.LoadSceneAsync(dialogue.scenePath, LoadSceneMode.Additive); }
++            catch (Exception error) { Debug.LogError("DialogueScene could not load: " + error.Message); RestoreWorld(); return false; }
++            if (loading == null) { RestoreWorld(); return false; }
++            return true;
++        }
++        private void CaptureWorld()
++        {
++            player = request.bridge.Player;
++            previousBlocked = request.bridge.Game != null && request.bridge.Game.InteractionsBlocked;
++            previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
++            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
++            if (player != null)
++            {
++                playerPosition = player.transform.position; playerRotation = player.transform.rotation;
++                playerScale = player.transform.localScale; playerEnabled = player.enabled;
++                playerSprites = player.GetComponentsInChildren<SpriteRenderer>(true);
++                playerFacing = new bool[playerSprites.Length];
++                for (int i = 0; i < playerSprites.Length; i++) playerFacing[i] = playerSprites[i].flipX;
++            }
++            foreach (GameObject root in originScene.GetRootGameObjects())
++            {
++                foreach (Canvas canvas in root.GetComponentsInChildren<Canvas>(true))
++                { canvases.Add(canvas); canvasEnabled.Add(canvas.enabled); canvas.enabled = false; }
++                foreach (NPCWander2D wander in root.GetComponentsInChildren<NPCWander2D>(true))
++                { wanderers.Add(wander); wanderEnabled.Add(wander.enabled); wander.enabled = false; }
++            }
++        }
++        private void SceneLoaded(Scene scene, LoadSceneMode mode)
++        {
++            if (scene.path != pendingPath) return;
++            loading = null; pendingPath = null;
++            if (abandoned || request == null || this == null || !isActiveAndEnabled)
++            {
++                ActivateOrigin(); UnloadOrRecover(scene);
++                if (this == null || !isActiveAndEnabled) SceneManager.sceneLoaded -= SceneLoaded;
++                return;
++            }
++            dialogueScene = scene;
++            if (returning) { ActivateOrigin(); UnloadOrRecover(scene); return; }
++            foreach (GameObject root in scene.GetRootGameObjects())
++            {
++                foreach (VisualNovelDialogueView candidate in root.GetComponentsInChildren<VisualNovelDialogueView>(true))
++                {
++                    if (view != null) { Debug.LogError("DialogueScene contains multiple dialogue views; cancelling safely."); RequestReturn(); return; }
++                    view = candidate;
++                }
++            }
++            if (view == null || !view.Bind(this, request))
++            { Debug.LogError("DialogueScene has no usable VisualNovelDialogueView. Run the DialogueScene repair tool."); RequestReturn(); return; }
++            if (!returning) SceneManager.SetActiveScene(scene);
++        }
++        private void SceneUnloaded(Scene scene)
++        {
++            if (!IsBusy) return;
++            if (scene == originScene) RequestReturn();
++            else if (scene == dialogueScene) { returning = true; resumeFrame = Time.frameCount + 1; }
++        }
++        private void Update()
++        {
++            if (!IsBusy) return;
++            if (!returning && (request.owner == null || !request.owner.isActiveAndEnabled || request.npc == null || !request.npc.isActiveAndEnabled))
++                RequestReturn();
++            if (!returning && loading == null && view == null) RequestReturn();
++            if (returning && loading == null && (unloading == null || unloading.isDone))
++            {
++                if (resumeFrame < 0) resumeFrame = Time.frameCount + 1;
++                if (Time.frameCount >= resumeFrame) RestoreWorld();
++            }
++        }
++        public bool CommitFriendly()
++        {
++            if (!IsBusy || returning || request.owner == null || view == null || view.Model == null
++                || !view.Model.FriendlyCommitted || view.Model.Stage != VisualNovelStage.Reflecting) return false;
++            return request.owner.CommitSceneFriendlyDialogue();
++        }
++        public void RequestReturn()
++        {
++            if (!IsBusy || returning) return;
++            returning = true;
++            if (view != null) view.HideForReturn();
++            if (quitting) { RestoreWorld(); return; }
++            ActivateOrigin();
++            if (dialogueScene.IsValid() && dialogueScene.isLoaded)
++                UnloadOrRecover(dialogueScene);
++            // A pending load cannot be cancelled. Its sceneLoaded callback unloads it below.
++        }
++        public void CancelFor(NPCDialogueController owner) { if (request != null && request.owner == owner) RequestReturn(); }
++        public void ViewStopped(VisualNovelDialogueView stopped) { if (view == stopped && !returning) RequestReturn(); }
++        private void UnloadOrRecover(Scene scene)
++        {
++            if (SceneManager.sceneCount > 1) { unloading = SceneManager.UnloadSceneAsync(scene); return; }
++            // Only for an external script forcibly unloading the retained gym. Normal return
++            // never reloads it; recover shared progress rather than strand an empty screen.
++            string fallback = Application.CanStreamedLevelBeLoaded(originPath) ? originPath : "Assets/Scenes/gym.unity";
++            if (Application.CanStreamedLevelBeLoaded(fallback))
++            {
++                Debug.LogWarning("The originating gym was externally unloaded. Recovering a gym scene with the existing shared progress.");
++                unloading = SceneManager.LoadSceneAsync(fallback, LoadSceneMode.Single);
++            }
++        }
++        private void ActivateOrigin()
++        {
++            if (activeBeforeDialogue.IsValid() && activeBeforeDialogue.isLoaded)
++            { SceneManager.SetActiveScene(activeBeforeDialogue); return; }
++            if (originScene.IsValid() && originScene.isLoaded) { SceneManager.SetActiveScene(originScene); return; }
++            for (int i = 0; i < SceneManager.sceneCount; i++)
++            {
++                Scene other = SceneManager.GetSceneAt(i);
++                if (other.isLoaded && other != dialogueScene) { SceneManager.SetActiveScene(other); return; }
++            }
++        }
++        private void RestoreWorld()
++        {
++            VisualNovelDialogueRequest closing = request;
++            if (closing == null) return;
++            request = null;
++            for (int i = 0; i < canvases.Count; i++) if (canvases[i] != null) canvases[i].enabled = canvasEnabled[i];
++            for (int i = 0; i < wanderers.Count; i++) if (wanderers[i] != null) wanderers[i].enabled = wanderEnabled[i];
++            canvases.Clear(); canvasEnabled.Clear(); wanderers.Clear(); wanderEnabled.Clear();
++            if (player != null)
++            {
++                player.transform.SetPositionAndRotation(playerPosition, playerRotation); player.transform.localScale = playerScale;
++                Rigidbody2D body = player.GetComponent<Rigidbody2D>();
++                if (body != null) { body.position = playerPosition; body.rotation = playerRotation.eulerAngles.z; }
++                if (playerSprites != null) for (int i = 0; i < playerSprites.Length; i++) if (playerSprites[i] != null) playerSprites[i].flipX = playerFacing[i];
++            }
++            if (closing != null && closing.owner != null) closing.owner.EndSceneDialogue();
++            else if (GymGameManager.Instance != null) GymGameManager.Instance.InteractionsBlocked = previousBlocked;
++            if (player != null) player.enabled = playerEnabled;
++            if (closing?.bridge != null && closing.bridge.isActiveAndEnabled)
++            {
++                closing.bridge.GetComponent<GymInnerThoughts>()?.RestoreReflectionPresenter();
++                closing.bridge.RefreshInteractionLock();
++            }
++            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy ? previousSelection : null);
++            player = null; view = null; returning = false; unloading = null; dialogueScene = default; resumeFrame = -1;
++            if (loading == null) pendingPath = null;
++            // Time.timeScale is intentionally never changed: external pause state stays authoritative.
++        }
++        private void OnDisable()
++        {
++            abandoned = true;
++            if (view != null) view.HideForReturn();
++            if (!quitting && (IsBusy || loading != null)) ActivateOrigin();
++            if (!quitting && dialogueScene.IsValid() && dialogueScene.isLoaded) UnloadOrRecover(dialogueScene);
++            RestoreWorld();
++            SceneManager.sceneUnloaded -= SceneUnloaded;
++            if (quitting || loading == null) SceneManager.sceneLoaded -= SceneLoaded;
++        }
++        private void OnApplicationQuit() { quitting = true; }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueCoordinator.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 69b970ec4b994db4b8b609e7e41aea16
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueData.cs
+@@ -0,0 +1,44 @@
++using System;
++using UnityEngine;
++
++namespace FinalProject.Gym.Core
++{
++    [CreateAssetMenu(menuName = "Gym/Visual Novel Dialogue", fileName = "NPCDialogue")]
++    public sealed class VisualNovelDialogueData : ScriptableObject
++    {
++        public Sprite gymBackground;
++        public Sprite defaultPortrait;
++        public Sprite playerPortrait;
++        public VisualNovelDialogueEntry[] entries = new VisualNovelDialogueEntry[0];
++        [TextArea(1, 4)] public string friendlyReply = "謝謝你，我會慢慢來。";
++        [TextArea(1, 4)] public string declineReply = "沒問題，祝你訓練順利，我先去練了。";
++    }
++
++    [Serializable]
++    public sealed class NPCDialogueExpression
++    {
++        public string expression = "neutral";
++        public Sprite portrait;
++    }
++
++    [Serializable]
++    public sealed class NPCDialogueAppearance
++    {
++        public string displayName;
++        public Sprite portrait;
++        public NPCDialogueExpression[] expressions = new NPCDialogueExpression[0];
++        public VisualNovelDialogueData dialogue;
++    }
++
++    public sealed class VisualNovelDialogueRequest
++    {
++        public NPCDialogueController owner;
++        public GymGameBridge bridge;
++        public GymVeteranNPC npc;
++        public VisualNovelDialogueData data;
++        public VisualNovelDialogueEntry[] entries;
++        public string npcName, playerName, scenePath;
++        public Sprite Portrait(string expression) => npc != null ? npc.PortraitForExpression(expression)
++            : data != null ? data.defaultPortrait : null;
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueData.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 2d3fd44ec53c42688da236202c9fb345
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueModels.cs
+@@ -0,0 +1,116 @@
++using System;
++using System.Collections.Generic;
++
++namespace FinalProject.Gym.Core
++{
++    public enum VisualNovelSpeaker { NPC, Player }
++    public enum VisualNovelStage { Reading, Choosing, FriendlyReply, Declining, Reflecting, Relieving, ReadyToReturn, Returning, Closed }
++    public enum VisualNovelAction { None, Reveal, PageChanged, TextChanged, Choices, CommitFriendly, Return }
++
++    [Serializable]
++    public sealed class VisualNovelDialogueEntry
++    {
++        public VisualNovelSpeaker speaker;
++        public string expression = "neutral";
++#if UNITY_5_3_OR_NEWER
++        [UnityEngine.TextArea(2, 8)]
++#endif
++        public string text;
++    }
++
++    // No scene or rendering dependencies: state, read-before-commit and input fencing
++    // can be tested independently of TMP and asynchronous scene loading.
++    public sealed class VisualNovelDialogueModel
++    {
++        private readonly VisualNovelDialogueEntry[] entries;
++        private readonly string friendlyReply, declineReply;
++        private readonly float charactersPerSecond;
++        private int pageFirst, pageEnd, pageCount = 1, lastInputFrame = -1, presentedFrame = -1;
++        private float typingElapsed;
++        private bool revealed;
++        public VisualNovelStage Stage { get; private set; } = VisualNovelStage.Reading;
++        public int EntryIndex { get; private set; }
++        public int Page { get; private set; } = 1;
++        public int VisibleCharacters => revealed ? pageEnd : Math.Min(pageEnd, pageFirst + (int)(typingElapsed * charactersPerSecond));
++        public bool IsTyping => VisibleCharacters < pageEnd;
++        public bool FriendlyCommitted { get; private set; }
++        public VisualNovelSpeaker Speaker => Stage == VisualNovelStage.FriendlyReply ? VisualNovelSpeaker.Player
++            : Stage == VisualNovelStage.Reading ? entries[EntryIndex].speaker : VisualNovelSpeaker.NPC;
++        public string Expression => Stage == VisualNovelStage.Reading ? entries[EntryIndex].expression : "friendly";
++        public string Text => Stage == VisualNovelStage.Reading ? entries[EntryIndex].text
++            : Stage == VisualNovelStage.FriendlyReply ? friendlyReply
++            : Stage == VisualNovelStage.Declining ? declineReply : string.Empty;
++        public bool IsTextStage => Stage == VisualNovelStage.Reading || Stage == VisualNovelStage.FriendlyReply || Stage == VisualNovelStage.Declining;
++
++        public VisualNovelDialogueModel(IReadOnlyList<VisualNovelDialogueEntry> content, string reply, string decline, float speed)
++        {
++            List<VisualNovelDialogueEntry> valid = new List<VisualNovelDialogueEntry>();
++            if (content != null) foreach (VisualNovelDialogueEntry line in content)
++                if (line != null && !string.IsNullOrWhiteSpace(line.text)) valid.Add(new VisualNovelDialogueEntry
++                { speaker = line.speaker, expression = line.expression ?? "neutral", text = line.text });
++            if (valid.Count == 0) valid.Add(new VisualNovelDialogueEntry { text = "不用急，慢慢來就好。" });
++            else if (!valid.Exists(line => line.speaker == VisualNovelSpeaker.NPC))
++                valid.Insert(0, new VisualNovelDialogueEntry { text = "不用急，慢慢來就好。" });
++            entries = valid.ToArray();
++            friendlyReply = string.IsNullOrWhiteSpace(reply) ? "謝謝你，我會慢慢來。" : reply;
++            declineReply = string.IsNullOrWhiteSpace(decline) ? "沒問題，祝你訓練順利，我先去練了。" : decline;
++            charactersPerSecond = float.IsNaN(speed) || float.IsInfinity(speed) ? 28f : Math.Max(1f, Math.Min(120f, speed));
++            ResetPage();
++        }
++        public void ConfigurePage(int firstCharacter, int endExclusive, int totalPages)
++        {
++            pageCount = Math.Max(1, totalPages); Page = Math.Max(1, Math.Min(Page, pageCount));
++            pageFirst = Math.Max(0, Math.Min(Text.Length, firstCharacter));
++            pageEnd = Math.Max(pageFirst, Math.Min(Text.Length, endExclusive));
++            typingElapsed = 0f; revealed = false; presentedFrame = -1;
++        }
++        public void MarkPresented(int frame) { if (presentedFrame < 0) presentedFrame = frame; }
++        public void Tick(float seconds, bool paused)
++        {
++            if (seconds < 0f || float.IsNaN(seconds) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
++            if (!paused && IsTextStage && presentedFrame >= 0) typingElapsed += seconds;
++        }
++        private bool Consume(int frame)
++        {
++            if (lastInputFrame == frame || presentedFrame < 0 || frame <= presentedFrame) return false;
++            lastInputFrame = frame; return true;
++        }
++        public VisualNovelAction Advance(int frame)
++        {
++            if (Stage == VisualNovelStage.ReadyToReturn && Consume(frame)) { Stage = VisualNovelStage.Returning; return VisualNovelAction.Return; }
++            if (!IsTextStage || !Consume(frame)) return VisualNovelAction.None;
++            if (IsTyping) { revealed = true; return VisualNovelAction.Reveal; }
++            if (Page < pageCount) { Page++; presentedFrame = -1; return VisualNovelAction.PageChanged; }
++            if (Stage == VisualNovelStage.Reading)
++            {
++                if (++EntryIndex < entries.Length) { ResetPage(); return VisualNovelAction.TextChanged; }
++                EntryIndex = entries.Length - 1; Stage = VisualNovelStage.Choosing; presentedFrame = -1;
++                return VisualNovelAction.Choices;
++            }
++            if (Stage == VisualNovelStage.FriendlyReply)
++            { FriendlyCommitted = true; Stage = VisualNovelStage.Reflecting; return VisualNovelAction.CommitFriendly; }
++            Stage = VisualNovelStage.Returning;
++            return VisualNovelAction.Return;
++        }
++        public VisualNovelAction ChooseFriendly(int frame)
++        {
++            if (Stage != VisualNovelStage.Choosing || !Consume(frame)) return VisualNovelAction.None;
++            Stage = VisualNovelStage.FriendlyReply; ResetPage(); return VisualNovelAction.TextChanged;
++        }
++        public VisualNovelAction Decline(int frame)
++        {
++            if ((Stage != VisualNovelStage.Reading && Stage != VisualNovelStage.Choosing && Stage != VisualNovelStage.FriendlyReply) || !Consume(frame))
++                return VisualNovelAction.None;
++            Stage = VisualNovelStage.Declining; ResetPage(); return VisualNovelAction.TextChanged;
++        }
++        public void ObserveReflection(AnxietyReflectionPhase phase)
++        {
++            if (!FriendlyCommitted || (Stage != VisualNovelStage.Reflecting && Stage != VisualNovelStage.Relieving)) return;
++            if (phase == AnxietyReflectionPhase.Relieving) Stage = VisualNovelStage.Relieving;
++            else if (phase == AnxietyReflectionPhase.Idle) { Stage = VisualNovelStage.ReadyToReturn; presentedFrame = -1; }
++        }
++        public void Close() { Stage = VisualNovelStage.Closed; }
++        private void ResetPage()
++        { Page = 1; pageFirst = 0; pageEnd = Text.Length; pageCount = 1; typingElapsed = 0f; revealed = false; presentedFrame = -1; }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueModels.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 96f141e1c8b9405c963a884b704863b2
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueUIFactory.cs
+@@ -0,0 +1,169 @@
++using System;
++using FinalProject.Gym.NPC;
++using TMPro;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    public static class VisualNovelDialogueUIFactory
++    {
++        public static bool Ensure(VisualNovelDialogueView view)
++        {
++            // Reject foreign references before creating or changing anything. In particular,
++            // a dragged gym RectTransform must never make the repair tool edit that scene.
++            foreach (Component item in new Component[] { view.safeArea, view.background, view.portrait,
++                view.anxietyFill, view.portraitPlaceholder, view.speakerName, view.dialogueText,
++                view.continueHint, view.anxietyText, view.continueButton, view.friendlyButton,
++                view.declineButton, view.reduceMotion, view.reflectionUI })
++                if (item != null && !item.transform.IsChildOf(view.transform)) return false;
++            foreach (GameObject item in new[] { view.npcPanel, view.reflectionPanel, view.choicePanel })
++                if (item != null && !item.transform.IsChildOf(view.transform)) return false;
++            view.dialogueCanvas = view.GetComponent<Canvas>();
++            if (view.dialogueCanvas == null || !(view.transform is RectTransform)) return false;
++            view.dialogueCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
++            view.dialogueCanvas.sortingOrder = 500;
++            CanvasScaler scaler = view.GetComponent<CanvasScaler>();
++            if (scaler != null)
++            {
++                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
++                scaler.referenceResolution = new Vector2(1280f, 720f); scaler.matchWidthOrHeight = 0.5f;
++            }
++            if (view.background == null) view.background = Picture(view.transform, "GymBackground", Vector2.zero, Vector2.one, new Color(0.035f, 0.065f, 0.09f, 0.65f));
++            if (view.safeArea == null) view.safeArea = Rect(view.transform, "SafeArea", Vector2.zero, Vector2.one);
++            if (view.portrait == null)
++            {
++                view.portrait = Picture(view.safeArea, "NPCPortrait", new Vector2(0.2f, 0.34f), new Vector2(0.8f, 0.91f), Color.white);
++                view.portrait.preserveAspect = true;
++            }
++            if (view.portrait.sprite == null) view.portrait.enabled = false;
++            if (view.portraitPlaceholder == null)
++            {
++                RectTransform rect = Rect(view.safeArea, "PortraitPlaceholder", new Vector2(0.30f, 0.34f), new Vector2(0.70f, 0.91f));
++                view.portraitPlaceholder = rect.GetComponent<VisualNovelPortraitGraphic>();
++                if (view.portraitPlaceholder == null)
++                { view.portraitPlaceholder = rect.gameObject.AddComponent<VisualNovelPortraitGraphic>(); view.portraitPlaceholder.color = new Color(0.4f, 0.7f, 0.7f); }
++                view.portraitPlaceholder.raycastTarget = false;
++            }
++            Color paper = new Color32(247, 241, 222, 245);
++            if (view.npcPanel == null) view.npcPanel = Picture(view.safeArea, "DialoguePanel", Vector2.zero, new Vector2(1f, 0.33f), paper).gameObject;
++            if (view.speakerName == null)
++            {
++                Image tag = Picture(view.npcPanel.transform, "NamePlate", new Vector2(0.025f, 0.83f), new Vector2(0.43f, 0.99f), new Color32(24, 60, 66, 255));
++                view.speakerName = Label(tag.transform, "SpeakerName", "健身老手", Vector2.zero, Vector2.one, 26f, Color.white);
++                view.speakerName.alignment = TextAlignmentOptions.MidlineLeft;
++            }
++            if (view.dialogueText == null) view.dialogueText = Label(view.npcPanel.transform, "DialogueText", string.Empty,
++                new Vector2(0.035f, 0.22f), new Vector2(0.965f, 0.79f), 26f, new Color32(33, 44, 46, 255));
++            if (view.continueHint == null) view.continueHint = Label(view.npcPanel.transform, "ContinueHint", "E／Space／點擊：繼續",
++                new Vector2(0.035f, 0.025f), new Vector2(0.72f, 0.18f), 17f, new Color32(74, 91, 91, 255));
++            if (view.continueButton == null) view.continueButton = Button(view.npcPanel.transform, "ContinueButton", "繼續 [E]",
++                new Vector2(0.77f, 0.025f), new Vector2(0.97f, 0.18f));
++            if (view.choicePanel == null) view.choicePanel = Rect(view.npcPanel.transform, "Choices", new Vector2(0.70f, 0.22f), new Vector2(0.97f, 0.79f)).gameObject;
++            if (view.friendlyButton == null) view.friendlyButton = Button(view.choicePanel.transform, "FriendlyReply", "友善回應 [E]", new Vector2(0f, 0.55f), Vector2.one);
++            if (view.declineButton == null) view.declineButton = Button(view.choicePanel.transform, "DeclineReply", "先不聊了 [Q]", Vector2.zero, new Vector2(1f, 0.45f));
++
++            if (view.reflectionPanel == null) view.reflectionPanel = Picture(view.safeArea, "ReflectionPanel", Vector2.zero,
++                new Vector2(1f, 0.33f), new Color32(20, 45, 59, 248)).gameObject;
++            Label(view.reflectionPanel.transform, "InnerThoughtName", "內心話", new Vector2(0.035f, 0.83f), new Vector2(0.45f, 0.99f), 24f, new Color32(245, 214, 147, 255));
++            TMP_Text reflectionText = Label(view.reflectionPanel.transform, "ReflectionText", string.Empty,
++                new Vector2(0.035f, 0.22f), new Vector2(0.965f, 0.79f), 26f, new Color32(237, 243, 239, 255));
++            reflectionText.fontStyle = FontStyles.Italic;
++            Label(view.reflectionPanel.transform, "ReflectionHint", "內心話自動播放，讀完後才緩和焦慮。",
++                new Vector2(0.035f, 0.025f), new Vector2(0.965f, 0.18f), 17f, new Color32(164, 193, 197, 255));
++            if (view.reflectionUI == null)
++            {
++                view.reflectionUI = view.reflectionPanel.GetComponent<ThoughtBubbleUI>();
++                if (view.reflectionUI == null) view.reflectionUI = view.reflectionPanel.AddComponent<ThoughtBubbleUI>();
++            }
++            CanvasGroup reflectionGroup = view.reflectionPanel.GetComponent<CanvasGroup>();
++            if (reflectionGroup == null) reflectionGroup = view.reflectionPanel.AddComponent<CanvasGroup>();
++            // Repair the presenter's internal Message/Group references as well as the view.
++            view.reflectionUI.Configure(reflectionText, reflectionGroup);
++            RectTransform hud = Rect(view.safeArea, "AnxietyHUD", new Vector2(0.02f, 0.925f), new Vector2(0.28f, 0.99f));
++            if (view.anxietyText == null) view.anxietyText = Label(hud, "AnxietyText", string.Empty, new Vector2(0f, 0.35f), Vector2.one, 18f, Color.white);
++            if (view.anxietyFill == null)
++            {
++                Image track = Picture(hud, "Track", new Vector2(0f, 0f), new Vector2(1f, 0.22f), new Color32(40, 65, 74, 255));
++                view.anxietyFill = Picture(track.transform, "Fill", Vector2.zero, new Vector2(0.2f, 1f), new Color32(83, 197, 142, 255));
++            }
++            if (view.reduceMotion == null)
++            {
++                Image panel = Picture(view.safeArea, "ReduceMotion", new Vector2(0.76f, 0.925f), new Vector2(0.98f, 0.99f), new Color32(24, 60, 66, 245));
++                panel.raycastTarget = true;
++                view.reduceMotion = panel.GetComponent<Toggle>();
++                if (view.reduceMotion == null) view.reduceMotion = panel.gameObject.AddComponent<Toggle>();
++                view.reduceMotion.targetGraphic = panel;
++                view.reduceMotion.graphic = Picture(panel.transform, "Checkmark", new Vector2(0.04f, 0.25f), new Vector2(0.12f, 0.75f), new Color32(83, 197, 142, 255));
++                Label(panel.transform, "Label", "減少動態效果", new Vector2(0.16f, 0f), Vector2.one, 18f, Color.white);
++                Navigation navigation = view.reduceMotion.navigation; navigation.mode = Navigation.Mode.None; view.reduceMotion.navigation = navigation;
++            }
++            foreach (Component item in new Component[] { view.speakerName, view.dialogueText, view.continueButton, view.friendlyButton, view.declineButton, view.reflectionUI, view.portrait })
++                if (item == null || !item.transform.IsChildOf(view.transform)) return false;
++            view.dialogueText.richText = false; view.dialogueText.enableAutoSizing = false;
++            view.speakerName.richText = false; view.speakerName.textWrappingMode = TextWrappingModes.NoWrap;
++            view.speakerName.overflowMode = TextOverflowModes.Ellipsis; view.speakerName.enableAutoSizing = true;
++            view.speakerName.fontSizeMin = 18f; view.speakerName.fontSizeMax = 26f;
++            reflectionText.enableAutoSizing = true; reflectionText.fontSizeMin = 18f; reflectionText.fontSizeMax = 26f;
++            reflectionText.overflowMode = TextOverflowModes.Ellipsis;
++            view.dialogueText.textWrappingMode = TextWrappingModes.Normal; view.dialogueText.overflowMode = TextOverflowModes.Page;
++            view.dialogueText.alignment = TextAlignmentOptions.TopLeft;
++            ChineseFontProvider.ApplyToChildren(view.transform);
++            return true;
++        }
++        private static RectTransform Rect(Transform parent, string name, Vector2 min, Vector2 max)
++        {
++            Transform existing = null;
++            foreach (Transform child in parent) if (child.name == name)
++            { if (existing != null) throw new InvalidOperationException("Duplicate DialogueScene UI: " + name); existing = child; }
++            if (existing != null)
++            {
++                if (!(existing is RectTransform)) throw new InvalidOperationException(name + " must be a RectTransform.");
++                return (RectTransform)existing;
++            }
++            GameObject obj = new GameObject(name, typeof(RectTransform)); obj.layer = parent.gameObject.layer;
++            SceneManager.MoveGameObjectToScene(obj, parent.gameObject.scene); obj.transform.SetParent(parent, false);
++            RectTransform rect = (RectTransform)obj.transform;
++            rect.anchorMin = min; rect.anchorMax = max; rect.offsetMin = rect.offsetMax = Vector2.zero;
++            return rect;
++        }
++        private static Image Picture(Transform parent, string name, Vector2 min, Vector2 max, Color color)
++        {
++            RectTransform rect = Rect(parent, name, min, max);
++            Image graphic = rect.GetComponent<Image>();
++            if (graphic == null) { graphic = rect.gameObject.AddComponent<Image>(); graphic.color = color; graphic.raycastTarget = false; }
++            return graphic;
++        }
++        private static TMP_Text Label(Transform parent, string name, string words, Vector2 min, Vector2 max, float size, Color color)
++        {
++            RectTransform rect = Rect(parent, name, min, max);
++            TMP_Text label = rect.GetComponent<TMP_Text>();
++            if (label == null)
++            {
++                label = rect.gameObject.AddComponent<TextMeshProUGUI>(); label.font = ChineseFontProvider.Resolve();
++                label.text = words; label.fontSize = size; label.color = color; label.raycastTarget = false;
++                label.richText = false; label.textWrappingMode = TextWrappingModes.Normal;
++                label.alignment = TextAlignmentOptions.MidlineLeft; label.margin = new Vector4(8f, 2f, 8f, 2f);
++            }
++            return label;
++        }
++        private static Button Button(Transform parent, string name, string words, Vector2 min, Vector2 max)
++        {
++            Image image = Picture(parent, name, min, max, new Color32(36, 94, 99, 255)); image.raycastTarget = true;
++            Button button = image.GetComponent<Button>();
++            if (button == null)
++            {
++                button = image.gameObject.AddComponent<Button>(); button.targetGraphic = image;
++                Navigation nav = button.navigation; nav.mode = Navigation.Mode.Explicit; button.navigation = nav;
++                ColorBlock colors = button.colors; colors.selectedColor = new Color(1f, 0.77f, 0.4f); colors.highlightedColor = new Color(0.9f, 0.9f, 0.7f); button.colors = colors;
++            }
++            TMP_Text label = Label(image.transform, "Label", words, Vector2.zero, Vector2.one, 20f, Color.white);
++            label.alignment = TextAlignmentOptions.Center;
++            Outline outline = image.GetComponent<Outline>();
++            if (outline == null) { outline = image.gameObject.AddComponent<Outline>(); outline.effectColor = new Color(1f, 0.8f, 0.4f); outline.effectDistance = new Vector2(2f, -2f); }
++            outline.enabled = false;
++            return button;
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueUIFactory.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 1b621c0f87d545deb48b3d6028df1d05
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs
+@@ -0,0 +1,277 @@
++using System;
++using FinalProject.Gym.NPC;
++using TMPro;
++using UnityEngine;
++using UnityEngine.EventSystems;
++using UnityEngine.InputSystem;
++using UnityEngine.InputSystem.UI;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    [DefaultExecutionOrder(100), DisallowMultipleComponent]
++    [RequireComponent(typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster))]
++    public sealed class VisualNovelDialogueView : MonoBehaviour, IAnxietyReflectionPresenter
++    {
++        [SerializeField, Range(1f, 120f)] private float charactersPerSecond = 28f;
++        [SerializeField] private string gymScenePath = "Assets/Scenes/gym.unity";
++        [Header("UI (auto-linked by the DialogueScene tool)")]
++        public Canvas dialogueCanvas;
++        public RectTransform safeArea;
++        public Image background, portrait, anxietyFill;
++        public VisualNovelPortraitGraphic portraitPlaceholder;
++        public GameObject npcPanel, reflectionPanel, choicePanel;
++        public TMP_Text speakerName, dialogueText, continueHint, anxietyText;
++        public Button continueButton, friendlyButton, declineButton;
++        public Toggle reduceMotion;
++        public ThoughtBubbleUI reflectionUI;
++        private VisualNovelDialogueCoordinator coordinator;
++        private VisualNovelDialogueRequest request;
++        private VisualNovelDialogueModel model;
++        private bool initialized, applicationPaused, hiding;
++        private int choice;
++        private Rect lastSafeArea;
++        private Vector2 lastResolution;
++        private VisualNovelStage renderedStage = VisualNovelStage.Closed;
++        private bool Paused => applicationPaused || Time.timeScale <= 0f || (request?.bridge != null && request.bridge.IsPaused);
++        public bool AllowModalReflection => !hiding && coordinator != null && coordinator.IsBusy && request?.bridge != null
++            && (model?.Stage == VisualNovelStage.Reflecting || model?.Stage == VisualNovelStage.Relieving);
++        public VisualNovelDialogueModel Model => model;
++        private void Awake() { EnsureUI(); }
++        public bool EnsureUI()
++        {
++            try { initialized = VisualNovelDialogueUIFactory.Ensure(this); }
++            catch (Exception error) { Debug.LogError("DialogueScene UI setup failed: " + error.Message, this); initialized = false; }
++            return initialized;
++        }
++        private void Start()
++        {
++            EnsureInfrastructure();
++            if (!initialized && !EnsureUI()) return;
++            Wire();
++            if (model == null) ShowPreview();
++        }
++        public bool Bind(VisualNovelDialogueCoordinator context, VisualNovelDialogueRequest dialogue)
++        {
++            if (!isActiveAndEnabled || model != null || context == null || dialogue == null || !EnsureUI()) return false;
++            coordinator = context; request = dialogue; hiding = false;
++            VisualNovelDialogueData data = request.data;
++            model = new VisualNovelDialogueModel(request.entries, data != null ? data.friendlyReply : null,
++                data != null ? data.declineReply : null, charactersPerSecond);
++            if (data != null && data.gymBackground != null)
++            { background.sprite = data.gymBackground; background.color = Color.white; background.preserveAspect = true; }
++            request.bridge.Anxiety.BindReflectionPresenter(this, reflectionUI);
++            Wire(); RenderStage(); ApplySafeArea();
++            return true;
++        }
++        private void EnsureInfrastructure()
++        {
++            if (EventSystem.current == null)
++            {
++                GameObject events = new GameObject("DialogueEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
++                SceneManager.MoveGameObjectToScene(events, gameObject.scene); events.transform.SetParent(transform, false);
++            }
++            if (Camera.allCamerasCount == 0)
++            {
++                GameObject cameraObject = new GameObject("DialoguePreviewCamera", typeof(Camera));
++                SceneManager.MoveGameObjectToScene(cameraObject, gameObject.scene); cameraObject.transform.SetParent(transform, false);
++                Camera camera = cameraObject.GetComponent<Camera>(); camera.cullingMask = 0;
++                camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(0.04f, 0.08f, 0.1f);
++            }
++        }
++        private void Wire()
++        {
++            Unwire(); if (!initialized) return;
++            continueButton.onClick.AddListener(Advance);
++            friendlyButton.onClick.AddListener(Friendly); declineButton.onClick.AddListener(Decline);
++            reduceMotion.onValueChanged.AddListener(SetReducedMotion);
++        }
++        private void Unwire()
++        {
++            if (continueButton != null) continueButton.onClick.RemoveListener(Advance);
++            if (friendlyButton != null) friendlyButton.onClick.RemoveListener(Friendly);
++            if (declineButton != null) declineButton.onClick.RemoveListener(Decline);
++            if (reduceMotion != null) reduceMotion.onValueChanged.RemoveListener(SetReducedMotion);
++        }
++        private void ShowPreview()
++        {
++            npcPanel.SetActive(true); reflectionPanel.SetActive(false); choicePanel.SetActive(false);
++            speakerName.text = "對話場景預覽"; dialogueText.text = "請從健身房完成第一項器材，再接受 NPC 的搭話邀請。";
++            dialogueText.rectTransform.anchorMax = new Vector2(0.965f, 0.79f);
++            dialogueText.maxVisibleCharacters = int.MaxValue;
++            dialogueText.pageToDisplay = 1;
++            continueButton.gameObject.SetActive(true); ButtonText(continueButton, "返回健身房");
++            continueHint.text = "可先在 Inspector 指定 UI，角色立繪則設定在 NPC 或對話資料。";
++        }
++        // Used by the editor tool to make the saved scene immediately inspectable.
++        // Runtime content still comes exclusively from the initiating NPC request.
++        public void ShowEditorPreview()
++        {
++            if (Application.isPlaying || !initialized) return;
++            npcPanel.SetActive(true); reflectionPanel.SetActive(false); choicePanel.SetActive(true);
++            speakerName.text = "健身老手 A"; dialogueText.text = "你好！今天的訓練還順利嗎？";
++            dialogueText.rectTransform.anchorMax = new Vector2(0.67f, 0.79f);
++            dialogueText.maxVisibleCharacters = int.MaxValue; dialogueText.pageToDisplay = 1;
++            continueButton.gameObject.SetActive(false);
++            continueHint.text = "E：友善回應　Q：婉拒　↑↓／Enter：選擇";
++        }
++        private void Update()
++        {
++            if (!initialized || hiding) return;
++            UpdateHUD();
++            if (model == null) return;
++            if (request?.bridge == null || request.bridge.Anxiety == null) { coordinator?.RequestReturn(); return; }
++            if (Paused) return;
++            model.Tick(Time.deltaTime, false);
++            model.ObserveReflection(request.bridge.Anxiety.ReflectionPhase);
++            if (model.Stage != renderedStage) RenderStage();
++            if (model.IsTextStage) dialogueText.maxVisibleCharacters = model.VisibleCharacters;
++            Keyboard keyboard = Keyboard.current;
++            if (keyboard != null && (keyboard.qKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) { Decline(); return; }
++            if (model.Stage == VisualNovelStage.Choosing)
++            {
++                GameObject focused = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
++                if (focused == friendlyButton.gameObject && choice != 0) FocusChoice(0);
++                else if (focused == declineButton.gameObject && choice != 1) FocusChoice(1);
++                if (keyboard != null && (keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)) FocusChoice(1 - choice);
++                if (keyboard != null && keyboard.eKey.wasPressedThisFrame) Friendly();
++                else if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame))
++                { if (choice == 0) Friendly(); else Decline(); }
++                return;
++            }
++            bool click = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame
++                && !RectTransformUtility.RectangleContainsScreenPoint(reduceMotion.transform as RectTransform, Mouse.current.position.ReadValue(), null);
++            if ((keyboard != null && (keyboard.eKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame)) || click) Advance();
++        }
++        private void LateUpdate()
++        {
++            if (!initialized || hiding) return;
++            bool reflow = ApplySafeArea();
++            if (model == null) return;
++            if (reflow && model.IsTextStage) PreparePage();
++            if (model.Stage == VisualNovelStage.Reflecting) request?.bridge?.Anxiety?.PresentReflection(this);
++            if (dialogueCanvas.isActiveAndEnabled && (model.IsTextStage || model.Stage == VisualNovelStage.Choosing || model.Stage == VisualNovelStage.ReadyToReturn))
++                model.MarkPresented(Time.frameCount);
++        }
++        private bool ApplySafeArea()
++        {
++            Rect safe = Screen.safeArea;
++            if (safe.width <= 0f || safe.height <= 0f) safe = new Rect(0f, 0f, Screen.width, Screen.height);
++            Vector2 resolution = new Vector2(Screen.width, Screen.height);
++            if (safe == lastSafeArea && resolution == lastResolution) return false;
++            lastSafeArea = safe; lastResolution = resolution;
++            safeArea.anchorMin = new Vector2(safe.xMin / Mathf.Max(1f, Screen.width), safe.yMin / Mathf.Max(1f, Screen.height));
++            safeArea.anchorMax = new Vector2(safe.xMax / Mathf.Max(1f, Screen.width), safe.yMax / Mathf.Max(1f, Screen.height));
++            safeArea.offsetMin = safeArea.offsetMax = Vector2.zero;
++            return true;
++        }
++        private void Advance()
++        {
++            if (Paused || hiding) return;
++            if (model == null) { ReturnPreview(); return; }
++            Handle(model.Advance(Time.frameCount));
++        }
++        private void Friendly() { if (!Paused && !hiding && model != null) Handle(model.ChooseFriendly(Time.frameCount)); }
++        private void Decline() { if (!Paused && !hiding && model != null) Handle(model.Decline(Time.frameCount)); }
++        private void Handle(VisualNovelAction action)
++        {
++            if (action == VisualNovelAction.None) return;
++            if (action == VisualNovelAction.Reveal) { dialogueText.maxVisibleCharacters = model.VisibleCharacters; return; }
++            if (action == VisualNovelAction.Return) { coordinator?.RequestReturn(); return; }
++            if (action == VisualNovelAction.CommitFriendly && (coordinator == null || !coordinator.CommitFriendly()))
++            { Debug.LogWarning("Friendly completion was not accepted; returning without another reward.", this); coordinator?.RequestReturn(); return; }
++            RenderStage();
++        }
++        private void RenderStage()
++        {
++            if (model == null) return;
++            renderedStage = model.Stage;
++            if (!model.IsTextStage) dialogueText.pageToDisplay = 1;
++            bool reflecting = model.Stage == VisualNovelStage.Reflecting;
++            npcPanel.SetActive(!reflecting); reflectionPanel.SetActive(reflecting);
++            choicePanel.SetActive(model.Stage == VisualNovelStage.Choosing);
++            continueButton.gameObject.SetActive(model.IsTextStage || model.Stage == VisualNovelStage.ReadyToReturn);
++            dialogueText.rectTransform.anchorMax = new Vector2(model.Stage == VisualNovelStage.Choosing ? 0.67f : 0.965f, 0.79f);
++            if (model.IsTextStage)
++            {
++                speakerName.text = model.Speaker == VisualNovelSpeaker.Player ? (string.IsNullOrWhiteSpace(request.playerName) ? "我" : request.playerName) : request.npcName;
++                PreparePage(); continueHint.text = "E／Space／點擊：顯示完整文字，再按一次繼續　Q：婉拒";
++                ButtonText(continueButton, "繼續 [E]");
++            }
++            else if (model.Stage == VisualNovelStage.Choosing)
++            {
++                speakerName.text = request.npcName; dialogueText.text = "你想怎麼回應對方？"; dialogueText.maxVisibleCharacters = int.MaxValue;
++                continueHint.text = "E：友善回應　Q：婉拒　↑↓／Enter：選擇"; FocusChoice(0);
++            }
++            else if (model.Stage == VisualNovelStage.Relieving || model.Stage == VisualNovelStage.ReadyToReturn)
++            {
++                speakerName.text = "內心話";
++                dialogueText.text = model.Stage == VisualNovelStage.Relieving ? "慢慢放鬆下來，感覺安心了一些。" : "可以繼續自己的訓練了。";
++                dialogueText.maxVisibleCharacters = int.MaxValue;
++                continueHint.text = model.Stage == VisualNovelStage.Relieving ? "焦慮正在逐漸緩和…" : "E／Space／點擊：返回健身房";
++                ButtonText(continueButton, "返回健身房 [E]");
++            }
++            SetPortrait();
++        }
++        private void PreparePage()
++        {
++            dialogueText.text = model.Text; dialogueText.maxVisibleCharacters = int.MaxValue;
++            Canvas.ForceUpdateCanvases(); dialogueText.ForceMeshUpdate(true, true);
++            if (dialogueText.font == null || dialogueText.textInfo.characterCount == 0
++                || dialogueText.textInfo.pageInfo == null || dialogueText.textInfo.pageInfo.Length == 0)
++            { Debug.LogError("Dialogue text could not be laid out. Assign a valid TMP Chinese font; returning without a reward.", this); coordinator?.RequestReturn(); return; }
++            int count = Mathf.Max(1, dialogueText.textInfo.pageCount);
++            int index = Mathf.Clamp(model.Page - 1, 0, count - 1);
++            TMP_PageInfo info = dialogueText.textInfo.pageInfo[index];
++            model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
++            dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
++        }
++        private void SetPortrait()
++        {
++            bool playerSpeaking = model.Speaker == VisualNovelSpeaker.Player || model.Stage == VisualNovelStage.Reflecting
++                || model.Stage == VisualNovelStage.Relieving || model.Stage == VisualNovelStage.ReadyToReturn;
++            Sprite sprite = playerSpeaking && request.data != null && request.data.playerPortrait != null
++                ? request.data.playerPortrait : request.Portrait(model.Expression);
++            portrait.sprite = sprite; portrait.enabled = sprite != null;
++            portraitPlaceholder.gameObject.SetActive(sprite == null);
++            portrait.color = playerSpeaking && (request.data == null || request.data.playerPortrait == null) ? new Color(0.7f, 0.7f, 0.7f) : Color.white;
++            portraitPlaceholder.color = request.npc != null ? request.npc.PortraitPlaceholderColor : new Color(0.4f, 0.7f, 0.7f);
++        }
++        private void FocusChoice(int selected)
++        {
++            choice = selected;
++            Outline friendly = friendlyButton.GetComponent<Outline>(), decline = declineButton.GetComponent<Outline>();
++            if (friendly != null) friendly.enabled = selected == 0;
++            if (decline != null) decline.enabled = selected == 1;
++            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject((selected == 0 ? friendlyButton : declineButton).gameObject);
++        }
++        private void UpdateHUD()
++        {
++            AnxietyManager anxiety = request?.bridge != null ? request.bridge.Anxiety : AnxietyManager.Current;
++            if (anxietyText != null) anxietyText.text = anxiety != null ? $"焦慮 {Mathf.FloorToInt(anxiety.Value)}/100　{anxiety.LevelLabel}" : "焦慮介面預覽";
++            if (anxietyFill != null)
++            {
++                anxietyFill.rectTransform.anchorMax = new Vector2(anxiety != null ? anxiety.AnxietyNormalized : 0.2f, 1f);
++                anxietyFill.rectTransform.offsetMin = anxietyFill.rectTransform.offsetMax = Vector2.zero;
++            }
++            if (reduceMotion != null && AnxietyEffectsController.Instance != null) reduceMotion.SetIsOnWithoutNotify(AnxietyEffectsController.Instance.ReduceMotion);
++        }
++        private void SetReducedMotion(bool value) { if (AnxietyEffectsController.Instance != null) AnxietyEffectsController.Instance.ReduceMotion = value; }
++        private static void ButtonText(Button button, string words) { TMP_Text label = button.GetComponentInChildren<TMP_Text>(true); if (label != null) label.text = words; }
++        private void ReturnPreview()
++        {
++            Scene gym = SceneManager.GetSceneByPath(gymScenePath);
++            if (gym.IsValid() && gym.isLoaded) { SceneManager.SetActiveScene(gym); SceneManager.UnloadSceneAsync(gameObject.scene); }
++            else if (Application.CanStreamedLevelBeLoaded(gymScenePath)) SceneManager.LoadSceneAsync(gymScenePath, LoadSceneMode.Single);
++        }
++        public void HideForReturn() { hiding = true; model?.Close(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
++        private void OnApplicationPause(bool value) { applicationPaused = value; }
++        private void OnDisable()
++        {
++            Unwire();
++            if (request?.bridge != null && request.bridge.Anxiety != null) request.bridge.Anxiety.UnbindReflectionPresenter(this);
++            coordinator?.ViewStopped(this);
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: a6b5986d49954890a825205a66b8c853
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelPortraitGraphic.cs
+@@ -0,0 +1,37 @@
++using UnityEngine;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    // Original geometric placeholder, not borrowed character art. Assign a Sprite to replace it.
++    public sealed class VisualNovelPortraitGraphic : MaskableGraphic
++    {
++        protected override void OnPopulateMesh(VertexHelper mesh)
++        {
++            mesh.Clear();
++            Rect rect = rectTransform.rect;
++            Vector2 P(float x, float y) => new Vector2(rect.xMin + x * rect.width, rect.yMin + y * rect.height);
++            void Quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, Color tint)
++            {
++                int first = mesh.currentVertCount;
++                mesh.AddVert(P(x0, y0), tint, Vector2.zero); mesh.AddVert(P(x1, y1), tint, Vector2.zero);
++                mesh.AddVert(P(x2, y2), tint, Vector2.zero); mesh.AddVert(P(x3, y3), tint, Vector2.zero);
++                mesh.AddTriangle(first, first + 1, first + 2); mesh.AddTriangle(first, first + 2, first + 3);
++            }
++            Color skin = Color.Lerp(color, new Color(1f, 0.87f, 0.72f), 0.65f);
++            int center = mesh.currentVertCount; mesh.AddVert(P(0.5f, 0.81f), skin, Vector2.zero);
++            for (int i = 0; i <= 32; i++)
++            {
++                float angle = i * Mathf.PI * 2f / 32f;
++                mesh.AddVert(P(0.5f + Mathf.Cos(angle) * 0.14f, 0.81f + Mathf.Sin(angle) * 0.15f), skin, Vector2.zero);
++                if (i > 0) mesh.AddTriangle(center, center + i, center + i + 1);
++            }
++            Quad(0.43f, 0.65f, 0.57f, 0.65f, 0.59f, 0.59f, 0.41f, 0.59f, skin);
++            Quad(0.30f, 0.62f, 0.70f, 0.62f, 0.76f, 0.08f, 0.24f, 0.08f, color);
++            Quad(0.30f, 0.60f, 0.23f, 0.55f, 0.12f, 0.15f, 0.24f, 0.10f, color);
++            Quad(0.70f, 0.60f, 0.77f, 0.55f, 0.88f, 0.15f, 0.76f, 0.10f, color);
++            Quad(0.29f, 0.08f, 0.48f, 0.08f, 0.46f, 0f, 0.27f, 0f, color * 0.8f);
++            Quad(0.52f, 0.08f, 0.71f, 0.08f, 0.73f, 0f, 0.54f, 0f, color * 0.8f);
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/VisualNovelPortraitGraphic.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 70f132d94a854d09bdf755e5ed89cf47
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Docs/VisualNovelDialogueSceneSetup.md
+@@ -0,0 +1,192 @@
++# 視覺小說式 NPC 對話：DialogueScene 設定與驗收
++
++已閱讀根目錄 `Unity2D_VisualNovel_DialogueScene_Codex.cmd`，依需求文字實作，沒有執行該 CMD。Unity 版本為 **6000.0.43f1**。[參考圖片](https://img.1shop.tw/B9rGMnDaXRagOzz0Ozo1ZlWE/DoBrmR7Vlwx1AwrbN8wbGZKL/original.jpg) 僅用作上方角色、下方大型文字框的版面參考，沒有匯入圖中的角色。沒有正式立繪時顯示程式繪製的人形占位圖。
++
++## 備份與保留範圍
++
++修改前快照：`Backups/VisualNovelDialogue-20261203-135325/`，含 183 個既有腳本、Scene、Prefab、設定、字型資產與測試檔，以及 `sha256-before.json`。開始時已有第一、第二階段及其他工作區修改；以這份快照保留，沒有還原成 Git 舊版。
++
++本次**沒有改寫任何既有 Scene／Prefab**。`gym.unity`、`gym jami ui.unity`、`Treadmill.unity`、`New Scene.unity`、原玩家 `Circle`、NPC 生成／巡邏、五項器材與小遊戲腳本皆和本次快照相同。新增 `Assets/Scenes/DialogueScene.unity`，Build Scenes 保留原順序、追加此 Scene。
++
++對話使用 **Additive** 加載獨立 Scene。gym 留在記憶體中，暫停玩家／NPC、隱藏其 Canvas；結束只卸載 DialogueScene。因此返回沿用同一個 NPC、玩家位置／朝向、器材進度、交流次數及焦慮。協調元件掛在既有 `GymGameManager`，沒有另一個 DontDestroyOnLoad 根物件／管理器。
++
++本功能不改 `Time.timeScale`，文字及反思尊重外部暫停。一般返回不重載 gym；若其他程式強制卸載原 gym，會警告並以原 Scene 恢復共用進度，無法還原已被外部刪除的原場景物件。
++
++## 玩家流程
++
++1. 開局保留漫遊；**完成至少一項器材後**老手才發現／接近玩家，原驚嘆號、負面內心話、焦慮上升及單人邀請機制保留。
++2. 原 `GymAnxietyCore/GymCoreCanvas/VeteranChoice` 顯示邀請。E 接受才進 DialogueScene；Q 婉拒則沿原 FSM 離開。
++3. Scene 上方顯示發起對話的 NPC 立繪，下方約 33% 顯示姓名與大型對話框。E／Space／滑鼠左鍵先補完打字，再按一次換頁；長內容由 TMP 分頁。
++4. NPC 內容讀完顯示「友善回應 [E]」「先不聊了 [Q]」。↑↓ 選擇、Enter／Space 確認，選項有焦點外框。Q／Esc 可在 NPC 內容、選項、尚未讀完的玩家回應時婉拒；讀完禮貌回覆後返回，不計次／不減免。
++5. 選友善後先讀玩家回應，**整段回應讀完**才發唯一完成事件。邀請、選友善、補完打字都不會立即降焦慮。
++6. 留在 DialogueScene，依序自動播放不同色調、斜體的「內心話」。**全部讀完才漸降焦慮**，完成後按 E／Space／點擊返回。E／Q 不能跳過反思或漸降。
++7. 返回原位置、朝向、進度；原 NPC 轉 Leaving／Cooldown，保留離開範圍再接近、全域安靜時間。返回鍵不會同時啟動器材或重新開對話。
++
++| 全回合有效交流 | 依序顯示的反思 | 之後才執行的預設漸降 |
++| --- | --- | --- |
++| 第 1 次 | 他剛剛是在幫我加油嗎？ → 原來不是來嘲笑我的嗎？ | 3 秒共 -25 |
++| 第 2 次 | 其實好像也沒想像中可怕。 | 3 秒共 -20 |
++| 第 3 次起 | 原正向句庫輪替 | 3 秒共 -10 |
++
++次數跨 NPC 累計、重新開始回合歸零。反思期間保持當時焦慮；漸降不疊加環境減免。主場景震動／暗角、深蹲難度、跑步機倍率及 Reduce Motion 沿用第二階段。文字使用 Screen Space Overlay，不受相機震動影響。
++
++## 建立可在 Inspector 編輯的對話 UI
++
++停止 Play、等待編譯完成，保持原 `Assets/Scenes/gym.unity` 開啟。
++
++1. 執行 **Tools → Gym → Visual Novel → Create or Repair DialogueScene**。
++2. 工具先備份 gym、DialogueScene、Build Settings 與目前自訂 Build Profile（若有）至 `Backups/DialogueSceneSetup-…-UTC/`。已開啟的 Scene 另存編輯中內容的副本，包含尚未儲存的修改。
++3. 工具暫開 DialogueScene，只補其 UI／引用／預覽文字，**只儲存 DialogueScene**，再回到原場景；若 DialogueScene 原本已開啟，則保留供編輯。
++4. 再執行會重用同名 UI，保留既有位置、尺寸及美術引用，只補缺失。重複 Canvas／顯示元件、同名歧義、指向外部階層的引用會報錯，不會自動刪除你的物件。
++5. 從 Project 開 `Assets/Scenes/DialogueScene.unity`，選 **DialogueCanvas → Visual Novel Dialogue View**。初次尚未執行工具時，Scene 只有這個 Canvas，子 UI 欄位可為 None；Awake 也會補建，但先跑工具才能在編輯模式查看完整引用／版面。
++
++完成後的階層如下，不必手動增加 Canvas、NPC 或管理器：
++
++```text
++DialogueCanvas [Canvas / CanvasScaler / GraphicRaycaster / VisualNovelDialogueView]
++├─ GymBackground
++└─ SafeArea
++   ├─ NPCPortrait
++   ├─ PortraitPlaceholder
++   ├─ DialoguePanel
++   │  ├─ NamePlate / SpeakerName
++   │  ├─ DialogueText
++   │  ├─ ContinueHint
++   │  ├─ ContinueButton / Label
++   │  └─ Choices
++   │     ├─ FriendlyReply / Label
++   │     └─ DeclineReply / Label
++   ├─ ReflectionPanel [ThoughtBubbleUI / CanvasGroup]
++   │  ├─ InnerThoughtName
++   │  ├─ ReflectionText
++   │  └─ ReflectionHint
++   ├─ AnxietyHUD
++   │  ├─ AnxietyText
++   │  └─ Track / Fill
++   └─ ReduceMotion
++      ├─ Checkmark
++      └─ Label
++```
++
++View 的 UI 欄位對應上方同名物件，工具完成後應完整連接。`ReflectionPanel/ThoughtBubbleUI` 的 **Message = ReflectionText**，**Group = ReflectionPanel 上的 CanvasGroup**；不要拖入 gym 的 Thought UI。Overlay Canvas 的 Camera 留空正確；Scaler 為 1280×720、Scale With Screen Size、Match 0.5。`Characters Per Second = 28` 只控制對話，反思速度仍由原 Reflection Settings 控制。
++
++正常遊戲沿用 gym 的 `EventSystem` 與 `Main Camera`。單獨從 DialogueScene 按 Play 只有預覽說明／返回按鈕；僅在找不到 EventSystem／相機時補此 Scene 所屬的預覽元件，隨 Scene 卸載。**完整測試前關閉 DialogueScene 預覽，只從 gym 開始 Play**；已手動載入時會拒絕重複載入並在 Console 報錯。
++
++## NPC 立繪與對話資料
++
++目前 `NPCOverthinkingSystem` 生成數量為 5，`GymAnxietyCore` 的 Veteran Count 為 2。既有系統在 Play 產生 `NPCOverthinkingSystem/GymNPC_1` 等，再從候選提升為老手，**不用額外建立 NPC**。
++
++對目前自動老手，在停止 Play 時設定：
++
++1. 匯入自己的角色 PNG；Inspector 的 **Texture Type = Sprite (2D and UI)**、單張圖的 **Sprite Mode = Single**，按 Apply。建議透明背景；UI 等比縮放立繪。
++2. 選 **GymAnxietyCore → Gym Game Bridge → Automatic Dialogue Appearances**，Size 設 2。
++3. Element 0 對應「健身老手 A」：填 Display Name、A 的 Portrait，Dialogue 拖 `Assets/Dialogue/NPC_A.asset`。
++4. Element 1 對應「健身老手 B」：填 B 姓名、B 立繪與 `NPC_B.asset`。保留 Veteran Count、候選、生成、巡邏及器材設定。
++5. 儲存 gym、重新 Play。本次程式沒有預先寫入這些 gym 美術欄位，這一步由你指定要使用的角色圖。
++
++Appearance 對應**本次註冊的 A／B**，並非固定 `GymNPC_1`／`GymNPC_2`；隨機位置可能影響候選。若已有編輯模式可見且帶 `GymVeteranNPC` 的固定 NPC，直接設該元件的 **Display Name / Dialogue Portrait / Dialogue Expressions / Visual Novel Dialogue**，個別設定優先。不要把該元件掛到玩家 **Circle**。
++
++| 位置／欄位 | 用途、可否留空 |
++| --- | --- |
++| NPC.Dialogue Portrait／Appearance.Portrait | 可空，顯示該 NPC 的人形占位圖；有美術時指定自己的 Sprite。 |
++| Dialogue Expressions／Expressions | 可空。每項填 expression 名稱與 Sprite，例如 `neutral`、`friendly`、`happy`，對應 Entry.Expression，不分大小寫。 |
++| Visual Novel Dialogue／Appearance.Dialogue | 可空，沿用該 NPC 原 Friendly Dialogue Lines／進度及友善句庫。 |
++| Data.Default Portrait | 可空，個別 NPC／自動外觀沒有立繪時使用。 |
++| Data.Player Portrait | 可空，玩家說話／反思時顯示玩家；空時保留淡色的該 NPC 立繪。 |
++| Data.Gym Background | 可空，半透明背景後方是原健身房；有背景 Sprite 時使用該圖。 |
++| DialogueCanvas/NPCPortrait.Image.Source Image | 可空，執行期依發起 NPC 切換；**角色圖應設在 NPC／Appearance／Data**。 |
++
++立繪順序：個別 NPC 表情 → 個別 NPC 預設立繪 → 自動外觀表情 → 自動外觀預設立繪 → Data.Default Portrait → 占位圖。姓名、內容與立繪都從發起對話的同一 NPC 取得，不在新 Scene 任意搜尋其他 NPC。
++
++選取 `NPC_A.asset`／`NPC_B.asset` 編輯 **Entries**（Speaker、Expression、Text）、**Friendly Reply**、**Decline Reply**。也可用 **Create → Gym → Visual Novel Dialogue** 建新資料。Speaker = NPC 使用該 NPC 姓名；Player 使用 Circle 的 `Player.playerName`（目前 Eva）。Entries 支援 `{completed}`／`{total}`。空行略過，全空使用安全開場；Friendly Reply 是友善選項之後玩家最後讀到的回應。
++
++## 原 gym Inspector 與 Build Profiles
++
++以下是磁碟檢查確認的現有引用，保持不變：
++
++| 元件欄位 | 既有物件 |
++| --- | --- |
++| GymAnxietyCore/GymGameBridge.Player | `Circle` 上的 Player |
++| GymGameBridge.Ui | `GymAnxietyCore/GymCoreCanvas` 上的 GymCoreUI |
++| GymCoreUI.Overhead Dialogue | 同一 GymCoreCanvas 的 NPCOverheadDialogueView |
++| Choice Panel／Choice Text | `VeteranChoice`／`VeteranChoice/ChoiceText` |
++| Talk Button／Ignore Button | `VeteranChoice/TalkButton`／`VeteranChoice/IgnoreButton` |
++| 原 Dialogue Panel／Friendly Text | `FriendlyDialogue`／`FriendlyDialogue/FriendlyText` |
++| 原 Dialogue Close Button | `NPCDialogueControls/ContinueButton` |
++| 原 Thought UI | `GymCoreCanvas/ThoughtBubbleCanvas`，保留 ThoughtPanel/Message 與 CanvasGroup |
++| 原 Overhead Gameplay Camera | `Main Camera` |
++
++原 FriendlyDialogue、Title、FriendlyText、NPCDialogueControls 保留相容，正式對話改由 DialogueScene 顯示；不要清掉引用或重跑整套 NPC／Anxiety Core 建立工具。`GymAnxietyCore/NPCDialogueController` 的 **Dialogue Scene Path = Assets/Scenes/DialogueScene.unity**，Talk／Ignore Key 保持 E／Q。
++
++**GymGameBridge → Reflection Settings** 預設減免 25／20／10、Relief Seconds 3、反思速度 18、每句最少 2.5 秒、打完保留 1.5 秒。未序列化的新欄位使用預設，舊 Minimum Completed Stations = 0 也至少視為 1，不需為遷移覆寫 Scene。
++
++開 **File → Build Profiles → Scene List**，確認 gym 與 DialogueScene 均啟用，gym 保持啟動場景。本次已追加全域清單；工具也補進**目前使用的**自訂 Profile（若開 Override Global Scene List），保留其他項目順序。日後切換其他自訂 Profile，請再跑工具或手動加 DialogueScene。既有 Treadmill 等其他 Scene 的啟用狀態不會被工具修改。
++
++## Unity Play 驗收
++
++下列是待操作的驗收，**本次未操作 Game View，也未在 Editor 執行原生排版檢查**。
++
++1. 停止 Play，跑建立／補接工具兩次，再跑 **Tools → Gym → Visual Novel → Check Layout and UI**。後者只在臨時場景測重複初始化、16:9／16:10、TMP 分頁與引用防護，不儲存 Scene。確認 PASS 且無新錯誤。
++2. 關閉對話 Scene 預覽，只從原 gym 開 Play。開局靠近 NPC 不邀請；用原 **深蹲（Squat）** 完成 5 次並返回，確認 1/5，以真正玩法驗證。
++3. 在 DontDestroyOnLoad → GymGameManager → AnxietyManager 的既有測試 Inspector 按 **70**，保留「暫時固定焦慮」。只固定環境增減，方便量測反思漸降。
++4. 選一位老手：先驚嘆號／內心話與邀請，E 才載入對話 Scene。姓名／立繪應匹配，玩家／其他 NPC 停止移動，交流數仍為 0。連按 E／點擊不應同影格連跳或開器材。
++5. 讀完 NPC、選 E 友善、讀完玩家回應，次數只加到 1。先播指定兩句反思，**閱讀保持 70**，之後約 3 秒 **70 → 45**，才有返回按鈕。
++6. 返回仍 1/5、玩家同位置／朝向、同一 NPC GameObject；NPC Leaving／Cooldown，不即刻再開。GymGameManager、AnxietyManager、EventSystem 沒有多一份。
++7. 冷卻、離開範圍再靠近，同位或另一位 NPC 完成第二次交流。不同 NPC 的姓名／立繪／內容應切換；只播「其實好像也沒想像中可怕。」，閱讀保持 45，再 **45 → 25**。第三次起正向句庫、-10。
++8. 分別測邀請時 Q、接受後在 NPC 內容／選項／未讀完玩家回應時 Q／Esc；後者先讀禮貌回覆再返回。次數、反思、減免不增加。已友善完成後 Q 不能跳過反思。
++9. 測 1280×720（16:9）、1280×800 或 1920×1200（16:10）的姓名、長文字分頁、選項、ReflectionText、焦慮 HUD。反思建議短句：會縮字至 18，超長內容省略，不支援反思分頁；長篇對話放 Entries。
++10. 閱讀／漸降中暫停再恢復，進度應停住再接續。另測空立繪／資料、快速按鍵、NPC／對話元件停用；未完成不計次，已產生的反思由原系統保留接續。
++11. 關閉固定焦慮，測 0／100 的主場景效果、原深蹲難度與跑步機倍率。Reduce Motion 跨場景共用，關閉震動但保留難度；對話文字固定。五項器材入口與完成進度逐項回歸。
++
++現有 gym 的深蹲有五次操作小遊戲，獨立 `Treadmill.unity` 有 A／D 遊戲；其餘主場景路由保留原面板。`BikeInteraction`／`LegPressInteraction` 的既有 ID 和核心 Bike／LegPress 不一致，先前已存在，本次未改它們或新增玩法。
++
++## 已執行的自動驗證
++
++```sh
++python3 Tests/run_visual_novel_tests.py
++python3 Tests/run_anxiety_phase2_tests.py
++python3 Tests/run_gym_core_tests.py
++python3 Tests/run_squat_tests.py
++python3 Tests/run_anxiety_update_tests.py
++python3 Tests/run_npc_dialogue_tests.py
++python3 Tests/run_overthinking_tests.py
++python3 Tests/audit_visual_novel_scene.py
++python3 Tests/audit_npc_ui_scene.py
++python3 Tests/verify_chinese_font.py
++python3 Tests/compile_unity_scripts.py
++```
++
++新增 1,719 項對話流程斷言、既有 9,363 項模型斷言（合計 **11,082**）通過，涵蓋打字／分頁、同影格去重、缺資料、完整讀完才完成、婉拒不計次、前兩次反思後漸降、返回鍵攔截與先完成器材。Scene／Build GUID、原 gym 引用、276 個 CJK 字元覆蓋檢查亦通過。
++
++使用此 Unity 安裝的編譯器與 DLL，83 個 runtime、7 個 Editor、移除 UNITY_EDITOR 後的 83 個 Player 腳本編譯通過。這不是完整 Player Build；Additive 實際載入／卸載、原生 TMP 渲染、正式立繪、碰撞、音效與 Console 仍需上方 Unity 驗收。原生排版檢查已編譯、尚未在 Editor 執行；沒有關閉使用者開啟的 Unity 或另開程序寫同一專案。
++
++## 本次檔案清單
++
++| 既有檔案變更 | 用途 |
++| --- | --- |
++| `Assets/script/GymCore/NPCDialogueController.cs` | 原邀請／輸入攔截接 Scene 請求，完整回應後完成交流、返回沿用 FSM。 |
++| `Assets/script/GymCore/GymVeteranNPC.cs` | 個別立繪、表情、對話資料欄位，原行為保留。 |
++| `Assets/script/GymCore/GymGameBridge.cs` | 自動 A／B 外觀、載入／返回互動鎖。 |
++| `Assets/script/GymCore/AnxietyManager.cs` | 允許對話 Scene 暫接反思，保留去重、暫停、漸降。 |
++| `Assets/script/GymCore/AnxietyPhase2Models.cs` | 新反思呈現政策介面，原反思模型不重寫。 |
++| `Assets/script/GymCore/GymInnerThoughts.cs` | 返回接回原內心話 UI。 |
++| `ProjectSettings/EditorBuildSettings.asset` | 追加 DialogueScene。 |
++| `Tests/verify_chinese_font.py` | 加驗新對話資料的中文字。 |
++| `Docs/NPCInteraction2Setup.md`、`NPCUIReferencesSetup.md`、`AnxietyPhase2Setup.md` | 更新流程指引，保留歷史紀錄。 |
++
++| 新增檔案 | 用途 |
++| --- | --- |
++| `Assets/Scenes/DialogueScene.unity` | 單一 Canvas／View，子 UI 由工具或 Awake 補接。 |
++| `Assets/script/GymCore/VisualNovelDialogueCoordinator.cs` | 既有管理器上的 Scene 切換、保留／恢復及清理。 |
++| `Assets/script/GymCore/VisualNovelDialogueData.cs` | ScriptableObject、表情／外觀與請求。 |
++| `Assets/script/GymCore/VisualNovelDialogueModels.cs` | 可測試的文字、選項、完成、返回狀態。 |
++| `Assets/script/GymCore/VisualNovelDialogueUIFactory.cs` | 重用／補接 UI、字型、配置與引用防護。 |
++| `Assets/script/GymCore/VisualNovelDialogueView.cs` | 畫面、輸入、立繪、反思與焦慮 HUD。 |
++| `Assets/script/GymCore/VisualNovelPortraitGraphic.cs` | 原創人形占位圖。 |
++| `Assets/Editor/VisualNovelDialogueMenu.cs` | 備份、建立／補接及目前 Build Profile 設定。 |
++| `Assets/Editor/VisualNovelDialogueChecks.cs` | 不儲存 Scene 的原生 UI／排版檢查。 |
++| `Assets/Dialogue/NPC_A.asset`、`NPC_B.asset` | 兩組可選樣板，未自動寫入 gym。 |
++| `Tests/VisualNovelDialogueTests.cs`、`run_visual_novel_tests.py`、`audit_visual_novel_scene.py` | 新流程測試與序列化稽核。 |
++| `Docs/VisualNovelDialogueSceneSetup.md` | 本說明。 |
++
++新增 Unity 腳本、Scene、Dialogue 資料／資料夾附 `.meta`，既有 GUID 不變。備份另附 `changes.patch`、`verification.json` 記錄本次差異、檔案保留與結果。持續資料限同次執行，不包含關閉程式的磁碟存檔或腳本熱重載。
+--- /dev/null
++++ b/Tests/VisualNovelDialogueTests.cs
+@@ -0,0 +1,193 @@
++using System;
++using FinalProject.Gym.Core;
++
++// Pure integration tests. Native scene loading, sprites and UI geometry are
++// checked separately by the Editor check and the documented Play-mode flow.
++public static class VisualNovelDialogueTests
++{
++    private static int checks, frame;
++    private static VisualNovelDialogueModel New(string text = "一起慢慢練習吧。", float speed = 28f)
++        => new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = text } }, "謝謝你的鼓勵。", "沒問題，祝你訓練順利。", speed);
++    public static int Main()
++    {
++        try
++        {
++            PresentedFramesAndDuplicateInput();
++            PaginationAndResize();
++            WorkoutAndThreeExchangeFlow();
++            DeclinesNeverCommit();
++            MissingDataAndRequestSnapshot();
++            PauseAndTypewriter();
++            InputStressAndCancellation();
++            Console.WriteLine($"PASS: {checks} assertions across 7 visual-novel scenarios (no Unity Game View).");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++    private static void PresentedFramesAndDuplicateInput()
++    {
++        VisualNovelDialogueModel m = New();
++        m.Tick(100f, false);
++        Check(m.VisibleCharacters == 0 && m.Advance(1) == VisualNovelAction.None, "A load-time E cannot read an unpresented page.");
++        m.MarkPresented(2);
++        Check(m.Advance(2) == VisualNovelAction.None, "A page needs at least one presented frame.");
++        Check(m.Advance(3) == VisualNovelAction.Reveal, "First E only reveals the current page.");
++        Check(m.Advance(3) == VisualNovelAction.None && m.Decline(3) == VisualNovelAction.None, "Mouse, keyboard and UI submit share the same frame fence.");
++        Check(m.Advance(4) == VisualNovelAction.Choices && !m.FriendlyCommitted, "Reading the NPC line opens choices without completing the exchange.");
++        Check(m.ChooseFriendly(5) == VisualNovelAction.None, "An unseen choice cannot be selected by a queued input.");
++        m.MarkPresented(5);
++        Check(m.ChooseFriendly(5) == VisualNovelAction.None && m.ChooseFriendly(6) == VisualNovelAction.TextChanged, "Choosing requires a newly presented frame.");
++        Check(m.Speaker == VisualNovelSpeaker.Player && !m.FriendlyCommitted, "Selecting friendly begins the player's reply without rewarding it.");
++        Check(m.Advance(7) == VisualNovelAction.None, "The player reply must also be presented.");
++        m.MarkPresented(7);
++        Check(m.Advance(8) == VisualNovelAction.Reveal && !m.FriendlyCommitted, "Revealing the reply still grants no reward.");
++        Check(m.Advance(9) == VisualNovelAction.CommitFriendly && m.FriendlyCommitted, "Only the last read reply commits once.");
++        Check(m.Advance(9) == VisualNovelAction.None && m.Advance(10) == VisualNovelAction.None && m.Decline(11) == VisualNovelAction.None,
++            "Further input cannot skip reflection, decline after completion or commit twice.");
++    }
++    private static void PaginationAndResize()
++    {
++        VisualNovelDialogueModel m = New("abcdefghijklmnopqrstuvwx");
++        m.ConfigurePage(0, 8, 3);
++        Check(Read(m) == VisualNovelAction.PageChanged && m.Page == 2, "Overflow text advances a page rather than completing early.");
++        Check(m.Advance(++frame) == VisualNovelAction.None, "The next page cannot be advanced before TMP lays it out.");
++        m.ConfigurePage(8, 16, 3);
++        Check(m.VisibleCharacters == 8 && Read(m) == VisualNovelAction.PageChanged && m.Page == 3, "Each page starts hidden after its first character index.");
++        m.ConfigurePage(0, 24, 1); // A wider safe area collapses the same text to one page.
++        Check(m.Page == 1 && Read(m) == VisualNovelAction.Choices, "A resize safely clamps the displayed page to the new page count.");
++        VisualNovelDialogueEntry[] lines = { new VisualNovelDialogueEntry { text = "第一句" }, new VisualNovelDialogueEntry { text = "第二句", expression = "happy" } };
++        m = new VisualNovelDialogueModel(lines, null, null, 28f);
++        Check(Read(m) == VisualNovelAction.TextChanged && m.EntryIndex == 1 && m.Expression == "happy", "Multiple NPC entries retain content and expressions.");
++        Check(Read(m) == VisualNovelAction.Choices, "Choices wait until all NPC entries have been read.");
++        m = New(); m.ConfigurePage(-100, 10000, 0);
++        Check(Read(m) == VisualNovelAction.Choices, "Malformed page boundaries are clamped without exceptions.");
++    }
++    private static void WorkoutAndThreeExchangeFlow()
++    {
++        GymProgressModel progress = new GymProgressModel(GymStationDefinition.Defaults());
++        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
++        npc.Tick(1f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
++        Check(npc.State == VeteranState.Wandering, "The opening gym has no NPC invitation.");
++        progress.CompleteStation("Squat");
++        npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
++        npc.Tick(0.65f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Waiting && npc.BeginTalk(), "One completed original station enables an accepted invitation.");
++        AnxietyModel anxiety = new AnxietyModel(new AnxietySettings()); anxiety.SetValue(80f);
++        AnxietyReflectionModel reflection = new AnxietyReflectionModel(new AnxietyReflectionSettings
++        { charactersPerSecond = 0f, minimumLineSeconds = 0.5f, holdAfterTypingSeconds = 0.5f, reliefSeconds = 3f });
++        string[][] expectedThoughts = { new[] { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" }, new[] { "其實好像也沒想像中可怕。" }, new[] { "大家也許都在專注自己的練習。" } };
++        float[] reductions = { 25f, 20f, 10f };
++        for (int exchange = 0; exchange < 3; exchange++)
++        {
++            VisualNovelDialogueModel m = New(exchange == 0 ? "NPC A 的鼓勵" : "另一場交流的鼓勵");
++            float held = anxiety.Value;
++            Check(Read(m) == VisualNovelAction.Choices, "The initiating NPC's text precedes the reply.");
++            ChooseFriendly(m);
++            Check(reflection.SuccessfulExchanges == exchange && !m.FriendlyCommitted, "Invitation and friendly choice alone never increment the global count.");
++            Check(Read(m) == VisualNovelAction.CommitFriendly && reflection.CompleteDialogue(exchange + 1), "A fully read reply produces one unique completion event.");
++            Check(!reflection.CompleteDialogue(exchange + 1) && reflection.SuccessfulExchanges == exchange + 1, "Repeated scene callbacks cannot grant a second reward.");
++            Near(anxiety.Value, held, "No immediate deduction on completion");
++            m.ObserveReflection(reflection.Phase);
++            Check(m.Stage == VisualNovelStage.Reflecting, "The visual-novel scene stays open for reflection.");
++            foreach (string line in expectedThoughts[exchange])
++            {
++                Check(reflection.CurrentLine == line, "First, second and later exchanges use the specified distinct reflections.");
++                Near(reflection.Tick(100f, false, false), 0f, "A hidden or absent reflection presenter consumes no reading time");
++                Check(reflection.CurrentLine == line, "Hidden text cannot silently skip to the next thought.");
++                Near(reflection.Tick(100f, true, true), 0f, "Paused reflection retains anxiety");
++                Check(m.Advance(++frame) == VisualNovelAction.None && m.Decline(++frame) == VisualNovelAction.None, "E/Q cannot skip the ordered inner thoughts.");
++                Near(reflection.Tick(0.5f, false, true), 0f, "The full thought is read before any reduction");
++                Near(anxiety.Value, held, "Anxiety remains held throughout the reading phase");
++            }
++            Check(reflection.Phase == AnxietyReflectionPhase.Relieving, "Relief starts only after the final reflection line.");
++            m.ObserveReflection(reflection.Phase);
++            Check(m.Stage == VisualNovelStage.Relieving && m.Advance(++frame) == VisualNovelAction.None, "Returning waits for gradual relief to finish.");
++            for (int step = 0; step < 100 && reflection.IsBusy; step++)
++            {
++                float amount = reflection.Tick(0.1f, false, false);
++                Check(amount >= 0f && amount < 2f, "The anxiety reduction is gradual, never one instant deduction.");
++                anxiety.SetValue(anxiety.Value - amount); m.ObserveReflection(reflection.Phase);
++            }
++            Near(anxiety.Value, held - reductions[exchange], "Each exchange applies its configured total relief exactly once");
++            Check(m.Stage == VisualNovelStage.ReadyToReturn && progress.CompletedCount == 1, "Station completion survives the entire conversation flow.");
++            m.MarkPresented(++frame);
++            Check(m.Advance(frame) == VisualNovelAction.None && m.Advance(++frame) == VisualNovelAction.Return, "Returning uses its own presented frame.");
++            NPCInteractionInputGate gate = new NPCInteractionInputGate(); gate.Consume(frame);
++            Check(gate.ReservesEquipment(frame, false, false), "The return key cannot also open gym equipment.");
++        }
++        npc.Dismiss();
++        Check(npc.State == VeteranState.Leaving, "Returning dismisses the original NPC through its existing FSM.");
++        Check(!npc.BeginTalk(), "A leaving NPC cannot immediately reopen DialogueScene.");
++    }
++    private static void DeclinesNeverCommit()
++    {
++        for (int scenario = 0; scenario < 3; scenario++)
++        {
++            VisualNovelDialogueModel m = New();
++            if (scenario > 0) { Read(m); if (scenario == 2) ChooseFriendly(m); }
++            m.MarkPresented(++frame);
++            Check(m.Decline(++frame) == VisualNovelAction.TextChanged && m.Stage == VisualNovelStage.Declining,
++                "Q can politely decline before completion, including after selecting but not finishing a friendly reply.");
++            Check(m.Text.Contains("祝你訓練順利") && !m.FriendlyCommitted, "Decline has a polite NPC response without success.");
++            Check(m.Advance(++frame) == VisualNovelAction.None, "The polite response cannot vanish before being presented.");
++            Check(Read(m) == VisualNovelAction.Return && !m.FriendlyCommitted, "Only reading the decline returns to the gym; no reflection or reward is committed.");
++            Check(m.ChooseFriendly(++frame) == VisualNovelAction.None, "A returning declined scene cannot accept late friendly input.");
++        }
++    }
++    private static void MissingDataAndRequestSnapshot()
++    {
++        VisualNovelDialogueModel m = new VisualNovelDialogueModel(null, null, null, float.NaN);
++        Check(!string.IsNullOrWhiteSpace(m.Text) && Read(m) == VisualNovelAction.Choices, "Missing text and speed get usable safe defaults.");
++        ChooseFriendly(m); Check(!string.IsNullOrWhiteSpace(m.Text), "A missing friendly reply remains readable.");
++        VisualNovelDialogueEntry entry = new VisualNovelDialogueEntry { text = "原 NPC 的句子", expression = "happy" };
++        m = new VisualNovelDialogueModel(new[] { null, new VisualNovelDialogueEntry { text = " " }, entry }, null, null, 28f);
++        entry.text = "另一位 NPC"; entry.expression = "angry";
++        Check(m.Text == "原 NPC 的句子" && m.Expression == "happy", "Changing an authoring asset cannot replace the in-flight request's content.");
++        m = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { speaker = VisualNovelSpeaker.Player, text = "只有玩家的內容" } }, null, null, 28f);
++        Check(m.Speaker == VisualNovelSpeaker.NPC && Read(m) == VisualNovelAction.TextChanged && m.Speaker == VisualNovelSpeaker.Player,
++            "A player-only asset receives a safe NPC opening rather than falsely completing an unread NPC exchange.");
++    }
++    private static void PauseAndTypewriter()
++    {
++        VisualNovelDialogueModel m = New("abcdefghij", 2f); m.MarkPresented(++frame);
++        m.Tick(1f, false); Check(m.VisibleCharacters == 2, "Typewriter speed follows elapsed visible time.");
++        m.Tick(100f, true); Check(m.VisibleCharacters == 2, "Pause preserves typewriter progress.");
++        m.Tick(4f, false); Check(!m.IsTyping && m.Advance(++frame) == VisualNovelAction.Choices, "Naturally completed text needs one advance to reach choices.");
++        bool threw = false; try { m.Tick(float.NaN, false); } catch (ArgumentOutOfRangeException) { threw = true; }
++        Check(threw, "Invalid time deltas cannot corrupt progress.");
++        m = New("abcdef", float.PositiveInfinity); m.MarkPresented(++frame); m.Tick(1f, false);
++        Check(!m.IsTyping, "An invalid serialized typing speed uses the bounded default.");
++    }
++    private static void InputStressAndCancellation()
++    {
++        for (int seed = 0; seed < 10; seed++)
++        {
++            Random random = new Random(seed);
++            VisualNovelDialogueModel m = New(); int commits = 0;
++            for (int step = 0; step < 150; step++)
++            {
++                int currentFrame = ++frame;
++                if (random.Next(4) != 0) m.MarkPresented(currentFrame - 1);
++                m.Tick(0.01f, false);
++                VisualNovelAction action = random.Next(3) == 0 ? m.Decline(currentFrame)
++                    : random.Next(2) == 0 ? m.ChooseFriendly(currentFrame) : m.Advance(currentFrame);
++                if (action == VisualNovelAction.CommitFriendly) commits++;
++                Check((action == VisualNovelAction.None || m.Advance(currentFrame) == VisualNovelAction.None) && commits <= 1,
++                    "Mixed rapid input remains idempotent per frame and exchange.");
++            }
++            m.Close();
++            Check(m.Stage == VisualNovelStage.Closed && m.Advance(++frame) == VisualNovelAction.None && m.Decline(++frame) == VisualNovelAction.None,
++                "An interrupted or unloaded scene cannot accept late inputs.");
++        }
++    }
++    private static void ChooseFriendly(VisualNovelDialogueModel m)
++    { m.MarkPresented(++frame); Check(m.ChooseFriendly(++frame) == VisualNovelAction.TextChanged, "Choose friendly after the choices have been presented."); }
++    private static VisualNovelAction Read(VisualNovelDialogueModel m)
++    {
++        m.MarkPresented(++frame);
++        VisualNovelAction first = m.Advance(++frame);
++        return first == VisualNovelAction.Reveal ? m.Advance(++frame) : first;
++    }
++    private static void Near(float actual, float expected, string message) => Check(Math.Abs(actual - expected) < 0.002f, message + $": {actual} != {expected}");
++    private static void Check(bool condition, string message) { checks++; if (!condition) throw new InvalidOperationException(message); }
++}
+--- /dev/null
++++ b/Tests/audit_visual_novel_scene.py
+@@ -0,0 +1,63 @@
++"""Read-only serialization/build-list audit; not a Unity scene-load or rendering test."""
++from pathlib import Path
++import re
++
++project = Path(__file__).resolve().parents[1]
++assets = project / "Assets"
++scene = assets / "Scenes/DialogueScene.unity"
++source = scene.read_text()
++parts = list(re.finditer(r"^--- !u!(\d+) &(-?\d+)\n(.*?)(?=^--- !u!|\Z)", source, re.M | re.S))
++blocks = {int(m[2]): (int(m[1]), m[3]) for m in parts}
++assert len(parts) == len(blocks), "Duplicate scene fileIDs"
++for match in re.finditer(r"\{fileID: (-?\d+)\}", source):
++    identifier = int(match[1])
++    assert identifier == 0 or identifier in blocks, f"Broken local scene reference: {identifier}"
++
++
++def guid(path):
++    return re.search(r"^guid: (\w+)$", Path(str(path) + ".meta").read_text(), re.M)[1]
++
++
++def script(name):
++    return "guid: " + guid(assets / "script/GymCore" / (name + ".cs"))
++
++
++def ref(body, field):
++    match = re.search(r"^  " + field + r": \{fileID: (-?\d+)\}", body, re.M)
++    return int(match[1]) if match else 0
++
++
++views = [body for kind, body in blocks.values() if kind == 114 and script("VisualNovelDialogueView") in body]
++assert len(views) == 1, "DialogueScene needs exactly one view"
++canvases = [body for kind, body in blocks.values() if kind == 223]
++assert len(canvases) == 1 and ref(canvases[0], "m_GameObject") == ref(views[0], "m_GameObject"), "DialogueScene needs one Canvas on the view"
++assert re.search(r"^  m_RenderMode: 0$", canvases[0], re.M), "Dialogue UI must be screen-space overlay"
++for name in ["GymGameBridge", "NPCDialogueController", "AnxietyManager"]:
++    assert script(name) not in source, f"DialogueScene must reuse the existing {name}"
++assert guid(assets / "script/GymGameManager.cs") not in source, "No additional persistent manager should be authored"
++assert guid(assets / "script/Player.cs") not in source, "The existing player must remain in gym"
++
++required = ["safeArea", "background", "portrait", "portraitPlaceholder", "npcPanel", "reflectionPanel", "choicePanel",
++            "speakerName", "dialogueText", "continueHint", "continueButton", "friendlyButton", "declineButton", "reflectionUI",
++            "anxietyFill", "anxietyText", "reduceMotion"]
++linked = [ref(views[0], field) != 0 for field in required]
++assert all(linked) or not any(linked), "Partially authored UI: run the DialogueScene repair tool to complete references"
++assert ref(views[0], "dialogueCanvas") in blocks, "The scene must identify its own Canvas"
++print("DialogueScene:", "authored UI references complete" if all(linked) else "bootstrap Canvas valid; UI is built by Awake or the Editor repair menu")
++
++settings = (project / "ProjectSettings/EditorBuildSettings.asset").read_text()
++for path in [assets / "Scenes/gym.unity", scene]:
++    relative = path.relative_to(project).as_posix()
++    pattern = r"- enabled: 1\n\s+path: " + re.escape(relative) + r"\n\s+guid: " + guid(path)
++    assert re.search(pattern, settings), f"Missing enabled scene or incorrect GUID in global Build Scenes: {relative}"
++assert settings.count("path: Assets/Scenes/DialogueScene.unity") == 1, "Duplicate DialogueScene build entry"
++for path in sorted((assets / "Dialogue").glob("*.asset")):
++    assert script("VisualNovelDialogueData") in path.read_text(), f"Dialogue data script GUID is invalid: {path}"
++    assert "  entries:\n  - speaker:" in path.read_text(), f"Sample dialogue content is missing: {path}"
++    guid(path)
++
++new_guids = [guid(path) for path in list((assets / "script/GymCore").glob("VisualNovel*.cs"))
++             + list((assets / "Editor").glob("VisualNovel*.cs")) + [scene] + list((assets / "Dialogue").glob("*.asset"))]
++assert len(new_guids) == len(set(new_guids)), "New assets share GUIDs"
++print("PASS: local scene fileIDs, single view/Canvas, retained-manager policy, sample asset GUIDs and enabled global build scenes are valid.")
++print("Active custom Build Profile overrides and native scene import/rendering require the Unity menu/Play-mode checks.")
+--- /dev/null
++++ b/Tests/run_visual_novel_tests.py
+@@ -0,0 +1,27 @@
++"""Run dialogue input/paging and phase-two reflection integration without Unity Game View."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents")
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="visual-novel-tests-"))
++assembly = output / "VisualNovelDialogueTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / path) for path in ["Assets/script/GymCore/GymCoreModels.cs",
++    "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/VisualNovelDialogueModels.cs",
++    "Tests/VisualNovelDialogueTests.cs"]]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "VisualNovelDialogueTests.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
++    "tfm": "net6.0", "framework": {"name": "Microsoft.NETCore.App", "version": runtime.name}}}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)

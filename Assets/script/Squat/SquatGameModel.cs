@@ -52,6 +52,9 @@ namespace FinalProject.Gym.Squat
         private double sweepElapsed;
         private float feedbackElapsed;
         private int lastFrame = -1;
+        private float pointerSpeedMultiplier = 1f;
+        private float timingWindowMultiplier = 1f;
+        private float rolledPerfectStart, rolledPerfectEnd;
 
         public SquatGameState State { get; private set; } = SquatGameState.Ready;
         public SquatHitResult LastResult { get; private set; }
@@ -70,6 +73,21 @@ namespace FinalProject.Gym.Squat
             this.random = random ?? new Random();
             PerfectStart = settings.perfectStart;
             PerfectEnd = settings.perfectEnd;
+            rolledPerfectStart = PerfectStart; rolledPerfectEnd = PerfectEnd;
+        }
+
+        public void SetDifficulty(float pointerSpeed, float timingWindow)
+        {
+            pointerSpeedMultiplier = float.IsNaN(pointerSpeed) || float.IsInfinity(pointerSpeed) ? 1f : Math.Max(1f, Math.Min(1.5f, pointerSpeed));
+            timingWindowMultiplier = float.IsNaN(timingWindow) || float.IsInfinity(timingWindow) ? 1f : Math.Max(0.65f, Math.Min(1f, timingWindow));
+            ApplyWindow();
+        }
+        private void ApplyWindow()
+        {
+            float width = rolledPerfectEnd - rolledPerfectStart;
+            float effective = Math.Max(Math.Min(0.015f, width), width * timingWindowMultiplier);
+            float center = (rolledPerfectStart + rolledPerfectEnd) * 0.5f;
+            PerfectStart = center - effective * 0.5f; PerfectEnd = center + effective * 0.5f;
         }
 
         public void Begin()
@@ -100,7 +118,7 @@ namespace FinalProject.Gym.Squat
                     }
                     else
                     {
-                        sweepElapsed += deltaTime;
+                        sweepElapsed += deltaTime * pointerSpeedMultiplier;
                         double phase = TravelDistance(sweepElapsed) % 2.0;
                         PointerPosition = (float)(phase <= 1.0 ? phase : 2.0 - phase);
                     }
@@ -171,6 +189,8 @@ namespace FinalProject.Gym.Squat
 
             PerfectStart = start;
             PerfectEnd = Math.Min(maximumEnd, start + width);
+            rolledPerfectStart = PerfectStart; rolledPerfectEnd = PerfectEnd;
+            ApplyWindow();
         }
 
         private void FinishRep(SquatHitResult result)

@@ -9,7 +9,7 @@ public static class GymCoreModelTests
         try
         {
             AnxietyRatesClampAndFreeze();
-            FriendlyReliefAndFrameRate();
+            ReassuranceAndFrameRate();
             FiveStationProgressAndRestart();
             InvalidStationConfigurations();
             VeteranApproachTalkAndIgnore();
@@ -20,10 +20,34 @@ public static class GymCoreModelTests
             SingleVisitorAndQuietInterval();
             DeclineIsIdempotent();
             EquipmentKeyOwnership();
-            Console.WriteLine($"PASS: {checks} assertions across 12 gym core scenarios.");
+            FirstWorkoutUnlocksNPCs();
+            Console.WriteLine($"PASS: {checks} assertions across 13 gym core scenarios.");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static void FirstWorkoutUnlocksNPCs()
+    {
+        GymProgressModel progress = new GymProgressModel(GymStationDefinition.Defaults());
+        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
+        Check(!NPCWorkoutGate.IsUnlocked(progress.CompletedCount), "A fresh round does not allow NPC approaches.");
+        for (int i = 0; i < 100; i++)
+            npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount, 0));
+        Check(npc.State == VeteranState.Wandering && !npc.BeginTalk(), "Even an old zero threshold cannot trigger a nearby NPC before training.");
+        progress.StartStation("Squat");
+        Check(!NPCWorkoutGate.IsUnlocked(progress.CompletedCount), "Entering or abandoning the first minigame is not a completed workout.");
+        Check(!progress.CompleteStation("Unknown") && !NPCWorkoutGate.IsUnlocked(progress.CompletedCount), "An invalid station cannot unlock NPC interaction.");
+        progress.CompleteStation("Squat");
+        Check(NPCWorkoutGate.IsUnlocked(progress.CompletedCount, 0), "Completing any first station unlocks existing zero-threshold NPCs.");
+        npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
+        Check(npc.State == VeteranState.Detected, "A nearby NPC can notice the player once the workout requirement is met.");
+        Check(!NPCWorkoutGate.IsUnlocked(progress.CompletedCount, 2), "An NPC with a higher progress requirement still waits.");
+        progress.CompleteStation("Dumbbell");
+        Check(NPCWorkoutGate.IsUnlocked(progress.CompletedCount, 2), "The higher requirement opens after enough distinct stations.");
+        progress.Reset(); npc.Reset();
+        npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
+        Check(npc.State == VeteranState.Wandering && !NPCWorkoutGate.IsUnlocked(progress.CompletedCount), "Restarting the round locks approaches again until the first workout.");
     }
 
     private static void AnxietyRatesClampAndFreeze()
@@ -47,11 +71,11 @@ public static class GymCoreModelTests
         anxiety.SetValue(100f); Near(anxiety.GetDifficultyMultiplier(), 1.35f, "Difficulty remains bounded");
     }
 
-    private static void FriendlyReliefAndFrameRate()
+    private static void ReassuranceAndFrameRate()
     {
         AnxietyModel anxiety = new AnxietyModel(new AnxietySettings());
-        anxiety.SetValue(100f); anxiety.ApplyFriendlyRelief();
-        Near(anxiety.Value, 60f, "Friendly talk reduces 40 once");
+        anxiety.SetValue(60f); anxiety.BeginReassurance();
+        Near(anxiety.Value, 60f, "Starting the post-reflection grace period does not instantly reduce anxiety");
         anxiety.Tick(100f, true, true);
         Near(anxiety.Value, 60f, "Suspending must not consume reassurance time");
         anxiety.Tick(4f, true, false);
@@ -61,7 +85,7 @@ public static class GymCoreModelTests
         AnxietyModel one = new AnxietyModel(new AnxietySettings());
         AnxietyModel many = new AnxietyModel(new AnxietySettings());
         one.SetValue(100f); many.SetValue(100f);
-        one.ApplyFriendlyRelief(); many.ApplyFriendlyRelief();
+        one.BeginReassurance(); many.BeginReassurance();
         one.Tick(5f, true, false);
         for (int i = 0; i < 500; i++) many.Tick(0.01f, true, false);
         Check(Math.Abs(one.Value - many.Value) < 0.002f, "Reassurance boundaries must be frame-rate independent.");

@@ -1,5 +1,9 @@
 # NPC 頭頂 UI：引用、初始化與驗收
 
+> 後續正式對話改用獨立 DialogueScene，原頭頂 UI 引用保留相容。新增 Scene／立繪設定請看 [視覺小說對話說明](VisualNovelDialogueSceneSetup.md)，以下保留原引用修復紀錄。
+
+> 新的對話後反思及焦慮漸降請見 [第二階段設定](AnxietyPhase2Setup.md)；不需重建這份文件已接好的 UI。
+
 這份文件對應目前 `Assets/Scenes/gym.unity` 的實際物件名稱。使用既有 `GymAnxietyCore` 與 `GymCoreCanvas`，不必再執行建立 Anxiety Core 的選單。
 
 ## 檢查結果與備份
@@ -106,8 +110,8 @@ GymAnxietyCore/GymCoreCanvas
 ## Play 測試
 
 1. 按 Play，選 `GymCoreCanvas` 的 `NPC Overhead Dialogue View`：**IsBound / IsReady 都應為 True**，四個 UI 引用不應再是 None。元件、Canvas 及父物件的啟用狀態也需開啟。
-2. 接近老手，確認 `!`、內心話、焦慮變化；等待時顯示 NPC 姓名與友善台詞。
-3. E 回應後，原 `ContinueButton` 在固定控制列；E 翻頁／完成，Q 或 Esc 取消。完成才減少一次焦慮。
+2. 開局 0/5 時，接近老手也不應搭話。先完成任一項器材並返回健身房，再接近老手，確認 `!`、內心話、焦慮變化；等待時只顯示「想搭話」與 E／Q 選項，不先顯示友善台詞或對話框。
+3. E 接受後才出現 NPC 姓名、友善台詞與對話框，原 `ContinueButton` 在固定控制列；E 翻頁／完成，Q 或 Esc 取消。若一開始按 Q 婉拒，不應顯示對話框。友善完成後先顯示玩家反思，再漸降焦慮。
 4. 在器材旁測試：E 回應 NPC 時不開小遊戲；結束當幀也不開，之後新的 E 才使用器材。
 5. Q 婉拒、直接走開、停用 NPC：氣泡與選項收起，玩家恢復操作；另一位 NPC 不會搶換說話者。
 6. 測試長中文、長姓名、相機邊界與 1280×720／800×600，檢查換行／分頁與 HUD 避讓。

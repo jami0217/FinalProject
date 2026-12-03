@@ -1,0 +1,12 @@
+{
+  "Assets/Scenes/gym.unity": "3b1da260be9e9750bf8c431e0baa07983bd0c1be2d32e2704f8539583e014802",
+  "Assets/Scenes/Treadmill.unity": "09efed382474632f7e249db2103e096c8b747b1e0adb666e6cc74614ff3f1252",
+  "Assets/Scenes/Treadmill.unity.meta": "cb4af6b8284ac28cbc9120975f2514a155ad0cdf39571c5d61520c72cda4db96",
+  "Assets/Scenes/gym.unity.meta": "204f446bc13539151c15af875550a7fa6f791662e967572a1b4b06fd0005dad1",
+  "Assets/script/GymCore/GymCoreModels.cs": "cf5972162cb83988b0a610e88a211a2d8bd91f507d14e34f507eccecbb9f9ec3",
+  "Assets/script/GymCore/GymGameBridge.cs": "f8e515d8d05d3c21df9aeeb9a692df40a79c527263ebf6bdf37f99eb7895a4ed",
+  "Assets/script/GymCore/GymVeteranNPC.cs": "4458b0a309dc4c9453f7930c59faeba819232db3795a978d44848893dd27be15",
+  "Tests/GymCoreModelTests.cs": "23014cd49d2136d408234f300d3cbb0643da9e4be968f0f9ec190d5edd07101b",
+  "Docs/NPCInteraction2Setup.md": "0b2746680e6494a04412630eb8f7a93cffcfdde7079837ff2545a99e56a2611d",
+  "Docs/NPCUIReferencesSetup.md": "b406d476862c92542cb06df670be3c4b9f4786e4895884d0ada23032086009ce"
+}

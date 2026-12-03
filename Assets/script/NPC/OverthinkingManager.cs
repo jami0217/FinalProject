@@ -13,8 +13,8 @@ namespace FinalProject.Gym.NPC
         [SerializeField, Min(0f)] private float sameNpcCooldown = 10f;
         [SerializeField, TextArea(1, 3)] private string[] thoughts =
         {
-            "他是在看我嗎？", "我是不是很怪？", "他會不會覺得我是新手……",
-            "是不是我動作做錯了？", "沒事，應該只是我想太多。"
+            "他是在看我嗎？", "我是不是很怪？", "他會不會覺得我很菜……",
+            "是不是我動作做錯了？", "沒事，希望只是我想太多。"
         };
         [SerializeField] private bool dialogueActive;
         [SerializeField] private bool paused;

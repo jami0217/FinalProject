@@ -30,12 +30,16 @@ public sealed class AnxietyManagerEditor : Editor
         AnxietyManager anxiety = (AnxietyManager)target;
         EditorGUILayout.Space();
         EditorGUILayout.LabelField("目前焦慮", anxiety.Value.ToString("F1"));
+        EditorGUILayout.LabelField("有效交流次數", anxiety.SuccessfulExchanges.ToString());
+        EditorGUILayout.LabelField("反思階段", anxiety.ReflectionPhase.ToString());
+        EditorGUILayout.LabelField("操作難度倍率", anxiety.DifficultyModifier.ToString("F2"));
+        EditorGUILayout.LabelField("目標震動強度", anxiety.ShakeIntensity.ToString("F2"));
         anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
         EditorGUILayout.BeginHorizontal();
         foreach (int value in new[] { 0, 40, 70, 100 })
             if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
         EditorGUILayout.EndHorizontal();
-        EditorGUILayout.HelpBox("只供 Play 模式驗收。取消固定後恢復正常焦慮增減。下方切換使用現有 Scene，不修改 Build Settings 或正式器材入口。", MessageType.Info);
+        EditorGUILayout.HelpBox("只供 Play 模式驗收。固定只暫停環境焦慮增減，反思後的漸降仍會運作。下方切換沿用現有 Scene，不修改 Build Settings 或器材入口。", MessageType.Info);
         if (GUILayout.Button("測試切換：現有 Treadmill Scene")) LoadForTesting("Assets/Scenes/Treadmill.unity");
         if (GUILayout.Button("測試返回：現有 gym Scene")) LoadForTesting("Assets/Scenes/gym.unity");
     }
