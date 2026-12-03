@@ -11,9 +11,12 @@ public static class AnxietyUpdateTests
         {
             AnxietyShakeProfile p = new AnxietyShakeProfile().NormalizedCopy();
             Near(p.Evaluate(0f), 0f, "No shake at zero");
-            Near(p.Evaluate(29f), 0f, "No shake below onset");
-            Near(p.Evaluate(40f), 6f, "Visible tense stage");
-            Near(p.Evaluate(70f), 14f, "Stronger high stage");
+            Near(p.Evaluate(24f), 0f, "No shake below onset");
+            Near(p.Evaluate(25f), 4f, "Tense stage begins at 25");
+            Near(p.Evaluate(40f), 7.6f, "Visible tense stage");
+            Near(p.Evaluate(50f), 10f, "Anxious stage begins at 50");
+            Near(p.Evaluate(70f), 16.4f, "Stronger anxious stage");
+            Near(p.Evaluate(75f), 18f, "High stage begins at 75");
             Near(p.Evaluate(100f), 26f, "Extreme stage has a visible bounded difference");
             Near(p.Evaluate(1000f), 26f, "External over-range values stay bounded");
             Near(p.Evaluate(float.NaN), 0f, "NaN must not poison rendering");

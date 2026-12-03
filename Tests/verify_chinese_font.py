@@ -53,11 +53,11 @@ def has_glyph(character):
     return index >= 0 and code <= groups[index][1] and groups[index][2] + code - groups[index][0] != 0
 
 characters = set("繁體中文深蹲焦慮器材對話")
-for path in list((assets / "script").rglob("*.cs")) + list((assets / "Scenes").glob("*.unity")):
+for path in list((assets / "script").rglob("*.cs")) + list((assets / "Scenes").glob("*.unity")) + list((assets / "Dialogue").glob("*.asset")):
     text = path.read_text()
     if path.suffix == ".unity":
         text += "".join(chr(int(code, 16)) for code in re.findall(r"\\u([0-9a-fA-F]{4})", text))
     characters.update(c for c in text if "\u3400" <= c <= "\u9fff" or "\uf900" <= c <= "\ufaff")
 missing = sorted(c for c in characters if not has_glyph(c))
 assert not missing, "Missing CJK glyphs: " + "".join(missing)
-print(f"PASS: bundled font covers {len(characters)} CJK characters used by the scripts/scenes; Resources references and included font data are valid.")
+print(f"PASS: bundled font covers {len(characters)} CJK characters used by the scripts/scenes/dialogue assets; Resources references and included font data are valid.")

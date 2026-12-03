@@ -32,6 +32,7 @@ public static class NPCOverheadUISetupChecks
             RejectAmbiguousUI();
             RejectConflictingMessages();
             MissingCanvasDoesNotCreateOne();
+            InvitationBeforeConversation();
             Debug.Log("PASS: " + checks + " NPC UI Editor checks. Authored scenes were not changed.");
         }
         finally
@@ -169,6 +170,29 @@ public static class NPCOverheadUISetupChecks
         bool rejected = false;
         try { NPCOverheadUISetup.Inspect(fixture); } catch (InvalidOperationException) { rejected = true; }
         Check(rejected && Count<Canvas>() == 0, "Editor setup requests an existing Canvas instead of building a duplicate system.");
+    }
+
+    private static void InvitationBeforeConversation()
+    {
+        NewFixture();
+        NPCOverheadUISetup.Plan p = NPCOverheadUISetup.Inspect(fixture);
+        NPCOverheadUISetup.ApplyWithUndo(p);
+        Check(p.view.Bind(p.ui), "Invitation fixture binds the existing dialogue UI.");
+        GymVeteranNPC npc = new GameObject("Inviting NPC").AddComponent<GymVeteranNPC>();
+        p.view.SetCandidate(npc);
+        Check(!p.ui.dialoguePanel.activeSelf && !p.controls.gameObject.activeSelf && p.view.Speaker == null,
+            "An invitation shows no speech bubble or conversation controls before acceptance.");
+        Check(p.ui.friendlyText.text == string.Empty, "No dialogue text is exposed while the player chooses.");
+        p.view.SetCandidate(null);
+        Check(!p.ui.dialoguePanel.activeSelf && p.view.Speaker == null, "Declining an invitation never opens dialogue.");
+        p.view.SetCandidate(npc);
+        Check(p.view.ShowConversation(npc, "不用急，慢慢來就好。", "E"), "Accepting can open the conversation.");
+        Check(p.ui.dialoguePanel.activeSelf && p.controls.gameObject.activeSelf && p.view.Speaker == npc,
+            "Dialogue and controls become visible only after acceptance.");
+        p.view.HideConversation();
+        p.view.SetCandidate(npc);
+        Check(!p.ui.dialoguePanel.activeSelf && p.ui.friendlyText.text == string.Empty,
+            "A later invitation cannot leak the previous conversation.");
     }
 
     private static Object Read(Object target, string field) => new SerializedObject(target).FindProperty(field).objectReferenceValue;

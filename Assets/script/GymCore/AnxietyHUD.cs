@@ -28,7 +28,8 @@ namespace FinalProject.Gym.Core
                 ui.anxietyFill.rectTransform.anchorMax = new Vector2(bridge.Anxiety.AnxietyNormalized, 1f);
                 ui.anxietyFill.rectTransform.offsetMin = ui.anxietyFill.rectTransform.offsetMax = Vector2.zero;
                 ui.anxietyFill.color = value < bridge.Anxiety.Settings.tenseThreshold ? new Color32(83, 197, 142, 255)
-                    : value < bridge.Anxiety.Settings.highThreshold ? new Color32(238, 195, 91, 255) : new Color32(225, 110, 98, 255);
+                    : value < bridge.Anxiety.Settings.anxiousThreshold ? new Color32(238, 195, 91, 255)
+                    : value < bridge.Anxiety.Settings.highThreshold ? new Color32(235, 149, 77, 255) : new Color32(225, 110, 98, 255);
             }
         }
         private void SetReducedMotion(bool value) { if (bridge != null && bridge.Effects != null) bridge.Effects.ReduceMotion = value; }

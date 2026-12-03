@@ -17,10 +17,17 @@ namespace FinalProject.Gym.Core
         private GymGameBridge bridge;
         private ThoughtBubbleUI view;
         private GymVeteranNPC source;
-        public void Bind(GymGameBridge context, ThoughtBubbleUI ui) { bridge = context; view = ui; session.ActivateStone(false); }
+        public void Bind(GymGameBridge context, ThoughtBubbleUI ui)
+        {
+            if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
+            bridge = context; view = ui; session.ActivateStone(false);
+            if (bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view);
+        }
         private void LateUpdate()
         {
             if (bridge == null || !bridge.isActiveAndEnabled || view == null) return;
+            if (bridge.Anxiety != null && bridge.Anxiety.HasReflection)
+            { source = null; bridge.Anxiety.PresentReflection(this); return; }
             GymVeteranNPC nearest = bridge.NearestAnxietySource;
             if (bridge.IsModal || bridge.IsMinigameActive || nearest == null)
             { view.Hide(); source = null; return; }
@@ -36,6 +43,14 @@ namespace FinalProject.Gym.Core
             { source = nearest; view.Show(line); }
         }
         public void ResetRound() { session.Reset(); session.ActivateStone(false); source = null; if (view != null) view.Hide(); }
-        private void OnDisable() { if (view != null) view.Hide(); source = null; }
+        public void RestoreReflectionPresenter()
+        { if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
+        private void OnDisable()
+        {
+            if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
+            if (view != null) view.Hide(); source = null;
+        }
+        private void OnEnable()
+        { if (Application.isPlaying && bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
     }
 }

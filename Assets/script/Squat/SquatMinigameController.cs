@@ -1,4 +1,5 @@
 using System;
+using FinalProject.Gym.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -88,6 +89,7 @@ namespace FinalProject.Gym.Squat
             previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
             view.SetVisible(true);
+            ApplyAnxietyDifficulty();
             Render();
             return true;
         }
@@ -95,6 +97,7 @@ namespace FinalProject.Gym.Squat
         private void Update()
         {
             if (!IsOpen || Time.frameCount == openingFrame) return;
+            if (Time.timeScale <= 0f || (GymGameBridge.Instance != null && GymGameBridge.Instance.IsPaused)) return;
             Keyboard keyboard = Keyboard.current;
             if (Pressed(keyboard, returnKey))
             {
@@ -104,7 +107,16 @@ namespace FinalProject.Gym.Squat
             }
             if (confirmingReturn) return;
 
+            ApplyAnxietyDifficulty();
+            SquatGameState before = model.State;
+            int previousReps = model.CompletedReps;
             model.Tick(Time.deltaTime, Pressed(keyboard, timingKey), Time.frameCount);
+            AnxietyManager anxiety = AnxietyManager.Current;
+            if (anxiety != null)
+            {
+                if (before == SquatGameState.Sweeping && model.State == SquatGameState.Exhausted) anxiety.ReportGameplayMistake();
+                else if (model.CompletedReps > previousReps && model.LastResult != SquatHitResult.Recovered) anxiety.ReportGameplaySuccess();
+            }
             if (HasCompleted && !completionReported)
             {
                 completionReported = true;
@@ -166,6 +178,13 @@ namespace FinalProject.Gym.Squat
             }
             string keyLabel = timingKey == Key.Space ? "空白鍵" : timingKey.ToString();
             view.Render(model, keyLabel, confirmingReturn);
+        }
+
+        private void ApplyAnxietyDifficulty()
+        {
+            AnxietyManager anxiety = AnxietyManager.Current;
+            AnxietyGameplayModifiers modifiers = anxiety != null ? anxiety.GameplayModifiers : new AnxietyGameplayModifiers(0f, null);
+            model.SetDifficulty(modifiers.PointerSpeedMultiplier, modifiers.TimingWindowMultiplier);
         }
 
         private static bool Pressed(Keyboard keyboard, Key key)

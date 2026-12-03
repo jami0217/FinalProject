@@ -1,0 +1,46 @@
+{
+  "backup": "/Users/USER/Desktop/unity/FinalProject/Backups/NPCDialogueCopy-20261203-072921-UTC",
+  "verified_at_utc": "2026-12-03T07:34:47.958075+00:00",
+  "modified_files": [
+    "Assets/script/GymCore/NPCDialogueController.cs",
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+    "Assets/script/GymCore/VisualNovelDialogueData.cs",
+    "Assets/script/GymCore/AnxietyPhase2Models.cs",
+    "Assets/Dialogue/NPC_A.asset",
+    "Assets/Dialogue/NPC_B.asset",
+    "Assets/Scenes/gym.unity",
+    "Tests/VisualNovelDialogueTests.cs",
+    "Tests/AnxietyPhase2Tests.cs",
+    "Tests/audit_visual_novel_scene.py",
+    "Docs/VisualNovelDialogueSceneSetup.md",
+    "Docs/AnxietyPhase2Setup.md",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs"
+  ],
+  "protected_files_other_than_gym_unchanged": 27,
+  "gym_changes": "Only first/second/later reflection text arrays; every other byte preserved",
+  "npc_assets": "Portraits, backgrounds, names, script GUIDs and decline text preserved",
+  "tests": {
+    "visual_novel_assertions": 1737,
+    "anxiety_phase2_assertions": 584,
+    "total": 2321,
+    "serialized_dialogue_reflection_and_build_audit": "passed",
+    "gym_ui_references": "passed",
+    "cjk_glyph_coverage": 267,
+    "game_view": "not executed"
+  },
+  "sha256_after": {
+    "Assets/script/GymCore/NPCDialogueController.cs": "2376ec3a95e14dd5e9d85a52b2c2ecec94859dbf03a7f8fd6e584f96ce5881e8",
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs": "33b44cc250c496959a042fea83335a251b425d26f1a20ae4a03d542381e87f4a",
+    "Assets/script/GymCore/VisualNovelDialogueData.cs": "42b9a2af0b90fb9fabb80171617204bbdfc44e8727fecca10405b397f2839e2f",
+    "Assets/script/GymCore/AnxietyPhase2Models.cs": "823d79e2b2d09c1c0a1e70d31d93d3c298a65b92395c2e092d76cf2bb3f05501",
+    "Assets/Dialogue/NPC_A.asset": "edf5a739c326074dc491db9e95b0ccb80697408edd9240ec818f0d68f836bc69",
+    "Assets/Dialogue/NPC_B.asset": "af790a5edc49f8d5ebce66fa980721e51a4efca0616c36492642586171536e0b",
+    "Assets/Scenes/gym.unity": "ef3eddf992fc6b5c8a99a175d10d858ced2f79b0d0bcccfb8dd09f559aa24a8f",
+    "Tests/VisualNovelDialogueTests.cs": "cd1f80ae0d1e7012d36cc7385de72841cb1061e1cdc7f31121904141be7739c5",
+    "Tests/AnxietyPhase2Tests.cs": "1f2a27631ce7289bddd1811ba431010a7cdeb3a2840e6dab612580ae0b1dadf8",
+    "Tests/audit_visual_novel_scene.py": "76d9516a800beafe07613406a6ec78ad1e644844031a1ca5e49563ea12ea3e23",
+    "Docs/VisualNovelDialogueSceneSetup.md": "e0dde74fb3f57405e763bfae94fed9e144ec3f9dbd75a896df4963bf416e1198",
+    "Docs/AnxietyPhase2Setup.md": "4450f5974f908068a9a4ba423c362e370f3d31fb5ec9e41b6930643b4943369f",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs": "0a47d3fac9a3a3921d9cc8fd2319144b3963d0bb7998baec8924789df8612fff"
+  }
+}

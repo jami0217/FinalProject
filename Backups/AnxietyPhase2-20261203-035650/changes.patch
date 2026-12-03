@@ -1,0 +1,1434 @@
+--- a/Assets/Editor/GymCoreMenu.cs
++++ b/Assets/Editor/GymCoreMenu.cs
+@@ -30,12 +30,16 @@
+         AnxietyManager anxiety = (AnxietyManager)target;
+         EditorGUILayout.Space();
+         EditorGUILayout.LabelField("目前焦慮", anxiety.Value.ToString("F1"));
++        EditorGUILayout.LabelField("有效交流次數", anxiety.SuccessfulExchanges.ToString());
++        EditorGUILayout.LabelField("反思階段", anxiety.ReflectionPhase.ToString());
++        EditorGUILayout.LabelField("操作難度倍率", anxiety.DifficultyModifier.ToString("F2"));
++        EditorGUILayout.LabelField("目標震動強度", anxiety.ShakeIntensity.ToString("F2"));
+         anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
+         EditorGUILayout.BeginHorizontal();
+         foreach (int value in new[] { 0, 40, 70, 100 })
+             if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
+         EditorGUILayout.EndHorizontal();
+-        EditorGUILayout.HelpBox("只供 Play 模式驗收。取消固定後恢復正常焦慮增減。下方切換使用現有 Scene，不修改 Build Settings 或正式器材入口。", MessageType.Info);
++        EditorGUILayout.HelpBox("只供 Play 模式驗收。固定只暫停環境焦慮增減，反思後的漸降仍會運作。下方切換沿用現有 Scene，不修改 Build Settings 或器材入口。", MessageType.Info);
+         if (GUILayout.Button("測試切換：現有 Treadmill Scene")) LoadForTesting("Assets/Scenes/Treadmill.unity");
+         if (GUILayout.Button("測試返回：現有 gym Scene")) LoadForTesting("Assets/Scenes/gym.unity");
+     }
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyGameplayMotion.cs
+@@ -0,0 +1,43 @@
++using UnityEngine;
++
++namespace FinalProject.Gym.Core
++{
++    // Attach only to a gameplay bar/content rect, never to its Canvas or fixed controls.
++    [DefaultExecutionOrder(900), DisallowMultipleComponent, RequireComponent(typeof(RectTransform))]
++    public sealed class AnxietyGameplayMotion : MonoBehaviour
++    {
++        [SerializeField, Range(0f, 1f)] private float strength = 0.5f;
++        private RectTransform rect;
++        private Vector2 origin, applied;
++        private bool hasOffset;
++        public bool Suspended { get; set; }
++        public static AnxietyGameplayMotion EnsureOn(RectTransform target)
++        {
++            if (target == null) return null;
++            AnxietyGameplayMotion motion = target.GetComponent<AnxietyGameplayMotion>();
++            return motion != null ? motion : target.gameObject.AddComponent<AnxietyGameplayMotion>();
++        }
++        private void LateUpdate()
++        {
++            if (rect == null) rect = transform as RectTransform;
++            Restore();
++            AnxietyEffectsController effects = AnxietyEffectsController.Instance;
++            if (rect == null || Suspended || effects == null) return;
++            Canvas canvas = GetComponentInParent<Canvas>();
++            if (canvas == null || !canvas.enabled) return;
++            Canvas root = canvas.rootCanvas;
++            float scale = root != null ? ((RectTransform)root.transform).rect.height / 720f : 1f;
++            origin = rect.anchoredPosition;
++            Vector2 offset = Vector2.ClampMagnitude(effects.OffsetAt720Pixels, 32f) * strength * Mathf.Max(0.1f, scale);
++            applied = origin + offset; rect.anchoredPosition = applied; hasOffset = true;
++        }
++        private void Restore()
++        {
++            // A layout system can deliberately replace the position; don't overwrite that update.
++            if (hasOffset && rect != null && (rect.anchoredPosition - applied).sqrMagnitude < 0.0001f)
++                rect.anchoredPosition = origin;
++            hasOffset = false;
++        }
++        private void OnDisable() { Restore(); }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyGameplayMotion.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: d5b3a0d6c7a3429ba21de6095a29f20f
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- a/Assets/script/GymCore/AnxietyHUD.cs
++++ b/Assets/script/GymCore/AnxietyHUD.cs
+@@ -28,7 +28,8 @@
+                 ui.anxietyFill.rectTransform.anchorMax = new Vector2(bridge.Anxiety.AnxietyNormalized, 1f);
+                 ui.anxietyFill.rectTransform.offsetMin = ui.anxietyFill.rectTransform.offsetMax = Vector2.zero;
+                 ui.anxietyFill.color = value < bridge.Anxiety.Settings.tenseThreshold ? new Color32(83, 197, 142, 255)
+-                    : value < bridge.Anxiety.Settings.highThreshold ? new Color32(238, 195, 91, 255) : new Color32(225, 110, 98, 255);
++                    : value < bridge.Anxiety.Settings.anxiousThreshold ? new Color32(238, 195, 91, 255)
++                    : value < bridge.Anxiety.Settings.highThreshold ? new Color32(235, 149, 77, 255) : new Color32(225, 110, 98, 255);
+             }
+         }
+         private void SetReducedMotion(bool value) { if (bridge != null && bridge.Effects != null) bridge.Effects.ReduceMotion = value; }
+--- a/Assets/script/GymCore/AnxietyManager.cs
++++ b/Assets/script/GymCore/AnxietyManager.cs
+@@ -1,4 +1,6 @@
+ using System;
++using System.Collections.Generic;
++using FinalProject.Gym.NPC;
+ using UnityEngine;
+ 
+ namespace FinalProject.Gym.Core
+@@ -9,26 +11,63 @@
+         [SerializeField] private AnxietySettings settings = new AnxietySettings();
+         [SerializeField] private bool freezeDuringMinigames = true;
+         private AnxietyModel model;
++        [SerializeField] private AnxietyReflectionSettings reflectionSettings = new AnxietyReflectionSettings();
++        private AnxietyReflectionModel reflection;
++        private readonly HashSet<long> dialogueTokens = new HashSet<long>();
++        private long nextDialogueToken;
++        private GymInnerThoughts presenter;
++        private ThoughtBubbleUI thoughtView;
++        private string presentedLine;
++        private int consecutiveMistakes;
++        private bool applicationPaused;
+ #if UNITY_EDITOR
+         public bool HoldValueForEditorTesting { get; set; }
+ #endif
+         public event Action<float> OnAnxietyChanged;
++        public event Action<AnxietyGameplayModifiers> GameplayModifiersChanged;
++        public event Action<int> FriendlyExchangeCompleted;
+         public float Value => Model.Value;
+         public float AnxietyNormalized => Model.Normalized;
+-        public string LevelLabel => Value < settings.tenseThreshold ? "平穩" : Value < settings.highThreshold ? "緊張" : "高焦慮";
++        public string LevelLabel => Value < settings.tenseThreshold ? "平穩" : Value < settings.anxiousThreshold ? "緊張"
++            : Value < settings.highThreshold ? "焦慮" : "高焦慮";
+         public AnxietySettings Settings => settings;
+-        private AnxietyModel Model => model ?? (model = new AnxietyModel(settings));
++        public static AnxietyManager Current => GymGameManager.Instance != null ? GymGameManager.Instance.GetComponent<AnxietyManager>() : null;
++        public bool HasReflection => Reflection.IsBusy;
++        public int SuccessfulExchanges => Reflection.SuccessfulExchanges;
++        public AnxietyReflectionPhase ReflectionPhase => Reflection.Phase;
++        public AnxietyGameplayModifiers GameplayModifiers => new AnxietyGameplayModifiers(Value, settings);
++        public float ShakeIntensity => GameplayModifiers.ShakeIntensity;
++        public float DifficultyModifier => GameplayModifiers.DifficultyModifier;
++        private AnxietyReflectionModel Reflection => reflection ?? (reflection = new AnxietyReflectionModel(reflectionSettings));
++        private AnxietyModel Model
++        {
++            get
++            {
++                if (model == null) { settings = (settings ?? new AnxietySettings()).NormalizedCopy(); model = new AnxietyModel(settings); }
++                return model;
++            }
++        }
+         private void Update()
+         {
+ #if UNITY_EDITOR
+-            if (HoldValueForEditorTesting) return;
++            if (HoldValueForEditorTesting && !HasReflection) return;
+ #endif
+             GymGameBridge bridge = GymGameBridge.Instance;
+-            if (bridge == null) return;
+-            bool suspended = bridge.IsModal || (freezeDuringMinigames && bridge.IsMinigameActive);
++            bool paused = applicationPaused || Time.timeScale <= 0f || (bridge != null && bridge.IsModal);
++            bool minigame = bridge != null && bridge.IsMinigameActive;
+             float previous = Value;
+-            Model.Tick(Time.deltaTime, bridge.NearestAnxietySource != null, suspended);
+-            if (previous != Value) OnAnxietyChanged?.Invoke(Value);
++            if (HasReflection)
++            {
++                bool shown = thoughtView != null && thoughtView.CanDisplay && thoughtView.IsManagedBy(this)
++                    && presentedLine == Reflection.CurrentLine;
++                float reduction = Reflection.Tick(Time.deltaTime, paused || minigame, shown);
++                Model.SetValue(Value - reduction);
++                if (!HasReflection) { Model.BeginReassurance(); if (thoughtView != null) thoughtView.HideManaged(this); }
++            }
++            else if (bridge != null)
++                Model.Tick(Time.deltaTime, bridge.NearestAnxietySource != null, paused || (freezeDuringMinigames && minigame));
++            // With no core (e.g. standalone Treadmill scene), retain the shared value rather than reset it.
++            if (previous != Value) NotifyChanged();
+         }
+         public void Configure(AnxietySettings configuration, bool freezeInMinigames = true)
+         {
+@@ -36,10 +75,67 @@
+             settings = (configuration ?? new AnxietySettings()).NormalizedCopy();
+             freezeDuringMinigames = freezeInMinigames;
+         }
+-        public void ApplyFriendlyRelief() { Model.ApplyFriendlyRelief(); OnAnxietyChanged?.Invoke(Value); }
+-        public void ResetRound() { Model.Reset(); OnAnxietyChanged?.Invoke(Value); }
++        public void ConfigureReflection(AnxietyReflectionSettings configuration)
++        {
++            if (reflection != null && reflection.SuccessfulExchanges > 0) return;
++            reflectionSettings = (configuration ?? new AnxietyReflectionSettings()).NormalizedCopy();
++            reflection = new AnxietyReflectionModel(reflectionSettings);
++        }
++        public long AllocateDialogueToken() { long token = ++nextDialogueToken; dialogueTokens.Add(token); return token; }
++        public void CancelDialogueToken(long token) { dialogueTokens.Remove(token); }
++        public bool CompleteFriendlyDialogue(long token)
++        {
++            if (!dialogueTokens.Remove(token) || !Reflection.CompleteDialogue(token)) return false;
++            FriendlyExchangeCompleted?.Invoke(SuccessfulExchanges);
++            return true;
++        }
++        public void BindReflectionPresenter(GymInnerThoughts owner, ThoughtBubbleUI view)
++        {
++            if (thoughtView != null && thoughtView != view) thoughtView.HideManaged(this);
++            presenter = owner; thoughtView = view; presentedLine = null;
++        }
++        public void UnbindReflectionPresenter(GymInnerThoughts owner)
++        {
++            if (presenter != owner) return;
++            if (thoughtView != null) thoughtView.HideManaged(this);
++            presenter = null; thoughtView = null; presentedLine = null;
++        }
++        public void PresentReflection(GymInnerThoughts owner)
++        {
++            if (presenter != owner || thoughtView == null) return;
++            GymGameBridge bridge = GymGameBridge.Instance;
++            if (Reflection.Phase == AnxietyReflectionPhase.Reflecting && !applicationPaused && thoughtView.CanDisplay
++                && bridge != null && !bridge.IsModal && !bridge.IsMinigameActive)
++            {
++                thoughtView.ShowManaged(Reflection.CurrentLine, Reflection.VisibleCharacters, this);
++                presentedLine = Reflection.CurrentLine;
++            }
++            else { thoughtView.HideManaged(this); presentedLine = null; }
++        }
++        public void ReportGameplayMistake()
++        {
++            if (HasReflection) return; // Do not undermine the narrative's held value or exact relief amount.
++            if (++consecutiveMistakes >= settings.mistakesBeforeIncrease) SetValue(Value + settings.mistakeIncrease);
++        }
++        public void ReportGameplaySuccess()
++        {
++            consecutiveMistakes = 0;
++            if (!HasReflection) SetValue(Value - settings.successReduction);
++        }
++        public void ResetRound()
++        {
++            Model.Reset(); Reflection.Reset(); dialogueTokens.Clear(); consecutiveMistakes = 0;
++            if (thoughtView != null) thoughtView.HideManaged(this);
++            presentedLine = null; NotifyChanged();
++        }
+         public float GetDifficultyMultiplier() => Model.GetDifficultyMultiplier();
+-        public void SetValue(float value) { Model.SetValue(value); OnAnxietyChanged?.Invoke(Value); }
+-        private void OnValidate() { settings = (settings ?? new AnxietySettings()).NormalizedCopy(); }
++        public void SetValue(float value) { Model.SetValue(value); NotifyChanged(); }
++        private void NotifyChanged() { OnAnxietyChanged?.Invoke(Value); GameplayModifiersChanged?.Invoke(GameplayModifiers); }
++        private void OnApplicationPause(bool value) { applicationPaused = value; }
++        private void OnValidate()
++        {
++            settings = (settings ?? new AnxietySettings()).NormalizedCopy();
++            reflectionSettings = (reflectionSettings ?? new AnxietyReflectionSettings()).NormalizedCopy();
++        }
+     }
+ }
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyPhase2Models.cs
+@@ -0,0 +1,128 @@
++using System;
++using System.Collections.Generic;
++
++namespace FinalProject.Gym.Core
++{
++    [Serializable]
++    public sealed class AnxietyReflectionSettings
++    {
++        public float firstReduction = 25f;
++        public float secondReduction = 20f;
++        public float laterReduction = 10f;
++        public float reliefSeconds = 3f;
++        public float charactersPerSecond = 18f;
++        public float minimumLineSeconds = 2.5f;
++        public float holdAfterTypingSeconds = 1.5f;
++        public string[] firstThoughts = { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" };
++        public string[] secondThoughts = { "其實好像也沒想像中可怕。" };
++        public string[] laterThoughts = { "大家也許都在專注自己的練習。", "有人願意鼓勵我，我可以慢慢來。", "我不需要完美，也能安心地繼續練習。" };
++
++        public AnxietyReflectionSettings NormalizedCopy()
++        {
++            AnxietyReflectionSettings copy = (AnxietyReflectionSettings)MemberwiseClone();
++            copy.firstReduction = AnxietySettings.Clamp(firstReduction, 0f, 100f, 25f);
++            copy.secondReduction = AnxietySettings.Clamp(secondReduction, 0f, 100f, 20f);
++            copy.laterReduction = AnxietySettings.Clamp(laterReduction, 0f, 100f, 10f);
++            copy.reliefSeconds = AnxietySettings.Clamp(reliefSeconds, 0.1f, 60f, 3f);
++            copy.charactersPerSecond = AnxietySettings.Clamp(charactersPerSecond, 0f, 120f, 18f);
++            copy.minimumLineSeconds = AnxietySettings.Clamp(minimumLineSeconds, 0.5f, 30f, 2.5f);
++            copy.holdAfterTypingSeconds = AnxietySettings.Clamp(holdAfterTypingSeconds, 0.5f, 15f, 1.5f);
++            copy.firstThoughts = Lines(firstThoughts, new[] { "他剛剛是在幫我加油嗎？", "原來不是來嘲笑我的嗎？" });
++            copy.secondThoughts = Lines(secondThoughts, new[] { "其實好像也沒想像中可怕。" });
++            copy.laterThoughts = Lines(laterThoughts, new[] { "我可以慢慢來。", "這裡也有人願意鼓勵我。" });
++            return copy;
++        }
++        private static string[] Lines(string[] source, string[] fallback)
++        {
++            List<string> result = new List<string>();
++            if (source != null) foreach (string line in source)
++                if (!string.IsNullOrWhiteSpace(line) && !result.Contains(line)) result.Add(line.Trim());
++            return result.Count > 0 ? result.ToArray() : fallback;
++        }
++    }
++
++    public enum AnxietyReflectionPhase { Idle, Reflecting, Relieving }
++
++    // Owned by the persistent AnxietyManager, never by a scene UI or a coroutine.
++    public sealed class AnxietyReflectionModel
++    {
++        private sealed class Exchange { public string[] lines; public float reduction; }
++        private readonly AnxietyReflectionSettings settings;
++        private readonly HashSet<long> completed = new HashSet<long>();
++        private readonly Queue<Exchange> pending = new Queue<Exchange>();
++        private Exchange current;
++        private float elapsed;
++        private int laterIndex = -1;
++        public int SuccessfulExchanges { get; private set; }
++        public int LineIndex { get; private set; }
++        public AnxietyReflectionPhase Phase { get; private set; }
++        public bool IsBusy => current != null;
++        public string CurrentLine => Phase == AnxietyReflectionPhase.Reflecting ? current.lines[LineIndex] : string.Empty;
++        public int VisibleCharacters => settings.charactersPerSecond <= 0f ? int.MaxValue
++            : Math.Min(CurrentLine.Length, (int)(elapsed * settings.charactersPerSecond));
++        public AnxietyReflectionModel(AnxietyReflectionSettings configuration)
++        { settings = (configuration ?? new AnxietyReflectionSettings()).NormalizedCopy(); }
++
++        public bool CompleteDialogue(long token)
++        {
++            if (token <= 0 || !completed.Add(token)) return false;
++            int count = ++SuccessfulExchanges;
++            string[] lines = count == 1 ? settings.firstThoughts : settings.secondThoughts;
++            if (count > 2) lines = new[] { settings.laterThoughts[laterIndex = (laterIndex + 1) % settings.laterThoughts.Length] };
++            pending.Enqueue(new Exchange { lines = lines, reduction = count == 1 ? settings.firstReduction : count == 2 ? settings.secondReduction : settings.laterReduction });
++            if (current == null) Next();
++            return true;
++        }
++
++        // Returns only the reduction earned in this step. Reading cannot consume time
++        // until a presenter has actually shown this line. A new line gets its own frame.
++        public float Tick(float seconds, bool suspended, bool linePresented)
++        {
++            if (seconds < 0f || float.IsNaN(seconds) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
++            if (!IsBusy || suspended) return 0f;
++            if (Phase == AnxietyReflectionPhase.Reflecting)
++            {
++                if (!linePresented) return 0f;
++                float typing = settings.charactersPerSecond > 0f ? CurrentLine.Length / settings.charactersPerSecond : 0f;
++                float duration = Math.Max(settings.minimumLineSeconds, typing + settings.holdAfterTypingSeconds);
++                elapsed = Math.Min(duration, elapsed + seconds);
++                if (elapsed >= duration)
++                {
++                    elapsed = 0f;
++                    if (++LineIndex >= current.lines.Length) Phase = AnxietyReflectionPhase.Relieving;
++                }
++                return 0f; // Relief starts on a subsequent step, after the last thought.
++            }
++            float before = Ease(elapsed / settings.reliefSeconds);
++            elapsed = Math.Min(settings.reliefSeconds, elapsed + seconds);
++            float reduction = current.reduction * (Ease(elapsed / settings.reliefSeconds) - before);
++            if (elapsed >= settings.reliefSeconds) Next();
++            return reduction;
++        }
++        private static float Ease(float t) => t * t * (3f - 2f * t);
++        private void Next()
++        {
++            current = pending.Count > 0 ? pending.Dequeue() : null;
++            LineIndex = 0; elapsed = 0f;
++            Phase = current != null ? AnxietyReflectionPhase.Reflecting : AnxietyReflectionPhase.Idle;
++        }
++        public void Reset()
++        { pending.Clear(); completed.Clear(); current = null; elapsed = 0f; LineIndex = 0; laterIndex = -1; SuccessfulExchanges = 0; Phase = AnxietyReflectionPhase.Idle; }
++    }
++
++    public readonly struct AnxietyGameplayModifiers
++    {
++        public readonly float ShakeIntensity, DifficultyModifier, PointerSpeedMultiplier, TimingWindowMultiplier, StaminaDrainMultiplier;
++        public AnxietyGameplayModifiers(float value, AnxietySettings settings)
++        {
++            settings = (settings ?? new AnxietySettings()).NormalizedCopy();
++            value = AnxietySettings.Clamp(value, 0f, 100f, 0f);
++            float amount = Math.Max(0f, (value - settings.tenseThreshold) / (100f - settings.tenseThreshold));
++            ShakeIntensity = value < settings.tenseThreshold ? 0f : 0.15f + 0.85f * amount;
++            DifficultyModifier = 1f + amount * (settings.maximumDifficultyMultiplier - 1f);
++            PointerSpeedMultiplier = Math.Min(1.5f, DifficultyModifier);
++            TimingWindowMultiplier = Math.Max(0.65f, 1f - amount * settings.maximumTimingWindowReduction);
++            StaminaDrainMultiplier = 1f + amount * 0.1f;
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyPhase2Models.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 046fda002d014fb18c97efd8ed15a41e
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- a/Assets/script/GymCore/AnxietyShakeProfile.cs
++++ b/Assets/script/GymCore/AnxietyShakeProfile.cs
+@@ -6,9 +6,9 @@
+     [Serializable]
+     public sealed class AnxietyShakeProfile
+     {
+-        public float startThreshold = 30f;
+-        public float highThreshold = 60f;
+-        public float extremeThreshold = 80f;
++        public float startThreshold = 25f;
++        public float highThreshold = 50f;
++        public float extremeThreshold = 75f;
+         public float tensePixels = 4f;
+         public float highPixels = 10f;
+         public float extremePixels = 18f;
+@@ -19,9 +19,10 @@
+         public AnxietyShakeProfile NormalizedCopy()
+         {
+             AnxietyShakeProfile p = (AnxietyShakeProfile)MemberwiseClone();
+-            p.startThreshold = Clamp(p.startThreshold, 1f, 97f, 30f);
+-            p.highThreshold = Clamp(p.highThreshold, p.startThreshold + 1f, 98f, 60f);
+-            p.extremeThreshold = Clamp(p.extremeThreshold, p.highThreshold + 1f, 99f, 80f);
++            bool legacy = startThreshold == 30f && highThreshold == 60f && extremeThreshold == 80f;
++            p.startThreshold = Clamp(legacy ? 25f : startThreshold, 1f, 97f, 25f);
++            p.highThreshold = Clamp(legacy ? 50f : highThreshold, p.startThreshold + 1f, 98f, 50f);
++            p.extremeThreshold = Clamp(legacy ? 75f : extremeThreshold, p.highThreshold + 1f, 99f, 75f);
+             p.pixelLimit = Clamp(p.pixelLimit, 0f, 60f, 32f);
+             p.tensePixels = Clamp(p.tensePixels, 0f, p.pixelLimit, 4f);
+             p.highPixels = Clamp(p.highPixels, p.tensePixels, p.pixelLimit, 10f);
+--- a/Assets/script/GymCore/GymCoreModels.cs
++++ b/Assets/script/GymCore/GymCoreModels.cs
+@@ -9,11 +9,16 @@
+         public float initialValue = 20f;
+         public float increasePerSecond = 8f;
+         public float recoveryPerSecond = 3f;
+-        public float friendlyReduction = 40f;
++        public float friendlyReduction = 40f; // Serialized phase-one data only; phase two uses Reflection Settings.
+         public float reassuranceSeconds = 4f;
+-        public float tenseThreshold = 30f;
+-        public float highThreshold = 60f;
++        public float tenseThreshold = 25f;
++        public float anxiousThreshold = 50f;
++        public float highThreshold = 75f;
+         public float maximumDifficultyMultiplier = 1.35f;
++        public float maximumTimingWindowReduction = 0.2f;
++        public int mistakesBeforeIncrease = 2;
++        public float mistakeIncrease = 2f;
++        public float successReduction = 1f;
+ 
+         public AnxietySettings NormalizedCopy()
+         {
+@@ -23,9 +28,16 @@
+             copy.recoveryPerSecond = Clamp(recoveryPerSecond, 0f, 100f, 3f);
+             copy.friendlyReduction = Clamp(friendlyReduction, 0f, 100f, 40f);
+             copy.reassuranceSeconds = Clamp(reassuranceSeconds, 0f, 60f, 4f);
+-            copy.tenseThreshold = Clamp(tenseThreshold, 1f, 98f, 30f);
+-            copy.highThreshold = Clamp(highThreshold, copy.tenseThreshold + 1f, 100f, 60f);
++            // Upgrade the phase-one default pair without overwriting custom thresholds or scenes.
++            bool legacy = tenseThreshold == 30f && highThreshold == 60f;
++            copy.tenseThreshold = Clamp(legacy ? 25f : tenseThreshold, 1f, 97f, 25f);
++            copy.anxiousThreshold = Clamp(legacy ? 50f : anxiousThreshold, copy.tenseThreshold + 1f, 99f, 50f);
++            copy.highThreshold = Clamp(legacy ? 75f : highThreshold, copy.anxiousThreshold + 1f, 100f, 75f);
+             copy.maximumDifficultyMultiplier = Clamp(maximumDifficultyMultiplier, 1f, 2f, 1.35f);
++            copy.maximumTimingWindowReduction = Clamp(legacy && maximumTimingWindowReduction == 0f ? 0.2f : maximumTimingWindowReduction, 0f, 0.35f, 0.2f);
++            copy.mistakesBeforeIncrease = Math.Max(1, Math.Min(10, legacy && mistakesBeforeIncrease == 0 ? 2 : mistakesBeforeIncrease));
++            copy.mistakeIncrease = Clamp(legacy && mistakeIncrease == 0f ? 2f : mistakeIncrease, 0f, 5f, 2f);
++            copy.successReduction = Clamp(legacy && successReduction == 0f ? 1f : successReduction, 0f, 3f, 1f);
+             return copy;
+         }
+ 
+@@ -45,11 +57,7 @@
+         public AnxietyModel(AnxietySettings value) { settings = (value ?? new AnxietySettings()).NormalizedCopy(); Reset(); }
+         public void Reset() { Value = settings.initialValue; reassuranceRemaining = 0f; }
+         public void SetValue(float value) { Value = AnxietySettings.Clamp(value, 0f, 100f, Value); }
+-        public void ApplyFriendlyRelief()
+-        {
+-            SetValue(Value - settings.friendlyReduction);
+-            reassuranceRemaining = settings.reassuranceSeconds;
+-        }
++        public void BeginReassurance() { reassuranceRemaining = settings.reassuranceSeconds; }
+         public void Tick(float deltaTime, bool veteranNearby, bool suspended)
+         {
+             if (deltaTime < 0f || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
+--- a/Assets/script/GymCore/GymGameBridge.cs
++++ b/Assets/script/GymCore/GymGameBridge.cs
+@@ -14,6 +14,7 @@
+         private GymCoreUI ui;
+         [SerializeField] private GymStationDefinition[] stations = GymStationDefinition.Defaults();
+         [SerializeField] private AnxietySettings anxietySettings = new AnxietySettings();
++        [SerializeField] private AnxietyReflectionSettings reflectionSettings = new AnxietyReflectionSettings();
+         [SerializeField] private bool freezeAnxietyDuringMinigames = true;
+         [SerializeField] private bool createNpcSupportIfMissing = true;
+         [SerializeField, Range(0, 10)] private int veteranCount = 2;
+@@ -88,6 +89,7 @@
+             Anxiety = Game.GetComponent<AnxietyManager>();
+             if (Anxiety == null) Anxiety = Game.gameObject.AddComponent<AnxietyManager>();
+             Anxiety.Configure(anxietySettings, freezeAnxietyDuringMinigames);
++            Anxiety.ConfigureReflection(reflectionSettings);
+             if (player == null) player = FindFirstObjectByType<Player>();
+             if (player == null) Debug.LogWarning("Gym core needs the existing Player component. Assign Player in the Inspector.", this);
+             ui.gameObject.SetActive(true);
+@@ -97,6 +99,8 @@
+             Effects.Bind(this, ui.vignette, GetComponent<AnxietyEffectsController>());
+             ui.Bind(this);
+             Dialogue.Bind(this, ui);
++            Dialogue.FriendlyDialogueCompleted -= OnFriendlyDialogueCompleted;
++            Dialogue.FriendlyDialogueCompleted += OnFriendlyDialogueCompleted;
+             GetOrAdd<AnxietyHUD>().Bind(this, ui);
+             GetOrAdd<GymProgressHUD>().Bind(this, ui);
+             GetOrAdd<GymInnerThoughts>().Bind(this, ui.thoughtUI);
+@@ -175,6 +179,7 @@
+ 
+         private T GetOrAdd<T>() where T : Component
+         { T component = GetComponent<T>(); return component != null ? component : gameObject.AddComponent<T>(); }
++        private void OnFriendlyDialogueCompleted(long token) { if (Anxiety != null) Anxiety.CompleteFriendlyDialogue(token); }
+         private void CollectLegacyThoughts()
+         {
+             foreach (OverthinkingManager manager in FindObjectsByType<OverthinkingManager>(FindObjectsSortMode.None))
+@@ -194,7 +199,7 @@
+         public bool TryReserveEncounter(GymVeteranNPC requester)
+         {
+             // Minigames never start new visits even when movement freezing is disabled.
+-            if (requester == null || IsModal || IsMinigameActive || !requester.CanDiscoverPlayer) return false;
++            if (requester == null || IsModal || IsMinigameActive || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
+             GymVeteranNPC nearest = requester;
+             foreach (GymVeteranNPC other in veterans)
+                 if (other != null && other != requester && other.CanDiscoverPlayer
+@@ -256,6 +261,7 @@
+             StopAllCoroutines();
+             if (Dialogue != null) Dialogue.Cancel();
+             if (ui != null) { ui.HideWindows(); ui.gameObject.SetActive(false); }
++            if (Dialogue != null) Dialogue.FriendlyDialogueCompleted -= OnFriendlyDialogueCompleted;
+             if (Effects != null) Effects.Unbind(this);
+             for (int i = veterans.Count - 1; i >= 0; i--) if (veterans[i] != null) veterans[i].Unbind();
+             veterans.Clear();
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -17,10 +17,17 @@
+         private GymGameBridge bridge;
+         private ThoughtBubbleUI view;
+         private GymVeteranNPC source;
+-        public void Bind(GymGameBridge context, ThoughtBubbleUI ui) { bridge = context; view = ui; session.ActivateStone(false); }
++        public void Bind(GymGameBridge context, ThoughtBubbleUI ui)
++        {
++            if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
++            bridge = context; view = ui; session.ActivateStone(false);
++            if (bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view);
++        }
+         private void LateUpdate()
+         {
+             if (bridge == null || !bridge.isActiveAndEnabled || view == null) return;
++            if (bridge.Anxiety != null && bridge.Anxiety.HasReflection)
++            { source = null; bridge.Anxiety.PresentReflection(this); return; }
+             GymVeteranNPC nearest = bridge.NearestAnxietySource;
+             if (bridge.IsModal || bridge.IsMinigameActive || nearest == null)
+             { view.Hide(); source = null; return; }
+@@ -36,6 +43,12 @@
+             { source = nearest; view.Show(line); }
+         }
+         public void ResetRound() { session.Reset(); session.ActivateStone(false); source = null; if (view != null) view.Hide(); }
+-        private void OnDisable() { if (view != null) view.Hide(); source = null; }
++        private void OnDisable()
++        {
++            if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
++            if (view != null) view.Hide(); source = null;
++        }
++        private void OnEnable()
++        { if (Application.isPlaying && bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
+     }
+ }
+--- a/Assets/script/GymCore/NPCDialogueController.cs
++++ b/Assets/script/GymCore/NPCDialogueController.cs
+@@ -22,12 +22,14 @@
+         private GymVeteranNPC speaker;
+         private GameObject previousSelection;
+         private int openingFrame;
++        private long interactionToken;
+         private string lastLine;
+         private readonly NPCInteractionInputGate inputGate = new NPCInteractionInputGate();
+         private bool ready;
+         private readonly System.Random random = new System.Random();
+         public bool IsDialogueOpen { get; private set; }
+         public GymVeteranNPC CurrentSpeaker => speaker;
++        public event System.Action<long> FriendlyDialogueCompleted;
+         // This is queried before equipment input, including the frame that closes a conversation.
+         public bool ConsumesEquipmentInteraction => isActiveAndEnabled && ready && bridge != null
+             && inputGate.ReservesEquipment(Time.frameCount, IsDialogueOpen,
+@@ -93,6 +95,7 @@
+             inputGate.Consume(Time.frameCount);
+             if (!overhead.ShowConversation(selected, NextFriendlyLine(selected), talkKey.ToString(), ignoreKey.ToString()))
+             { selected.Dismiss(); return; }
++            interactionToken = bridge.Anxiety != null ? bridge.Anxiety.AllocateDialogueToken() : 0L;
+             speaker = selected; current = null;
+             IsDialogueOpen = true;
+             openingFrame = Time.frameCount;
+@@ -111,6 +114,7 @@
+         private void Continue()
+         {
+             if (!IsDialogueOpen || bridge == null || bridge.IsPaused || Time.frameCount == openingFrame) return;
++            if (overhead == null || !overhead.HasPresentedCurrentPage) return;
+             inputGate.Consume(Time.frameCount);
+             if (overhead != null && overhead.AdvancePage()) return;
+             Finish();
+@@ -128,14 +132,16 @@
+             if (!IsDialogueOpen) return;
+             GymVeteranNPC closingSpeaker = speaker;
+             bool completed = friendlyCompleted && closingSpeaker != null && closingSpeaker.isActiveAndEnabled
+-                && overhead != null && overhead.Speaker == closingSpeaker;
++                && overhead != null && overhead.Speaker == closingSpeaker && overhead.HasPresentedCurrentPage;
++            long token = interactionToken; interactionToken = 0L;
+             inputGate.Consume(Time.frameCount);
+             IsDialogueOpen = false; speaker = null;
+             ClearCandidate();
+             if (overhead != null) overhead.HideConversation();
+             if (ui != null && ui.dialoguePanel != null) ui.dialoguePanel.SetActive(false);
+             if (closingSpeaker != null) closingSpeaker.Dismiss();
+-            if (completed && bridge != null && bridge.Anxiety != null) bridge.Anxiety.ApplyFriendlyRelief();
++            if (completed) FriendlyDialogueCompleted?.Invoke(token);
++            else if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.CancelDialogueToken(token);
+             if (EventSystem.current != null)
+                 EventSystem.current.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy ? previousSelection : null);
+             previousSelection = null;
+--- a/Assets/script/GymCore/NPCOverheadDialogueView.cs
++++ b/Assets/script/GymCore/NPCOverheadDialogueView.cs
+@@ -49,6 +49,7 @@
+         public bool IsBound => bound;
+         public RectTransform FixedControls => fixedControls;
+         public GymVeteranNPC Speaker => speaker;
++        public bool HasPresentedCurrentPage { get; private set; }
+ 
+         public bool Bind(GymCoreUI view)
+         {
+@@ -194,6 +195,7 @@
+         {
+             if (!IsReady || owner == null) return false;
+             speaker = owner; candidate = null; shortcut = continueShortcut; cancelShortcut = declineShortcut;
++            HasPresentedCurrentPage = false;
+             speakerName.text = owner.DisplayName;
+             message.text = words; message.pageToDisplay = page = 1;
+             measuredWidth = 0f;
+@@ -205,11 +207,12 @@
+         public bool AdvancePage()
+         {
+             if (speaker == null || page >= pageCount) return false;
+-            message.pageToDisplay = ++page; UpdateControls(); return true;
++            message.pageToDisplay = ++page; HasPresentedCurrentPage = false; UpdateControls(); return true;
+         }
+         public void HideConversation()
+         {
+             speaker = null; candidate = null;
++            HasPresentedCurrentPage = false;
+             if (speechPanel != null) speechPanel.gameObject.SetActive(false);
+             if (fixedControls != null) fixedControls.gameObject.SetActive(false);
+             if (marker != null) marker.gameObject.SetActive(false);
+@@ -286,6 +289,7 @@
+             { speechPanel.gameObject.SetActive(false); return; }
+             speechPanel.gameObject.SetActive(true);
+             speechPanel.anchoredPosition = new Vector2(placement.X, placement.Y);
++            if (talking) HasPresentedCurrentPage = true;
+             bool above = placement.Y + placement.Height * 0.5f >= head.y;
+             background.PointAt(head.x - placement.X, !above);
+         }
+--- a/Assets/script/GymCore/TreadmillPresentationLayout.cs
++++ b/Assets/script/GymCore/TreadmillPresentationLayout.cs
+@@ -12,6 +12,9 @@
+         private TMP_Text baseTitle;
+         private bool baseTitleWasEnabled;
+         private TreadmillGame game;
++        private TMP_Text anxietyStatus;
++        private Toggle reduceMotion;
++        private AnxietyVignetteGraphic vignette;
+ 
+         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+         private static void Register()
+@@ -38,6 +41,35 @@
+                 scaler.referenceResolution = new Vector2(1280f, 720f); scaler.matchWidthOrHeight = 0.5f;
+             }
+             AnxietyGameplayBackdrop.EnsureOn(canvas.transform);
++            AnxietyGameplayMotion.EnsureOn(game.progressBar != null ? game.progressBar.transform as RectTransform : null);
++            AnxietyGameplayMotion.EnsureOn(game.staminaBar != null ? game.staminaBar.transform as RectTransform : null);
++            // Reuse the game's own Canvas, keeping its Start/Retry buttons and instructions fixed.
++            Transform status = canvas.transform.Find("AnxietyStatus");
++            anxietyStatus = status != null ? status.GetComponent<TMP_Text>() : GymCoreFactory.Label("AnxietyStatus", canvas.transform, string.Empty,
++                new Vector2(0.72f, 0.015f), new Vector2(0.985f, 0.075f), 18f);
++            RectTransform toggleRect = canvas.transform.Find("ReduceMotion") as RectTransform;
++            bool createToggle = toggleRect == null;
++            if (createToggle) toggleRect = GymCoreFactory.Panel("ReduceMotion", canvas.transform,
++                new Vector2(0.015f, 0.015f), new Vector2(0.28f, 0.075f), new Color32(19, 36, 51, 245));
++            Image toggleBackground = toggleRect.GetComponent<Image>();
++            if (toggleBackground == null) toggleBackground = toggleRect.gameObject.AddComponent<Image>();
++            toggleBackground.raycastTarget = true;
++            reduceMotion = toggleRect.GetComponent<Toggle>();
++            if (reduceMotion == null) reduceMotion = toggleRect.gameObject.AddComponent<Toggle>();
++            reduceMotion.targetGraphic = toggleBackground;
++            if (createToggle)
++            {
++                reduceMotion.graphic = GymCoreFactory.Panel("Checkmark", toggleRect,
++                    new Vector2(0.02f, 0.2f), new Vector2(0.09f, 0.8f), new Color32(83, 197, 142, 255)).GetComponent<Image>();
++                GymCoreFactory.Label("Label", toggleRect, "減少動態效果", new Vector2(0.12f, 0f), Vector2.one, 18f);
++            }
++            Navigation navigation = reduceMotion.navigation; navigation.mode = Navigation.Mode.None; reduceMotion.navigation = navigation;
++            reduceMotion.onValueChanged.AddListener(SetReducedMotion);
++            RectTransform overlay = canvas.transform.Find("AnxietyVignette") as RectTransform;
++            if (overlay == null) overlay = GymCoreFactory.Rect("AnxietyVignette", canvas.transform, Vector2.zero, Vector2.one);
++            vignette = overlay.GetComponent<AnxietyVignetteGraphic>();
++            if (vignette == null) vignette = overlay.gameObject.AddComponent<AnxietyVignetteGraphic>();
++            vignette.raycastTarget = false;
+             Place(game.progressBar != null ? game.progressBar.transform : null, new Vector2(0.22f, 0.66f), new Vector2(0.78f, 0.73f));
+             Place(game.staminaBar != null ? game.staminaBar.transform : null, new Vector2(0.22f, 0.53f), new Vector2(0.78f, 0.60f));
+             Place(game.resultText != null ? game.resultText.transform : null, new Vector2(0.22f, 0.75f), new Vector2(0.78f, 0.86f));
+@@ -69,10 +101,17 @@
+         }
+         private void LateUpdate()
+         {
+-            if (baseTitle == null || game == null) return;
+-            baseTitle.enabled = baseTitleWasEnabled && !(game.startPanel != null && game.startPanel.activeInHierarchy)
+-                && !(game.retryButton != null && game.retryButton.activeInHierarchy);
++            AnxietyManager anxiety = AnxietyManager.Current;
++            AnxietyEffectsController effects = AnxietyEffectsController.Instance;
++            if (anxietyStatus != null) anxietyStatus.text = anxiety != null ? $"焦慮 {Mathf.FloorToInt(anxiety.Value)}/100　{anxiety.LevelLabel}" : string.Empty;
++            if (reduceMotion != null && effects != null) reduceMotion.SetIsOnWithoutNotify(effects.ReduceMotion);
++            if (vignette != null) vignette.SetIntensity(effects != null ? effects.Intensity : 0f);
++            if (baseTitle != null && game != null)
++                baseTitle.enabled = baseTitleWasEnabled && !(game.startPanel != null && game.startPanel.activeInHierarchy)
++                    && !(game.retryButton != null && game.retryButton.activeInHierarchy);
+         }
++        private void SetReducedMotion(bool value) { if (AnxietyEffectsController.Instance != null) AnxietyEffectsController.Instance.ReduceMotion = value; }
++        private void OnDestroy() { if (reduceMotion != null) reduceMotion.onValueChanged.RemoveListener(SetReducedMotion); }
+         private void OnDisable() { if (baseTitle != null) baseTitle.enabled = baseTitleWasEnabled; }
+     }
+ }
+--- a/Assets/script/NPC/ThoughtBubbleUI.cs
++++ b/Assets/script/NPC/ThoughtBubbleUI.cs
+@@ -14,8 +14,17 @@
+         [SerializeField, Min(0f)] private float fadeOutDuration = 0.4f;
+         private bool visible;
+         private float elapsed;
++        private Object managedOwner;
+         public bool IsVisible => visible && isActiveAndEnabled;
+-        public bool CanDisplay => isActiveAndEnabled && message != null && group != null;
++        public bool CanDisplay
++        {
++            get
++            {
++                if (!isActiveAndEnabled || message == null || !message.isActiveAndEnabled || group == null || !group.gameObject.activeInHierarchy) return false;
++                Canvas canvas = GetComponentInParent<Canvas>();
++                return canvas == null || (canvas.isActiveAndEnabled && canvas.rootCanvas.isActiveAndEnabled);
++            }
++        }
+ 
+         public void Configure(TMP_Text text, CanvasGroup canvasGroup) { message = text; group = canvasGroup; Hide(); }
+         public void SetFont(TMP_FontAsset font)
+@@ -34,6 +43,7 @@
+                 return;
+             }
+             ConfigureFont();
++            managedOwner = null; message.maxVisibleCharacters = int.MaxValue;
+             message.text = text;
+             elapsed = 0f;
+             visible = true;
+@@ -41,9 +51,20 @@
+             group.interactable = group.blocksRaycasts = false;
+         }
+ 
++        public bool IsManagedBy(Object owner) => CanDisplay && IsVisible && managedOwner == owner && group.alpha > 0f;
++        public void ShowManaged(string text, int visibleCharacters, Object owner)
++        {
++            if (!CanDisplay || owner == null) return;
++            if (managedOwner != owner || message.text != text) { ConfigureFont(); message.text = text; }
++            managedOwner = owner; visible = true;
++            message.richText = false; message.maxVisibleCharacters = visibleCharacters;
++            group.alpha = 1f; group.interactable = group.blocksRaycasts = false;
++        }
++        public void HideManaged(Object owner) { if (managedOwner == owner) Hide(); }
++
+         private void Update()
+         {
+-            if (!visible || group == null) return;
++            if (!visible || group == null || managedOwner != null) return;
+             elapsed += Time.deltaTime;
+             if (elapsed >= displayDuration) { Hide(); return; }
+             float fadeIn = fadeInDuration > 0f ? Mathf.Clamp01(elapsed / fadeInDuration) : 1f;
+@@ -54,6 +75,7 @@
+         public void Hide()
+         {
+             visible = false;
++            managedOwner = null;
+             if (group != null) { group.alpha = 0f; group.interactable = group.blocksRaycasts = false; }
+         }
+ 
+--- a/Assets/script/Squat/SquatGameModel.cs
++++ b/Assets/script/Squat/SquatGameModel.cs
+@@ -52,6 +52,9 @@
+         private double sweepElapsed;
+         private float feedbackElapsed;
+         private int lastFrame = -1;
++        private float pointerSpeedMultiplier = 1f;
++        private float timingWindowMultiplier = 1f;
++        private float rolledPerfectStart, rolledPerfectEnd;
+ 
+         public SquatGameState State { get; private set; } = SquatGameState.Ready;
+         public SquatHitResult LastResult { get; private set; }
+@@ -70,6 +73,21 @@
+             this.random = random ?? new Random();
+             PerfectStart = settings.perfectStart;
+             PerfectEnd = settings.perfectEnd;
++            rolledPerfectStart = PerfectStart; rolledPerfectEnd = PerfectEnd;
++        }
++
++        public void SetDifficulty(float pointerSpeed, float timingWindow)
++        {
++            pointerSpeedMultiplier = float.IsNaN(pointerSpeed) || float.IsInfinity(pointerSpeed) ? 1f : Math.Max(1f, Math.Min(1.5f, pointerSpeed));
++            timingWindowMultiplier = float.IsNaN(timingWindow) || float.IsInfinity(timingWindow) ? 1f : Math.Max(0.65f, Math.Min(1f, timingWindow));
++            ApplyWindow();
++        }
++        private void ApplyWindow()
++        {
++            float width = rolledPerfectEnd - rolledPerfectStart;
++            float effective = Math.Max(Math.Min(0.015f, width), width * timingWindowMultiplier);
++            float center = (rolledPerfectStart + rolledPerfectEnd) * 0.5f;
++            PerfectStart = center - effective * 0.5f; PerfectEnd = center + effective * 0.5f;
+         }
+ 
+         public void Begin()
+@@ -100,7 +118,7 @@
+                     }
+                     else
+                     {
+-                        sweepElapsed += deltaTime;
++                        sweepElapsed += deltaTime * pointerSpeedMultiplier;
+                         double phase = TravelDistance(sweepElapsed) % 2.0;
+                         PointerPosition = (float)(phase <= 1.0 ? phase : 2.0 - phase);
+                     }
+@@ -171,6 +189,8 @@
+ 
+             PerfectStart = start;
+             PerfectEnd = Math.Min(maximumEnd, start + width);
++            rolledPerfectStart = PerfectStart; rolledPerfectEnd = PerfectEnd;
++            ApplyWindow();
+         }
+ 
+         private void FinishRep(SquatHitResult result)
+--- a/Assets/script/Squat/SquatMinigameController.cs
++++ b/Assets/script/Squat/SquatMinigameController.cs
+@@ -1,4 +1,5 @@
+ using System;
++using FinalProject.Gym.Core;
+ using TMPro;
+ using UnityEngine;
+ using UnityEngine.EventSystems;
+@@ -88,6 +89,7 @@
+             previousSelection = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+             view.SetVisible(true);
++            ApplyAnxietyDifficulty();
+             Render();
+             return true;
+         }
+@@ -95,6 +97,7 @@
+         private void Update()
+         {
+             if (!IsOpen || Time.frameCount == openingFrame) return;
++            if (Time.timeScale <= 0f || (GymGameBridge.Instance != null && GymGameBridge.Instance.IsPaused)) return;
+             Keyboard keyboard = Keyboard.current;
+             if (Pressed(keyboard, returnKey))
+             {
+@@ -104,7 +107,16 @@
+             }
+             if (confirmingReturn) return;
+ 
++            ApplyAnxietyDifficulty();
++            SquatGameState before = model.State;
++            int previousReps = model.CompletedReps;
+             model.Tick(Time.deltaTime, Pressed(keyboard, timingKey), Time.frameCount);
++            AnxietyManager anxiety = AnxietyManager.Current;
++            if (anxiety != null)
++            {
++                if (before == SquatGameState.Sweeping && model.State == SquatGameState.Exhausted) anxiety.ReportGameplayMistake();
++                else if (model.CompletedReps > previousReps && model.LastResult != SquatHitResult.Recovered) anxiety.ReportGameplaySuccess();
++            }
+             if (HasCompleted && !completionReported)
+             {
+                 completionReported = true;
+@@ -168,6 +180,13 @@
+             view.Render(model, keyLabel, confirmingReturn);
+         }
+ 
++        private void ApplyAnxietyDifficulty()
++        {
++            AnxietyManager anxiety = AnxietyManager.Current;
++            AnxietyGameplayModifiers modifiers = anxiety != null ? anxiety.GameplayModifiers : new AnxietyGameplayModifiers(0f, null);
++            model.SetDifficulty(modifiers.PointerSpeedMultiplier, modifiers.TimingWindowMultiplier);
++        }
++
+         private static bool Pressed(Keyboard keyboard, Key key)
+         {
+             return keyboard != null && key != Key.None && keyboard[key].wasPressedThisFrame;
+--- a/Assets/script/Squat/SquatMinigameView.cs
++++ b/Assets/script/Squat/SquatMinigameView.cs
+@@ -25,6 +25,7 @@
+         [SerializeField] private Button completionReturnButton;
+         [SerializeField] private Button continueButton;
+         [SerializeField] private Button confirmReturnButton;
++        private FinalProject.Gym.Core.AnxietyGameplayMotion gameplayMotion;
+ 
+         public bool BindReferences()
+         {
+@@ -41,6 +42,8 @@
+             Bind(ref recoveryLabel, "Panel/RecoveryPanel/RecoveryLabel");
+             Bind(ref completionSummary, "CompletionPanel/Summary");
+             Bind(ref pointer, "Panel/TimingBar/Pointer");
++            if (Application.isPlaying && pointer != null)
++                gameplayMotion = FinalProject.Gym.Core.AnxietyGameplayMotion.EnsureOn(pointer.parent as RectTransform);
+             Bind(ref recoveryFill, "Panel/RecoveryPanel/RecoveryTrack/RecoveryFill");
+             Bind(ref returnButton, "Panel/ReturnButton");
+             Bind(ref completionReturnButton, "CompletionPanel/ReturnButton");
+@@ -114,6 +117,7 @@
+ 
+         public void Render(SquatGameModel model, string keyLabel, bool confirmReturn)
+         {
++            if (gameplayMotion != null) gameplayMotion.Suspended = confirmReturn || model.State == SquatGameState.Completed;
+             title.text = "深蹲挑戰";
+             repCounter.text = $"深蹲 {model.CompletedReps}/{model.RepGoal}";
+             instructions.text = model.State == SquatGameState.Exhausted
+--- a/Assets/script/TreadmillGame.cs
++++ b/Assets/script/TreadmillGame.cs
+@@ -1,6 +1,7 @@
+ using UnityEngine;
+ using UnityEngine.UI;
+ using TMPro;
++using FinalProject.Gym.Core;
+ 
+ public class TreadmillGame : MonoBehaviour
+ {
+@@ -15,6 +16,9 @@
+ 
+     void Start()
+     {
++        GymGameManager manager = GymGameManager.EnsureInstance();
++        if (manager.GetComponent<AnxietyManager>() == null) manager.gameObject.AddComponent<AnxietyManager>();
++        AnxietyEffectsController.EnsureInstance(manager);
+         ResetValues();
+         startPanel.SetActive(true);
+     }
+@@ -45,24 +49,32 @@
+     void Update()
+     {
+         if (!isPlaying) return;
++        if (Time.timeScale <= 0f || (GymGameBridge.Instance != null && GymGameBridge.Instance.IsPaused)) return;
+ 
+-        staminaBar.value -= 0.5f * Time.deltaTime;
++        AnxietyManager anxiety = AnxietyManager.Current;
++        float drainMultiplier = anxiety != null ? anxiety.GameplayModifiers.StaminaDrainMultiplier : 1f;
++        staminaBar.value -= 0.5f * drainMultiplier * Time.deltaTime;
++        bool pressedA = Input.GetKeyDown(KeyCode.A), pressedD = Input.GetKeyDown(KeyCode.D);
++        if (anxiety != null && ((pressedA && !pressedD && lastKey == "A") || (pressedD && !pressedA && lastKey == "D")))
++            anxiety.ReportGameplayMistake();
+ 
+-        if (Input.GetKeyDown(KeyCode.A) && lastKey != "A")
++        if (pressedA && lastKey != "A")
+         {
+             Step("A");
+         }
+-        if (Input.GetKeyDown(KeyCode.D) && lastKey != "D")
++        if (pressedD && lastKey != "D")
+         {
+             Step("D");
+         }
+ 
+         if (progressBar.value >= 1f)
+         {
++            if (anxiety != null) anxiety.ReportGameplaySuccess();
+             EndGame("SUCCESS!");
+         }
+         else if (staminaBar.value <= 0f)
+         {
++            if (anxiety != null) anxiety.ReportGameplayMistake();
+             EndGame("FAIL...");
+         }
+     }
+@@ -80,4 +92,4 @@
+         resultText.text = message;
+         retryButton.SetActive(true);
+     }
+-}+}
+--- /dev/null
++++ b/Docs/AnxietyPhase2Setup.md
+@@ -0,0 +1,145 @@
++# 第二階段焦慮系統 2.0：反思、漸降與器材回饋
++
++已完整閱讀根目錄 `Unity2D_Anxiety_Phase2_Codex.cmd`，只當作需求文字，沒有執行命令。修改前快照：`Backups/AnxietyPhase2-20261203-035650/`，含 176 個檔案及 `sha256-before.json`。
++
++本次不改寫 Scene／Prefab、不新增 NPC、不替換玩家或現有 UI 引用。開始時 `gym.unity` 與 LiberationSans fallback 字型已有工作區修改；以快照當時的內容保留，不還原成 Git 舊版。
++
++## 實際專案結構與整合範圍
++
++- `GymAnxietyCore/GymGameBridge` 負責場景接線；`GymGameManager` 原本就使用 DontDestroyOnLoad。焦慮、反思進度、交流次數都由它上面的**同一個 AnxietyManager** 保存，沒有第二個持續管理器。
++- `NPCDialogueController`、`GymVeteranNPC`、頭頂 `NPCOverheadDialogueView` 沿用第一階段。保留「完成第一項器材才接近 → 邀請 → E 接受／Q 婉拒 → E 翻頁／完成」；Q／Esc 中斷不算有效交流。
++- 場景 `深蹲` 物件的 Equipment ID 是 `Squat`。原深蹲 UI 由既有流程開啟；本次只接難度與玩法條震動，五次完成、力竭恢復、Space、返回確認等規則保留。
++- 獨立 `Assets/Scenes/Treadmill.unity` 有真正 A／D 跑步機；主健身房的 Treadmill 路由仍是原完成／返回面板。啞鈴、健身車、腿推機也沒有可確認的專屬操作模型，不把它們當作已完成的新玩法。
++- 原 `BikeInteraction`／`LegPressInteraction` 序列化 ID 與核心 `Bike`／`LegPress` ID 存在差異；本次不改器材配置。這些器材的專屬玩法及 ID 整理仍待後續。
++
++## 新流程
++
++```text
++NPC 頭頂友善台詞，玩家讀過最後一頁並按 E 完成
++    ↓ 有效完成事件／唯一互動 token（同次只計一次）
++NPC 離開、玩家恢復移動
++    ↓ 玩家「心裡話」介面依序反思，焦慮值暫時保持
++反思讀完
++    ↓ 三秒 Smoothstep 漸降；Bar、震動、暗角、操作倍率隨值改變
++恢復一般焦慮增減
++```
++
++| 全回合有效交流次數 | 依序顯示的反思 | 預設漸降 |
++| --- | --- | --- |
++| 第 1 次 | 他剛剛是在幫我加油嗎？ → 原來不是來嘲笑我的嗎？ | 3 秒共 -25 |
++| 第 2 次 | 其實好像也沒想像中可怕。 | 3 秒共 -20 |
++| 第 3 次以上 | 正向句庫輪替，避免連續重複 | 3 秒共 -10 |
++
++次數跨不同 NPC、同一次 Play 的不同 Scene 累計；重新開始回合會歸零。接近、邀請、單純按 E、翻頁、Q／Esc 取消、NPC 停用／被刪除都不增加次數。
++
++新介面會確認 NPC 當頁氣泡已在可讀位置呈現，才讓 E 繼續／完成，避免快速按鍵在內容尚未顯示時直接結算。若 NPC 移出鏡頭而無法繼續，可用 Q／Esc 取消，不會觸發反思。
++
++反思佔用原玩家內心話介面，暫停普通負面內心話與新的 NPC 邀請，**不鎖住玩家移動**。反思期間不疊加環境回復或小遊戲加減，保留當時值；漸降期間也不疊加其他減免，避免把敘事的 -25 變成不可預期的大扣除。
++
++暫停、反思文字／Canvas／元件停用或 Scene 卸載，會保留文字與進度；閱讀階段只在字幕可顯示時計時。切入小遊戲會暫停反思，返回後接續。若進入沒有玩家內心話 UI 的獨立 Scene，尚未讀完的反思保留到回到有 Core UI 的場景；已讀完後的漸降仍由持續管理器保存與執行。所有減免最終 clamp 到 0，不重複扣除。
++
++## Inspector 設定
++
++停止 Play，選原 **GymAnxietyCore → Gym Game Bridge**。既有 Player、Ui、Stations、NPC 候選與對話引用保持原值，不需重跑建立 Canvas／NPC 的選單。
++
++新增 **Reflection Settings**：
++
++| 欄位 | 預設／用途 |
++| --- | --- |
++| First Reduction / Second Reduction / Later Reduction | 25 / 20 / 10 |
++| Relief Seconds | 3 秒，三次使用同一時長 |
++| Characters Per Second | 18；設 0 可整句立即出現，但仍保留閱讀時間 |
++| Minimum Line Seconds | 2.5，每句最少顯示時間 |
++| Hold After Typing Seconds | 1.5，打字完成後留給玩家閱讀 |
++| First Thoughts / Second Thoughts / Later Thoughts | 已填入要求的反思句子，可擴充；空資料使用安全預設 |
++
++設定在回合開始／第一個有效交流前套用；交流開始後跨 Scene 不會重新建立計數或換掉正在播放的內容。要完整測試修改的敘事參數，重新進入 Play。
++
++同一元件 **Anxiety Settings**：
++
++| 欄位 | 預設／作用 |
++| --- | --- |
++| Initial Value | 20 |
++| Increase Per Second / Recovery Per Second | 8 / 3，NPC 確實發現／接近／等待才上升 |
++| Tense / Anxious / High Threshold | 25 / 50 / 75，對應平穩、緊張、焦慮、高焦慮 |
++| Maximum Difficulty Multiplier | 1.35，指針硬上限另限制為 1.5 |
++| Maximum Timing Window Reduction | 0.2，即最高焦慮時約保留 80% 綠區；硬下限倍率 0.65 |
++| Mistakes Before Increase / Mistake Increase | 連續第 2 次起每次 +2，單次上限 +5 |
++| Success Reduction | 原深蹲成功動作 -1；力竭恢復不額外刷減免 |
++| Freeze Anxiety During Minigames | 保留開啟；暫停環境增減，小遊戲自己的小幅成功／失誤回饋仍可生效 |
++
++舊 `Friendly Reduction = 40` 只保留 Scene 資料相容用途，**立即友善減免 API 已移除**；請改用 Reflection Settings 控制這次的量。舊預設 30／60 與震動 30／60／80 會在執行期升級為新四級門檻，不改寫 Scene；自訂門檻依安全排序保留。
++
++既有 UI 路徑已由磁碟 Scene 檢查確認有效：
++
++| 功能 | 既有位置 |
++| --- | --- |
++| NPC 姓名／內容 | `GymAnxietyCore/GymCoreCanvas/FriendlyDialogue/Title`、`FriendlyText` |
++| E 繼續按鈕 | `GymAnxietyCore/GymCoreCanvas/NPCDialogueControls/ContinueButton` |
++| 玩家反思文字 | `GymAnxietyCore/GymCoreCanvas/ThoughtBubbleCanvas/ThoughtPanel/Message` |
++| 玩家內心話顯示元件 | `ThoughtBubbleCanvas` 上的 `ThoughtBubbleUI`；沿用原 Message／Canvas Group |
++| 暗角／焦慮 HUD／減少動態 | 原 `GymCoreCanvas` 對應物件，不重新建立 |
++
++反思時間由持續管理器控制，因此 `ThoughtBubbleUI.Display Duration` 仍只控制原普通內心話，沒有蓋掉反思的閱讀時長。
++
++## 主場景與器材效果
++
++- 原 `AnxietyEffectsController` 保持只在 `GymGameManager` 上訂閱渲染，場景上的同類元件仍是 Inspector 預設。相機渲染前暫時偏移矩陣、渲染後還原，不寫入永久 transform。
++- **GymAnxietyCore → Anxiety Effects Controller → Shake Profile** 可調四級像素振幅、Pixel Limit、Response Seconds；Shake Frequency Hz 預設仍為 2。所有場景與 UI 玩法使用同一持續效果服務的偏移。
++- 深蹲進入後，原 `GymGameManager/SquatMinigameUI/Panel/TimingBar` 在 Play 自動取得 `AnxietyGameplayMotion`；只移動玩法條，姓名、字幕、回數、按鍵及返回按鈕保持固定。高焦慮加快指針、縮小實際綠區，判定與顯示使用相同區域；不疊乘縮小、不修改五次目標或力竭恢復次數。
++- 獨立跑步機保留 A／D、進度與重試；高焦慮體力流失倍率僅增加到 1.1。交替按錯鍵／失敗有小幅焦慮回饋，成功有小幅緩和。Retry 不清空焦慮。原進度條／體力條使用同一震動偏移，Start／Retry、說明固定。
++- 跑步機在原 Canvas 補上／重用 `AnxietyStatus`、`ReduceMotion`、`AnxietyVignette`，沒有新增 Canvas。主場景與跑步機的 Reduce Motion 同步；它關閉震動，但不關閉難度倍率。
++- 原暗角繼續作為不依賴額外 URP 套件的可用替代；未新增魚眼或修改渲染管線。
++- `AnxietyManager.Current`、`GameplayModifiers`、`ShakeIntensity`、`DifficultyModifier` 與 `GameplayModifiersChanged` 提供共用接口。只有占位面板的器材沒有可調指針／節奏規則，保留接口待其玩法完成後接入，不捏造五種操作難度。
++
++`AnxietyManager` 在 Play 的 Inspector 額外顯示交流次數、Reflecting／Relieving／Idle、難度倍率與目標震動強度。管理器仍位於 **DontDestroyOnLoad → GymGameManager**。
++
++## 一位既有 NPC ＋一項深蹲：Game View 驗收
++
++以下為人工操作步驟，**目前尚未實際操作 Game View**。
++
++1. 開原 `Assets/Scenes/gym.unity` 按 Play。若有兩位老手，只選其中一位測試；也可在 Play 中停用另一位的 `GymVeteranNPC` 元件，保留其漫遊元件與 GameObject。不要新增／刪除 NPC，也不必存 Scene。
++2. 開局貼近 NPC 不應邀請；先用原 `深蹲` 器材完成 5 次，返回健身房，確認原進度為 1/5。
++3. 在 DontDestroyOnLoad 的 AnxietyManager Inspector 按 **70**，維持「暫時固定焦慮」。這只固定環境增減，不會阻止本次反思漸降，方便精確比較。
++4. 靠近選定老手：先邀請，E 才出現友善台詞。尚未完成時交流次數保持 0；Q 婉拒／Esc 取消也保持 0。走開、等冷卻、重新進入再測接受。
++5. 讀完 NPC 最後一頁按 E：NPC 離開，玩家可移動；原「心裡話」依序顯示兩句指定反思。**閱讀期間仍為 70**，字幕完成後約 3 秒漸降到 **45**，交流次數只增加到 1。
++6. 同一 NPC 回家／冷卻後，先拉開感知範圍再靠近，完成第 2 次友善交流：出現「其實好像也沒想像中可怕。」；讀完後 **45 → 25**，次數為 2。快速連按不重複計次或額外減免。
++7. 閱讀／漸降中暫停，數值和文字進度應停住；恢復後接續。在閱讀中進入深蹲，字幕收起，返回後接續；切換場景再返回也不能重開第一次或重扣一次。
++8. 關掉固定焦慮。將焦慮設 100，再開原深蹲：玩法條震動、速度較快、綠區較窄，但黃區成功／力竭恢復仍可完成 5 次。勾選減少動態，震動停下而難度保留。
++9. 用既有 Inspector 的測試切換按鈕進 `Treadmill`，確認同一焦慮值、條形玩法震動、暗角、固定按鈕及減少動態；返回 gym 不歸零。此測試切換不是新增正式器材跳轉／成功返回流程。
++10. 測焦慮 0／100、反思期間停用／恢復 Thought UI、Q／Esc、NPC 停用、核心停用與重新開始。重新開始應清空交流次數／反思與進度，並再次要求先完成第一項器材。
++
++## 自動驗證與實際限制
++
++```sh
++python3 Tests/run_anxiety_phase2_tests.py
++python3 Tests/run_gym_core_tests.py
++python3 Tests/run_squat_tests.py
++python3 Tests/run_anxiety_update_tests.py
++python3 Tests/run_npc_dialogue_tests.py
++python3 Tests/run_overthinking_tests.py
++python3 Tests/audit_npc_ui_scene.py
++python3 Tests/verify_chinese_font.py
++python3 Tests/compile_unity_scripts.py
++```
++
++新增純模型整合以一位 NPC、同一焦慮來源和一項深蹲驗證：接受不計次、先兩句反思後 -25、第二次 -20、後續不連續重句、唯一 token 去重、看不到 UI／暫停保留進度、佇列、不低於零、最大難度仍可過五次。這些是可執行的模型測試，**不代表 Unity Game View、物理碰撞、實際字幕渲染或 Scene 切換已實測**。
++
++交流次數／反思進度跨 Scene 保留於同一次遊戲回合，不包含關閉程式後的存檔、結束 Play 或腳本熱重載。沒有新增磁碟存檔系統。
++
++## 檔案修改
++
++| 檔案 | 用途 |
++| --- | --- |
++| 新 `AnxietyPhase2Models.cs` | 可測試反思序列、去重／佇列、漸降與共用操作倍率。 |
++| 新 `AnxietyGameplayMotion.cs` | 只震動原玩法 RectTransform，還原偏移，無累積漂移。 |
++| `AnxietyManager.cs` | 原單一來源承接事件、持續回合資料、反思播放／漸降、遊戲回饋事件。 |
++| `GymCoreModels.cs`、`AnxietyShakeProfile.cs`、`AnxietyHUD.cs` | 四級門檻、安全倍率、舊預設遷移與 HUD 顏色。 |
++| `NPCDialogueController.cs`、`NPCOverheadDialogueView.cs` | 有效友善完成事件、互動 token、頁面呈現確認，取消直接扣 40。 |
++| `GymGameBridge.cs`、`GymInnerThoughts.cs`、`ThoughtBubbleUI.cs` | 沿用場景接線／玩家內心話，管理器控制反思、可見字數與暫停，避免搶字幕。 |
++| `SquatGameModel.cs`、`SquatMinigameController.cs`、`SquatMinigameView.cs` | 指針／綠區安全倍率、失誤／成功回饋、原 TimingBar 震動。 |
++| `TreadmillGame.cs`、`TreadmillPresentationLayout.cs` | 共用數值、有限體力倍率、原玩法條震動、同 Canvas 的狀態與減少動態。 |
++| `Assets/Editor/GymCoreMenu.cs` | 原 Inspector 顯示反思／交流／倍率；不新增完成交流的作弊入口。 |
++| `Tests/AnxietyPhase2Tests.cs`、`run_anxiety_phase2_tests.py`、`AnxietyUpdateTests.cs`、`GymCoreModelTests.cs` | 新整合測試、四級震動邊界，以及移除立即減免後的緩衝期驗證。 |
++
++新腳本附獨立 `.meta`，原 GUID 不變。沒有修改玩家控制、NPC 巡邏／生成、器材碰撞設定、Scene／Prefab、原字型、套件或 ProjectSettings。
+--- a/Docs/NPCInteraction2Setup.md
++++ b/Docs/NPCInteraction2Setup.md
+@@ -1,4 +1,6 @@
+ # NPC 互動系統 2.0：Inspector 與驗收
++
++> 焦慮第二階段請讀 [反思、漸降與器材回饋](AnxietyPhase2Setup.md)。友善完成已改成先反思，再逐漸降低焦慮。
+ 
+ > Inspector 出現 None 或要永久接線時，先讀 [NPC 頭頂 UI 引用與安全初始化](NPCUIReferencesSetup.md)，使用重用既有物件的 Editor 工具。
+ 
+@@ -13,7 +15,7 @@
+ 3. 預設從原 NPC 挑兩位老手，沿用原左／中／右分區與出生間距。開局只漫遊；玩家必須先完成任一項器材訓練，NPC 才開放搭話。
+ 4. 完成第一項器材並返回健身房後，玩家靠近：NPC 停頓、頭頂顯示 **!**，出現有冷卻的玩家內心話，焦慮增加，然後接近。
+ 5. NPC 停下後，先顯示驚嘆號與「想和你搭話」選項，**E 搭話、Q 婉拒**。按 E 接受後才出現頭頂姓名、友善台詞與對話框；婉拒或直接走開不開啟對話。
+-6. 正式對話中，E 翻頁／最後一頁完成；Q 或 Esc 取消離開。完成才降低焦慮一次；翻頁、婉拒、取消不給減免。
++6. 正式對話中，E 翻頁／最後一頁完成；Q 或 Esc 取消離開。完成後先播放玩家反思，讀完再漸降焦慮；翻頁、婉拒、取消不觸發反思減免。
+ 
+ 舊 Scene 的 F／G 配對自動遷移成 E／Q，無需修改 Scene YAML。其他自訂鍵保留。本文件取代舊說明中的 F／G 與 Esc 完成對話規則。
+ 
+@@ -75,7 +77,7 @@
+ - `NPCOverheadDialogueView` 自動接原 Canvas；Maximum Width 380、Maximum Lines 4、Body Font Size 22。Show Speaker Marker 現控制驚嘆號。
+ - 僅一份頭頂氣泡與驚嘆號，避開 HUD、選項、器材提示、內心話；超長內容分頁，鏡頭外隱藏。沒有可讀空間時隱藏氣泡，仍保留固定對話控制。
+ - `GymInnerThoughts`：焦慮門檻 30、全域冷卻 6 秒、同 NPC 冷卻 10 秒；正式對話／小遊戲期間收起。
+-- 原 `AnxietySettings` 保留：初始 20、靠近 +8/秒、離開 -3/秒、完成友善對話 -40；來源不疊加。
++- 焦慮初始 20、靠近 +8/秒、離開 -3/秒；友善完成改由 Reflection Settings 控制，先反思再依序漸降 25／20／10，來源不疊加。
+ - E 優先順序：等待中的 NPC → 正式對話 → 器材。完成／婉拒的當幀仍消耗互動鍵，下一幀恢復器材提示。NPC 尚在發現／接近時，E 仍可訓練。
+ 
+ ## Game View 驗收
+@@ -83,7 +85,7 @@
+ 1. **原功能／開局**：從原 gym 按 Play，0/5 時即使貼近老手也只漫遊、不搭話；確認移動、器材 E 提示、深蹲與跑步機正常。
+ 2. **FSM**：完成任一項器材並返回健身房後，選 Play 中老手並靠近，觀察 Wandering → Detected（!／內心話）→ Approaching → Waiting；此時只顯示搭話邀請，按 E 後才出現姓名、友善句子與對話框。按 Q 不應出現對話框。
+ 3. **E 搶鍵**：在器材旁等 NPC 停下，E 只開對話；再 E 完成，當幀不開器材。下一次 E 才能訓練。Q 婉拒亦同。
+-4. **去重**：連按 E／關閉按鈕，只結算一次 -40；Q／Esc 不降低。站著超過冷卻時間，同 NPC 不應重複；離開感知範圍再回來可重開。
++4. **去重**：連按 E／關閉按鈕，只計一次有效交流與反思漸降；Q／Esc 不觸發減免。站著超過冷卻時間，同 NPC 不應重複；離開感知範圍再回來可重開。
+ 5. **分流**：兩位同在感知範圍，只一位發現／接近。婉拒後等其返回，再隔至少 6 秒才開放下一位；其他 NPC 保留巡邏。
+ 6. **牆與超時**：牆後不觸發；阻擋接近／回程，8 秒後應退出狀態，不能永久佔用名額。
+ 7. **進度**：預設完成第一項後開放；只進入小遊戲就退出不算完成。特定 NPC 設 2，應等到 2/5 才接近。重新開始回到 0/5 後再次鎖定搭話。
+--- a/Docs/NPCUIReferencesSetup.md
++++ b/Docs/NPCUIReferencesSetup.md
+@@ -1,4 +1,6 @@
+ # NPC 頭頂 UI：引用、初始化與驗收
++
++> 新的對話後反思及焦慮漸降請見 [第二階段設定](AnxietyPhase2Setup.md)；不需重建這份文件已接好的 UI。
+ 
+ 這份文件對應目前 `Assets/Scenes/gym.unity` 的實際物件名稱。使用既有 `GymAnxietyCore` 與 `GymCoreCanvas`，不必再執行建立 Anxiety Core 的選單。
+ 
+@@ -107,7 +109,7 @@
+ 
+ 1. 按 Play，選 `GymCoreCanvas` 的 `NPC Overhead Dialogue View`：**IsBound / IsReady 都應為 True**，四個 UI 引用不應再是 None。元件、Canvas 及父物件的啟用狀態也需開啟。
+ 2. 開局 0/5 時，接近老手也不應搭話。先完成任一項器材並返回健身房，再接近老手，確認 `!`、內心話、焦慮變化；等待時只顯示「想搭話」與 E／Q 選項，不先顯示友善台詞或對話框。
+-3. E 接受後才出現 NPC 姓名、友善台詞與對話框，原 `ContinueButton` 在固定控制列；E 翻頁／完成，Q 或 Esc 取消。若一開始按 Q 婉拒，不應顯示對話框。完成才減少一次焦慮。
++3. E 接受後才出現 NPC 姓名、友善台詞與對話框，原 `ContinueButton` 在固定控制列；E 翻頁／完成，Q 或 Esc 取消。若一開始按 Q 婉拒，不應顯示對話框。友善完成後先顯示玩家反思，再漸降焦慮。
+ 4. 在器材旁測試：E 回應 NPC 時不開小遊戲；結束當幀也不開，之後新的 E 才使用器材。
+ 5. Q 婉拒、直接走開、停用 NPC：氣泡與選項收起，玩家恢復操作；另一位 NPC 不會搶換說話者。
+ 6. 測試長中文、長姓名、相機邊界與 1280×720／800×600，檢查換行／分頁與 HUD 避讓。
+--- /dev/null
++++ b/Tests/AnxietyPhase2Tests.cs
+@@ -0,0 +1,173 @@
++using System;
++using FinalProject.Gym.Core;
++using FinalProject.Gym.Squat;
++
++public static class AnxietyPhase2Tests
++{
++    private static int checks;
++    private static AnxietyReflectionSettings Fast() => new AnxietyReflectionSettings
++    { charactersPerSecond = 0f, minimumLineSeconds = 0.5f, holdAfterTypingSeconds = 0.5f, reliefSeconds = 3f };
++    public static int Main()
++    {
++        try
++        {
++            OneNPCAndOneSquatFlow();
++            PauseMissingPresenterAndDuplicateCompletion();
++            SecondAndLaterExchanges();
++            TypewriterAndQueuedExchanges();
++            DifficultyBoundsAndWinningAtMaximumAnxiety();
++            NormalizeAndReset();
++            Console.WriteLine($"PASS: {checks} assertions across 6 phase-two scenarios (one NPC + one Squat model flow included; no Game View).");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++    private static void OneNPCAndOneSquatFlow()
++    {
++        GymProgressModel progress = new GymProgressModel(GymStationDefinition.Defaults());
++        VeteranApproachModel npc = new VeteranApproachModel(new VeteranApproachSettings());
++        npc.Tick(1f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
++        Check(npc.State == VeteranState.Wandering, "The first workout still precedes NPC invitations.");
++        progress.CompleteStation("Squat");
++        npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
++        npc.Tick(0.65f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
++        Check(npc.State == VeteranState.Waiting && npc.BeginTalk(), "An eligible NPC waits for player acceptance.");
++        AnxietyModel anxiety = new AnxietyModel(new AnxietySettings()); anxiety.SetValue(80f);
++        AnxietyReflectionModel reflection = new AnxietyReflectionModel(Fast());
++        Check(reflection.SuccessfulExchanges == 0, "Accepting alone must not count as friendly completion.");
++        npc.Dismiss(); // Controller reports completion only after the last friendly page was shown.
++        Check(reflection.CompleteDialogue(1), "The completed friendly exchange creates one reflection.");
++        Near(anxiety.Value, 80f, "No instant friendly relief");
++        Check(reflection.CurrentLine == "他剛剛是在幫我加油嗎？", "First reflection has the requested first line.");
++        Near(reflection.Tick(0.5f, false, true), 0f, "First line does not lower anxiety");
++        Check(reflection.CurrentLine == "原來不是來嘲笑我的嗎？", "First reflection has the requested second line.");
++        Near(reflection.Tick(0.5f, false, true), 0f, "The last reading step also retains anxiety");
++        Check(reflection.Phase == AnxietyReflectionPhase.Relieving && npc.State == VeteranState.Leaving,
++            "NPC leaves before smooth relief, and does not block the player.");
++        for (int i = 0; i < 300; i++)
++        {
++            float before = anxiety.Value;
++            anxiety.SetValue(anxiety.Value - reflection.Tick(0.01f, false, false));
++            Check(anxiety.Value <= before && before - anxiety.Value < 0.2f, "Relief is gradual and monotonic.");
++        }
++        while (reflection.IsBusy) anxiety.SetValue(anxiety.Value - reflection.Tick(0.001f, false, false));
++        Near(anxiety.Value, 55f, "First reflection reduces exactly 25 over its relief period");
++        AnxietyGameplayModifiers beforeModifiers = new AnxietyGameplayModifiers(80f, null);
++        AnxietyGameplayModifiers afterModifiers = new AnxietyGameplayModifiers(anxiety.Value, null);
++        Check(afterModifiers.ShakeIntensity < beforeModifiers.ShakeIntensity
++            && afterModifiers.PointerSpeedMultiplier < beforeModifiers.PointerSpeedMultiplier
++            && afterModifiers.TimingWindowMultiplier > beforeModifiers.TimingWindowMultiplier,
++            "The shared visual and Squat difficulty parameters ease with the same anxiety value.");
++        SquatGameModel squat = new SquatGameModel(new SquatGameSettings(), new Random(9));
++        squat.Begin(); squat.SetDifficulty(afterModifiers.PointerSpeedMultiplier, afterModifiers.TimingWindowMultiplier);
++        Win(squat);
++        Check(squat.CompletedReps == 5, "The original five-rep Squat goal is retained.");
++    }
++    private static void PauseMissingPresenterAndDuplicateCompletion()
++    {
++        AnxietyReflectionModel m = new AnxietyReflectionModel(Fast());
++        Check(m.CompleteDialogue(7) && !m.CompleteDialogue(7), "Rapid repeat completion is counted once.");
++        Check(m.SuccessfulExchanges == 1, "Deduplication preserves global exchange count.");
++        string line = m.CurrentLine;
++        for (int i = 0; i < 50; i++) Near(m.Tick(1f, false, false), 0f, "Absent/inactive/unloaded UI cannot consume a thought");
++        Check(m.CurrentLine == line, "A scene switch preserves the pending thought.");
++        Near(m.Tick(20f, true, true), 0f, "Pause never consumes a reading step");
++        m.Tick(0.5f, false, true); m.Tick(0.5f, false, true);
++        Near(m.Tick(1f, false, false), 25f * (7f / 27f), "Smoothstep relief begins after reading");
++        Near(m.Tick(100f, true, false), 0f, "Paused relief preserves its exact remaining amount");
++        float remaining = m.Tick(2f, false, false);
++        Near(remaining, 25f * (20f / 27f), "Resumed relief applies only the remaining amount");
++        Check(!m.IsBusy && !m.CompleteDialogue(7), "Finishing or reloading UI cannot grant relief twice.");
++    }
++    private static void SecondAndLaterExchanges()
++    {
++        AnxietyReflectionModel m = new AnxietyReflectionModel(Fast());
++        m.CompleteDialogue(1); Near(Drain(m), 25f, "First amount");
++        m.CompleteDialogue(2);
++        Check(m.CurrentLine == "其實好像也沒想像中可怕。", "Second exchange uses a different growth reflection.");
++        Near(Drain(m), 20f, "Second amount");
++        string last = null;
++        for (long id = 3; id < 15; id++)
++        {
++            m.CompleteDialogue(id);
++            Check(last != m.CurrentLine, "Later positive reflections do not repeat consecutively.");
++            last = m.CurrentLine;
++            Near(Drain(m), 10f, "Later exchanges use smaller relief");
++        }
++    }
++    private static void TypewriterAndQueuedExchanges()
++    {
++        AnxietyReflectionSettings settings = Fast(); settings.charactersPerSecond = 2f;
++        AnxietyReflectionModel m = new AnxietyReflectionModel(settings);
++        m.CompleteDialogue(1); m.Tick(1f, false, true);
++        Check(m.VisibleCharacters == 2, "Text speed is configurable.");
++        m.Tick(100f, true, true);
++        Check(m.VisibleCharacters == 2, "Pause preserves typewriter position.");
++        m.CompleteDialogue(2);
++        Check(m.SuccessfulExchanges == 2 && m.CurrentLine == settings.firstThoughts[0], "A later event cannot replace an active reflection.");
++        Near(Drain(m), 45f, "Queued exchanges retain both exact relief amounts");
++        m.CompleteDialogue(3);
++        AnxietyModel anxiety = new AnxietyModel(null); anxiety.SetValue(3f);
++        anxiety.SetValue(anxiety.Value - Drain(m));
++        Near(anxiety.Value, 0f, "Relief at low anxiety clamps safely to zero");
++    }
++    private static void DifficultyBoundsAndWinningAtMaximumAnxiety()
++    {
++        for (int value = 0; value <= 100; value++)
++        {
++            AnxietyGameplayModifiers modifiers = new AnxietyGameplayModifiers(value, null);
++            Check(modifiers.ShakeIntensity >= 0f && modifiers.ShakeIntensity <= 1f
++                && modifiers.PointerSpeedMultiplier >= 1f && modifiers.PointerSpeedMultiplier <= 1.5f
++                && modifiers.TimingWindowMultiplier >= 0.65f && modifiers.TimingWindowMultiplier <= 1f
++                && modifiers.StaminaDrainMultiplier <= 1.1f, "Gameplay modifiers stay within fair limits.");
++        }
++        AnxietyGameplayModifiers high = new AnxietyGameplayModifiers(100f, null);
++        for (int seed = 0; seed < 20; seed++)
++        {
++            SquatGameModel squat = new SquatGameModel(new SquatGameSettings(), new Random(seed));
++            squat.Begin();
++            float width = squat.PerfectEnd - squat.PerfectStart;
++            squat.SetDifficulty(high.PointerSpeedMultiplier, high.TimingWindowMultiplier);
++            Check(squat.PerfectEnd - squat.PerfectStart < width, "High anxiety narrows the displayed perfect region.");
++            for (int i = 0; i < 50; i++) squat.SetDifficulty(high.PointerSpeedMultiplier, high.TimingWindowMultiplier);
++            Near(squat.PerfectEnd - squat.PerfectStart, width * high.TimingWindowMultiplier, "Repeated updates do not compound region shrinkage");
++            Win(squat);
++        }
++    }
++    private static void NormalizeAndReset()
++    {
++        AnxietySettings legacy = new AnxietySettings { tenseThreshold = 30f, highThreshold = 60f };
++        AnxietySettings settings = legacy.NormalizedCopy();
++        Check(settings.tenseThreshold == 25f && settings.anxiousThreshold == 50f && settings.highThreshold == 75f,
++            "Saved phase-one defaults migrate without changing the scene.");
++        AnxietySettings missing = new AnxietySettings { tenseThreshold = 30f, highThreshold = 60f, anxiousThreshold = 0f,
++            maximumTimingWindowReduction = 0f, mistakesBeforeIncrease = 0, mistakeIncrease = 0f, successReduction = 0f }.NormalizedCopy();
++        Check(missing.anxiousThreshold == 50f && missing.maximumTimingWindowReduction == 0.2f
++            && missing.mistakesBeforeIncrease == 2 && missing.mistakeIncrease == 2f && missing.successReduction == 1f,
++            "Missing phase-two fields in legacy serialized data receive phase-two defaults.");
++        AnxietyReflectionModel m = new AnxietyReflectionModel(new AnxietyReflectionSettings
++        { firstThoughts = null, secondThoughts = new[] { " " }, laterThoughts = new string[0], reliefSeconds = float.NaN });
++        Check(m.CompleteDialogue(1) && !string.IsNullOrEmpty(m.CurrentLine), "Missing optional narrative data gets safe defaults.");
++        m.Reset();
++        Check(!m.IsBusy && m.SuccessfulExchanges == 0 && m.CompleteDialogue(1), "New rounds reset narrative history.");
++        Check(!m.CompleteDialogue(0) && !m.CompleteDialogue(-1), "Invalid completion tokens are ignored.");
++    }
++    private static float Drain(AnxietyReflectionModel m)
++    {
++        float total = 0f;
++        for (int i = 0; m.IsBusy && i < 10000; i++) total += m.Tick(0.05f, false, true);
++        Check(!m.IsBusy, "Reflection eventually completes when visible and unpaused.");
++        return total;
++    }
++    private static void Win(SquatGameModel model)
++    {
++        for (int frame = 1; frame < 30000 && model.State != SquatGameState.Completed; frame++)
++        {
++            bool hit = model.State == SquatGameState.Sweeping && model.PointerPosition > 0.2f && model.PointerPosition < 0.8f;
++            model.Tick(0.005f, hit, frame);
++        }
++        Check(model.State == SquatGameState.Completed, "High anxiety remains winnable without friendly relief.");
++    }
++    private static void Near(float actual, float expected, string message) => Check(Math.Abs(actual - expected) < 0.002f, message + $": {actual} != {expected}");
++    private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
++}
+--- a/Tests/AnxietyUpdateTests.cs
++++ b/Tests/AnxietyUpdateTests.cs
+@@ -11,9 +11,12 @@
+         {
+             AnxietyShakeProfile p = new AnxietyShakeProfile().NormalizedCopy();
+             Near(p.Evaluate(0f), 0f, "No shake at zero");
+-            Near(p.Evaluate(29f), 0f, "No shake below onset");
+-            Near(p.Evaluate(40f), 6f, "Visible tense stage");
+-            Near(p.Evaluate(70f), 14f, "Stronger high stage");
++            Near(p.Evaluate(24f), 0f, "No shake below onset");
++            Near(p.Evaluate(25f), 4f, "Tense stage begins at 25");
++            Near(p.Evaluate(40f), 7.6f, "Visible tense stage");
++            Near(p.Evaluate(50f), 10f, "Anxious stage begins at 50");
++            Near(p.Evaluate(70f), 16.4f, "Stronger anxious stage");
++            Near(p.Evaluate(75f), 18f, "High stage begins at 75");
+             Near(p.Evaluate(100f), 26f, "Extreme stage has a visible bounded difference");
+             Near(p.Evaluate(1000f), 26f, "External over-range values stay bounded");
+             Near(p.Evaluate(float.NaN), 0f, "NaN must not poison rendering");
+--- a/Tests/GymCoreModelTests.cs
++++ b/Tests/GymCoreModelTests.cs
+@@ -9,7 +9,7 @@
+         try
+         {
+             AnxietyRatesClampAndFreeze();
+-            FriendlyReliefAndFrameRate();
++            ReassuranceAndFrameRate();
+             FiveStationProgressAndRestart();
+             InvalidStationConfigurations();
+             VeteranApproachTalkAndIgnore();
+@@ -71,11 +71,11 @@
+         anxiety.SetValue(100f); Near(anxiety.GetDifficultyMultiplier(), 1.35f, "Difficulty remains bounded");
+     }
+ 
+-    private static void FriendlyReliefAndFrameRate()
++    private static void ReassuranceAndFrameRate()
+     {
+         AnxietyModel anxiety = new AnxietyModel(new AnxietySettings());
+-        anxiety.SetValue(100f); anxiety.ApplyFriendlyRelief();
+-        Near(anxiety.Value, 60f, "Friendly talk reduces 40 once");
++        anxiety.SetValue(60f); anxiety.BeginReassurance();
++        Near(anxiety.Value, 60f, "Starting the post-reflection grace period does not instantly reduce anxiety");
+         anxiety.Tick(100f, true, true);
+         Near(anxiety.Value, 60f, "Suspending must not consume reassurance time");
+         anxiety.Tick(4f, true, false);
+@@ -85,7 +85,7 @@
+         AnxietyModel one = new AnxietyModel(new AnxietySettings());
+         AnxietyModel many = new AnxietyModel(new AnxietySettings());
+         one.SetValue(100f); many.SetValue(100f);
+-        one.ApplyFriendlyRelief(); many.ApplyFriendlyRelief();
++        one.BeginReassurance(); many.BeginReassurance();
+         one.Tick(5f, true, false);
+         for (int i = 0; i < 500; i++) many.Tick(0.01f, true, false);
+         Check(Math.Abs(one.Value - many.Value) < 0.002f, "Reassurance boundaries must be frame-rate independent.");
+--- /dev/null
++++ b/Tests/run_anxiety_phase2_tests.py
+@@ -0,0 +1,26 @@
++"""Compile/run phase-two reflection and one-NPC/one-Squat model checks, without Unity Game View."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents")
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="anxiety-phase2-tests-"))
++assembly = output / "AnxietyPhase2Tests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / path) for path in ["Assets/script/GymCore/GymCoreModels.cs",
++    "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/Squat/SquatGameModel.cs", "Tests/AnxietyPhase2Tests.cs"]]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "AnxietyPhase2Tests.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
++    "tfm": "net6.0", "framework": {"name": "Microsoft.NETCore.App", "version": runtime.name}}}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)

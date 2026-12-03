@@ -49,6 +49,7 @@ namespace FinalProject.Gym.Core
         public bool IsBound => bound;
         public RectTransform FixedControls => fixedControls;
         public GymVeteranNPC Speaker => speaker;
+        public bool HasPresentedCurrentPage { get; private set; }
 
         public bool Bind(GymCoreUI view)
         {
@@ -179,22 +180,22 @@ namespace FinalProject.Gym.Core
             return true;
         }
 
-        public void SetCandidate(GymVeteranNPC value, string words = null)
+        public void SetCandidate(GymVeteranNPC value)
         {
             if (speaker != null) return;
-            if (candidate == value && (value == null || message.text == words)) return;
             candidate = value;
-            if (value == null) { if (speechPanel != null) speechPanel.gameObject.SetActive(false); return; }
-            if (!IsReady) return;
-            speakerName.text = value.DisplayName;
-            message.text = words ?? string.Empty; message.pageToDisplay = page = 1; measuredWidth = 0f;
-            speechPanel.gameObject.SetActive(true);
-            Resize();
+            // Waiting only marks the invitation. Dialogue is revealed by ShowConversation
+            // after the player accepts; no friendly line is exposed before that choice.
+            if (speechPanel != null) speechPanel.gameObject.SetActive(false);
+            if (fixedControls != null) fixedControls.gameObject.SetActive(false);
+            if (speakerName != null) speakerName.text = string.Empty;
+            if (message != null) message.text = string.Empty;
         }
         public bool ShowConversation(GymVeteranNPC owner, string words, string continueShortcut, string declineShortcut = "Q")
         {
             if (!IsReady || owner == null) return false;
             speaker = owner; candidate = null; shortcut = continueShortcut; cancelShortcut = declineShortcut;
+            HasPresentedCurrentPage = false;
             speakerName.text = owner.DisplayName;
             message.text = words; message.pageToDisplay = page = 1;
             measuredWidth = 0f;
@@ -206,11 +207,12 @@ namespace FinalProject.Gym.Core
         public bool AdvancePage()
         {
             if (speaker == null || page >= pageCount) return false;
-            message.pageToDisplay = ++page; UpdateControls(); return true;
+            message.pageToDisplay = ++page; HasPresentedCurrentPage = false; UpdateControls(); return true;
         }
         public void HideConversation()
         {
             speaker = null; candidate = null;
+            HasPresentedCurrentPage = false;
             if (speechPanel != null) speechPanel.gameObject.SetActive(false);
             if (fixedControls != null) fixedControls.gameObject.SetActive(false);
             if (marker != null) marker.gameObject.SetActive(false);
@@ -270,8 +272,7 @@ namespace FinalProject.Gym.Core
             marker.gameObject.SetActive(showNotice);
             marker.anchoredPosition = head + new Vector2(0f, 19f);
             if (showNotice) obstacles.Add(noticeRect);
-            bool preview = candidate != null && candidate.CanTalk;
-            if (!talking && !preview) { speechPanel.gameObject.SetActive(false); return; }
+            if (!talking) { speechPanel.gameObject.SetActive(false); return; }
             speakerName.text = owner.DisplayName;
             Resize();
             Rect safePixels = Screen.safeArea;
@@ -288,6 +289,7 @@ namespace FinalProject.Gym.Core
             { speechPanel.gameObject.SetActive(false); return; }
             speechPanel.gameObject.SetActive(true);
             speechPanel.anchoredPosition = new Vector2(placement.X, placement.Y);
+            if (talking) HasPresentedCurrentPage = true;
             bool above = placement.Y + placement.Height * 0.5f >= head.y;
             background.PointAt(head.x - placement.X, !above);
         }
