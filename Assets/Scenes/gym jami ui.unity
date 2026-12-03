@@ -560,6 +560,7 @@ GameObject:
   m_Component:
   - component: {fileID: 109714774}
   - component: {fileID: 109714775}
+  - component: {fileID: 109714777}
   - component: {fileID: 109714776}
   m_Layer: 0
   m_Name: visual
@@ -660,6 +661,21 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &109714777
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 109714773}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 356ea2b05473b4385a4c767f2930da8c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 0}
+  moveThreshold: 0.0005
+  holdTime: 0.1
 --- !u!1 &122509551
 GameObject:
   m_ObjectHideFlags: 0
