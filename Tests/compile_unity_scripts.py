@@ -31,9 +31,12 @@ def compile_project(name, editor=True, extra_references=()):
     missing = [str(path) for path in references if not path.is_file()]
     if missing:
         raise SystemExit("Missing Unity references. Regenerate project files in Unity:\n" + "\n".join(missing))
-    sources = {project / element.attrib["Include"] for element in tree.findall(".//Compile")}
+    sources = {project / element.attrib["Include"] for element in tree.findall(".//Compile")
+               if (project / element.attrib["Include"]).is_file()}
     # Include newly added project scripts even before Unity regenerates the csproj.
     sources.update((project / "Assets" / ("Editor" if name.endswith("Editor") else "script")).rglob("*.cs"))
+    if not name.endswith("Editor"):
+        sources.update((project / "Assets/music").rglob("*.cs"))
     target = output / ((name if editor else name + "-Player") + ".dll")
     arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-noconfig",
                  "-nostdlib+", "-target:library", "-langversion:9", "-out:" + str(target),

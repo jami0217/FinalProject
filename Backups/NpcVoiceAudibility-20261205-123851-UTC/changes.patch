@@ -1,0 +1,377 @@
+--- a/Assets/script/GymAudioManager.cs
++++ b/Assets/script/GymAudioManager.cs
+@@ -1,4 +1,5 @@
+ using System.Collections;
++using FinalProject.Gym.Core;
+ using UnityEngine;
+ using UnityEngine.SceneManagement;
+ 
+@@ -28,7 +29,9 @@
+ 
+     private Coroutine fadeRoutine;
+     private int visibleCharacterCounter, beepCount;
+-    private float targetVolume, lastWrittenVolume, nextVolumeWarning, beepStopAt = -1f;
++    private float targetVolume, lastWrittenVolume, nextVolumeWarning;
++    private AudioClip preparedNpcBeep, preparedFrom;
++    private float preparedSeconds;
+     private bool ready, dialogueMix, missingVoiceReported;
+     public AudioSource BgmSource => bgmSource;
+     public AudioSource VoiceSource => voiceSource;
+@@ -117,7 +120,11 @@
+         if (Instance == this)
+         { StopTypingBeep(); Trace("Disabled: scene event listeners removed."); }
+     }
+-    private void OnDestroy() { if (Instance == this) Instance = null; }
++    private void OnDestroy()
++    {
++        if (preparedNpcBeep != null) Destroy(preparedNpcBeep);
++        if (Instance == this) Instance = null;
++    }
+     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+     { RefreshSceneMix($"sceneLoaded name={scene.name} mode={mode}"); }
+     private void OnSceneUnloaded(Scene scene)
+@@ -171,7 +178,6 @@
+     private void LateUpdate()
+     {
+         if (!IsReady) return;
+-        if (beepStopAt >= 0f && Time.unscaledTime >= beepStopAt) StopTypingBeep();
+         if (logDiagnostics && !Mathf.Approximately(bgmSource.volume, lastWrittenVolume) && Time.unscaledTime >= nextVolumeWarning)
+         {
+             Debug.LogWarning($"[GymAudio][VolumeChanged] {SourceLabel(bgmSource)} lastWritten={lastWrittenVolume:F3} actual={bgmSource.volume:F3} target={targetVolume:F3}; changed by Inspector/another writer. AudioController itself does not set volume.", this);
+@@ -187,7 +193,6 @@
+     }
+     public void StopTypingBeep()
+     {
+-        beepStopAt = -1f;
+         if (voiceSource != null && voiceSource != bgmSource) voiceSource.Stop();
+     }
+     public void NotifyNpcCharacterRevealed(char character)
+@@ -238,10 +243,40 @@
+             missingVoiceReported = true;
+             return;
+         }
+-        voiceSource.Stop(); // The existing alien clips are seconds long; never stack whole clips per character.
+-        voiceSource.PlayOneShot(npcBeepClip, npcBeepVolume);
+-        beepStopAt = Time.unscaledTime + Mathf.Clamp(npcBeepSeconds, 0.02f, 0.2f);
+-        if (++beepCount == 1 || test) Trace($"Beep played source={SourceLabel(voiceSource)} clip={npcBeepClip.name} volume={npcBeepVolume:F2} seconds={npcBeepSeconds:F2} test={test}");
++        // Let a short PCM blip finish on the audio thread. Repeated Stop calls and a
++        // wall-clock 80 ms cutoff can silence compressed-clip startup entirely.
++        if (!test && voiceSource.isPlaying) return;
++        if (test) voiceSource.Stop();
++        PrepareNpcBeep();
++        voiceSource.PlayOneShot(preparedNpcBeep, npcBeepVolume);
++        if (++beepCount == 1 || test) Trace($"Beep PCM playback requested source={SourceLabel(voiceSource)} clip={preparedNpcBeep.name} volume={npcBeepVolume:F2} duration={preparedNpcBeep.length:F3} test={test}");
++    }
++    private void PrepareNpcBeep()
++    {
++        float seconds = Mathf.Clamp(npcBeepSeconds, 0.06f, 0.2f);
++        if (preparedNpcBeep != null && preparedFrom == npcBeepClip && Mathf.Approximately(seconds, preparedSeconds)) return;
++        float[] samples = null;
++        int frequency = npcBeepClip.frequency, channels = npcBeepClip.channels;
++        try
++        {
++            npcBeepClip.LoadAudioData();
++            int frames = Mathf.Min(npcBeepClip.samples, frequency * 10);
++            if (frames > 0 && channels > 0 && channels <= 8)
++            {
++                samples = new float[frames * channels];
++                if (!npcBeepClip.GetData(samples, 0)) samples = null;
++            }
++        }
++        catch (System.Exception error)
++        { Debug.LogWarning("[GymAudio][VoicePCM] Could not read source PCM; using an audible short blip. " + error.Message, this); }
++        NpcVoiceBlip blip = NpcVoiceBlipBuilder.Build(samples, channels, frequency, seconds);
++        if (preparedNpcBeep != null) Destroy(preparedNpcBeep);
++        preparedNpcBeep = AudioClip.Create(npcBeepClip.name + " (NPC PCM blip)", blip.Samples.Length / blip.Channels,
++            blip.Channels, blip.Frequency, false);
++        preparedNpcBeep.hideFlags = HideFlags.DontSave;
++        preparedNpcBeep.SetData(blip.Samples, 0);
++        preparedFrom = npcBeepClip; preparedSeconds = seconds;
++        Trace($"VoicePCM prepared source={npcBeepClip.name} sourceStart={blip.SourceStartSeconds:F3}s duration={preparedNpcBeep.length:F3}s rms={blip.Rms:F4} peak={blip.Peak:F3} fallback={blip.GeneratedFallback}");
+     }
+     [ContextMenu("Test NPC Beep")]
+     public void TestNpcBeep() { PlayBeep(true); }
+--- a/Tests/GymAudioFlowTests.cs
++++ b/Tests/GymAudioFlowTests.cs
+@@ -47,7 +47,8 @@
+             AdditiveEnterAndUnloadReturn(); DisableAndEnable(); BeepCadenceAndTail(); DuplicateAndLegacyOwnership();
+             MissingVoiceKeepsBgm(); DetectExternalVolume(); UnscaledFade(); ChildDoesNotPersistTheGym();
+             ActualNpcTypewriterEventToExistingVoice(); TypewriterAudioSkipsPauseRevealAndOldPages();
+-            Console.WriteLine($"PASS: {checks} audio assertions across 10 simulated runtime scenarios (real audio/typewriter scripts; no native sound output).");
++            AudiblePcmSkipsSilenceAndPlaysToCompletion(); SilentOrUnreadableAudioHasAudibleFallback();
++            Console.WriteLine($"PASS: {checks} audio assertions across 12 simulated runtime scenarios (real audio/typewriter/PCM scripts; no native sound output).");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -152,9 +153,9 @@
+         string text = "甲，乙。丙 丁戊己";
+         VisualNovelDialogueModel m = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = text } }, "玩家回覆", null, 10f);
+         List<int> indices = new List<int>(); ConnectTyping(m, f.manager, indices); m.MarkPresented(1);
+-        for (int i = 0; i < 20; i++) m.Tick(0.1f, false);
++        for (int i = 0; i < 20; i++) { Time.unscaledTime += 0.1f; m.Tick(0.1f, false); }
+         Check(indices.SequenceEqual(Enumerable.Range(0, text.Length)), "The real NPC typewriter event emits each new character exactly once.");
+-        Check(f.manager.VoiceSource == npcVoice && npcVoice.LastOneShot == npcVoice.clip, "An unassigned voice reference reuses the existing NPCVoice and its confirmed clip.");
++        Check(f.manager.VoiceSource == npcVoice && npcVoice.LastOneShot.Data.Any(s => Math.Abs(s) > 0.01f), "The existing NPCVoice receives audible PCM extracted from its confirmed clip.");
+         Check(npcVoice.OneShots == 2, "Six NPC characters play twice; punctuation and whitespace do not count.");
+         Near(f.bgm.volume, 0.18f, "Voice binding and typing leave the working dialogue mix intact");
+         Check(m.Advance(2) == VisualNovelAction.Choices, "NPC finishes normally after the audio events.");
+@@ -181,6 +182,43 @@
+         m.Advance(5); m.Tick(1f, false);
+         Check(indices.SequenceEqual(new[] { 0 }) && f.voice.OneShots == 2, "E/Space reveal never emits a burst of skipped-character sounds.");
+     }
++    private static void AudiblePcmSkipsSilenceAndPlaysToCompletion()
++    {
++        Reset(); Fixture f = Create();
++        const int rate = 24000;
++        float[] original = new float[rate * 2];
++        for (int i = rate / 2; i < rate * 3 / 2; i++) original[i] = 0.3f * (float)Math.Sin(i * 2 * Math.PI * 330 / rate);
++        float[] copy = (float[])original.Clone();
++        AudioClip source = AudioClip.Create("voiceWithSilentHead", original.Length, 1, rate, false);
++        source.SetData(original, 0); Set(f.manager, "npcBeepClip", source);
++        foreach (char c in "甲乙丙") f.manager.NotifyNpcCharacterRevealed(c);
++        AudioClip played = f.voice.LastOneShot;
++        Check(original.Take((int)(rate * 0.08f)).All(s => s == 0f), "The regression source's old 80ms head is actually silent.");
++        Check(played != source && played.Data.Any(s => Math.Abs(s) > 0.1f), "Playback uses a non-silent extracted PCM clip instead of the silent compressed head.");
++        Check(played.length >= 0.06f && played.length <= 0.2f && original.SequenceEqual(copy), "The blip is short and leaves the original audio untouched.");
++        int stops = f.voice.StopCalls;
++        Time.unscaledTime += 0.02f; Call(f.manager, "LateUpdate");
++        Check(f.voice.isPlaying && f.voice.StopCalls == stops, "The audio thread can play the short clip without a wall-clock cutoff.");
++        foreach (char c in "丁戊己") f.manager.NotifyNpcCharacterRevealed(c);
++        Check(f.voice.OneShots == 1 && f.voice.StopCalls == stops, "A new notification never cuts a still-playing blip short.");
++        Time.unscaledTime += 0.1f; Call(f.manager, "LateUpdate");
++        Check(!f.voice.isPlaying && f.voice.StopCalls == stops, "The PCM clip ends naturally rather than being forcibly stopped.");
++        foreach (char c in "庚辛壬") f.manager.NotifyNpcCharacterRevealed(c);
++        Check(f.voice.OneShots == 2, "Later NPC characters can play after natural completion.");
++        Near(f.bgm.volume, 0.6f, "PCM preparation leaves BGM volume intact");
++        Check(Debug.Messages.Any(m => m.Contains("VoicePCM prepared") && m.Contains("fallback=False")), "Diagnostics report real PCM content, not only a PlayOneShot call.");
++    }
++    private static void SilentOrUnreadableAudioHasAudibleFallback()
++    {
++        NpcVoiceBlip silent = NpcVoiceBlipBuilder.Build(new float[24000], 1, 24000, 0.08f);
++        Check(silent.GeneratedFallback && silent.Rms > 0.1f && silent.Peak > 0.3f, "An all-silent source produces an audible fallback instead of a silent success log.");
++        NpcVoiceBlip missing = NpcVoiceBlipBuilder.Build(null, 0, 0, 0.08f);
++        Check(missing.GeneratedFallback && missing.Samples.Any(s => Math.Abs(s) > 0.1f), "Unreadable PCM has a useful sound fallback.");
++        float[] stereo = new float[24000 * 2];
++        for (int i = 0; i < 24000; i++) stereo[i * 2 + 1] = 0.4f * (float)Math.Sin(i * 0.1f);
++        NpcVoiceBlip rightChannel = NpcVoiceBlipBuilder.Build(stereo, 2, 24000, 0.08f);
++        Check(!rightChannel.GeneratedFallback && rightChannel.Rms > 0.1f, "A silent left channel cannot hide an audible right channel.");
++    }
+     private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message + $": {a} != {b}");
+     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
+ }
+@@ -192,6 +230,7 @@
+         public static readonly List<Object> All = new List<Object>();
+         public virtual string name { get; set; } = "TestObject";
+         public bool destroyed;
++        public HideFlags hideFlags;
+         public Object() { All.Add(this); }
+         public int GetInstanceID() => GetHashCode();
+         public static void Destroy(Object value) { value.destroyed = true; }
+@@ -232,23 +271,38 @@
+         public void StopCoroutine(Coroutine routine) { routines.Remove(routine); }
+         public void AdvanceCoroutines() { foreach (Coroutine c in routines.ToArray()) if (!c.routine.MoveNext()) routines.Remove(c); }
+     }
+-    public class AudioClip : Object { public bool LoadAudioData() => true; }
++    public class AudioClip : Object
++    {
++        public int channels = 1, frequency = 24000;
++        public float[] Data = Enumerable.Range(0, 24000).Select(i => 0.3f * (float)Math.Sin(i * 0.1)).ToArray();
++        public int samples => Data.Length / channels;
++        public float length => (float)samples / frequency;
++        public bool LoadAudioData() => true;
++        public bool GetData(float[] output, int offset) { Array.Copy(Data, offset * channels, output, 0, output.Length); return true; }
++        public bool SetData(float[] source, int offset) { Array.Copy(source, 0, Data, offset * channels, source.Length); return true; }
++        public static AudioClip Create(string name, int samples, int channels, int frequency, bool stream)
++            => new AudioClip { name = name, channels = channels, frequency = frequency, Data = new float[samples * channels] };
++    }
+     public class AudioSource : Behaviour
+     {
+         public AudioClip clip;
+         public AudioClip LastOneShot;
+-        public bool playOnAwake, loop, mute, isPlaying;
++        public bool playOnAwake, loop, mute;
++        private bool playing;
++        private float endsAt;
++        public bool isPlaying => playing && (loop || Time.unscaledTime < endsAt);
+         public float spatialBlend, volume = 1f;
+-        public int PlayCalls, OneShots;
+-        public void Play() { PlayCalls++; isPlaying = true; }
+-        public void Stop() { isPlaying = false; }
+-        public void PlayOneShot(AudioClip clip, float volume) { OneShots++; LastOneShot = clip; isPlaying = true; }
++        public int PlayCalls, OneShots, StopCalls;
++        public void Play() { PlayCalls++; playing = true; endsAt = Time.unscaledTime + (clip != null ? clip.length : 1f); }
++        public void Stop() { StopCalls++; playing = false; }
++        public void PlayOneShot(AudioClip clip, float volume) { OneShots++; LastOneShot = clip; playing = true; endsAt = Time.unscaledTime + clip.length; }
+     }
+     public static class AudioListener { public static float volume = 1f; public static bool pause; }
+     public static class Time { public static float unscaledTime, unscaledDeltaTime; }
+     public static class Mathf
+     {
+         public static float Clamp01(float f) => Clamp(f, 0f, 1f);
++        public static int Min(int a, int b) => Math.Min(a, b);
+         public static float Clamp(float f, float min, float max) => Math.Max(min, Math.Min(max, f));
+         public static int Clamp(int f, int min, int max) => Math.Max(min, Math.Min(max, f));
+         public static bool Approximately(float a, float b) => Math.Abs(a - b) < 0.00001f;
+@@ -262,6 +316,7 @@
+         public static void LogError(object text, Object context) { Messages.Add(text.ToString()); }
+     }
+     public enum RuntimeInitializeLoadType { SubsystemRegistration }
++    public enum HideFlags { DontSave }
+     public enum FindObjectsInactive { Include }
+     public enum FindObjectsSortMode { None }
+     public sealed class DisallowMultipleComponent : Attribute { }
+--- a/Tests/run_gym_audio_tests.py
++++ b/Tests/run_gym_audio_tests.py
+@@ -16,6 +16,7 @@
+ arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
+ arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
+ arguments += [str(project / path) for path in ["Assets/script/GymAudioManager.cs", "Assets/music/AudioController.cs",
++    "Assets/script/GymCore/NpcVoiceBlip.cs",
+     "Assets/script/GymCore/GymCoreModels.cs", "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+     "Tests/GymAudioFlowTests.cs"]]
+ environment = os.environ.copy()
+--- a/Docs/GymAudioFlowDebug.md
++++ b/Docs/GymAudioFlowDebug.md
+@@ -3,6 +3,16 @@
+ 這次沿用 `GymAudioManager`、原 `BGMmanager`、原 BGM 檔及 DialogueScene 流程，沒有建立另一套音樂系統、AudioMixer 或 Canvas。修改前備份：`Backups/GymAudioFlow-20261205-105718-UTC/`，附原始檔案、SHA256、差異與驗證紀錄。
+ 
+ ## NPCVoice 逐字事件接線更新
++
++### 最新：播放請求有觸發，但對話仍聽不到聲音
++
++最近 Editor.log 已記錄 `source=NPCVoice`、`eligibleCharacters=16 beeps=5`，所以事件與音源引用已到達播放函式。原播放方式卻是每次從約 2.184 秒素材的開頭播放、80ms 後強制 Stop，下一次再 Stop／重播開頭；有播放請求不代表這段截取真的可聽。
++
++現在 `GymAudioManager` 會把原素材讀成 PCM，由 `NpcVoiceBlipBuilder` 選出能量較高的短片段、調整峰值並加短淡入淡出，再播放這個記憶體中的短音。移除時間到就 Stop 的計時器，讓短片段在音訊執行緒自然播完；它仍在播放時不再把它截斷重播。若來源無法讀取或全為靜音，使用非靜音的短提示音備援，避免只有成功 Log。
++
++原素材、NPCVoice 引用、每三個有效字元的頻率、標點／玩家／內心話過濾都保留。BGM 混音方法、場景切換及任何 Scene 檔沒有改動，不需要重新設定 Inspector。停止 Play、等編譯完成後再進 NPC 對話即可。備份：`Backups/NpcVoiceAudibility-20261205-123851-UTC/`。
++
++Console 現在應顯示 `VoicePCM prepared`（含截取位置、duration、RMS、peak、是否 fallback），以及 `Beep PCM playback requested`。這些資料可確認送出的音訊含有效波形；它仍不等同已驗證你的實際喇叭輸出。本次未操作 Game View 聽測。
+ 
+ 真正顯示 NPC 文字的是 `DialogueScene/DialogueCanvas` 上的 **VisualNovelDialogueView**，其 Dialogue Text 指向 `SafeArea/DialoguePanel/DialogueText`。它透過 **VisualNovelDialogueModel.Tick** 推進字數，原玩家內心話則使用 ThoughtBubbleUI，並非同一條打字路徑。
+ 
+@@ -41,7 +51,7 @@
+ - 原 AudioController 保持停用；即使誤啟用，它也會把播放權交給 GymAudioManager。重複管理器會記錄雙方 ID、停止自己獨立的播放來源並移除重複元件，不會刪除其所在的玩家／相機／UI 物件。
+ - 監聽 `sceneLoaded`、`sceneUnloaded`、`activeSceneChanged`，依「是否仍有載入的 DialogueScene」計算混音。音量以 unscaled time 淡變，正常 0.6、對話倍率 0.3，故目標是 **0.6 → 0.18 → 0.6**，淡變 0.7 秒；不重播 BGM。
+ - 逐字顯示只對 NPC 新出現的 TMP 字元呼叫通知；玩家回覆、內心話不播放。標點／空白略過，每 3 個有效字播放一次。E／Space 補完整句不會一次噴出整串音效，換頁重設計數，返回／停用即停止語音。
+-- 語音沿用專案的 `freesound_community-weird-alien-talking-102375.mp3`（約 2.184 秒）。預先載入資料，以 0.08 秒短片段播放，不會每三字疊加一整段語音；沒有改寫原音檔。另一份 8.098 秒素材未改動。
++- 語音沿用專案的 `freesound_community-weird-alien-talking-102375.mp3`（約 2.184 秒），從有聲波形建立約 0.08 秒的短 PCM，交給音源自然播完，不再以 80ms 計時器強制中止；沒有改寫原音檔。另一份 8.098 秒素材未改動。
+ - 缺少 Voice Source／NPC Beep Clip 會明確警告，但不再連帶停用 BGM 淡降。缺 BGM Source／BGM Clip 則報錯並停用管理器。
+ - 音量若被 Inspector 或其他程式改掉，會出現 `VolumeChanged`，不會用每幀強制覆寫來掩蓋衝突。
+ 
+@@ -75,10 +85,10 @@
+ 1. **從 gym 開始 Play**，清空 Console，搜尋 `GymAudio`。應看到 Init，root 是 BGMmanager、BGM／voice 各有不同 ID，音量 0.600，以及已訂閱三種 Scene 事件的紀錄。不應再有原生 DontDestroyOnLoad 子物件警告。
+ 2. Play 中選 DontDestroyOnLoad 下的 **BGMmanager → GymAudioManager**，元件選單執行 **Log Audio State**。會列管理器、舊 AudioController、所有 AudioSource、AudioListener 的 volume／pause。應只有一個有效管理器、一個播放 BGM 的循環音源。
+ 3. 用原流程完成一項器材，接受 NPC 邀請。Console 應依序出現 `sceneLoaded name=DialogueScene mode=Additive`、`Mix dialogue=True … target=0.180`、`Fade complete volume=0.180`。activeSceneChanged 也會記錄，但不會重開同一淡變。
+-4. 等 NPC 自然打字，應看到 `Typing notification received`，再看到 `Beep played …`。不逐字刷 Log；每頁只記第一個通知／第一聲及換頁統計。少於 3 個有效字沒有聲音是目前頻率設定。
++4. 等 NPC 自然打字，應看到 `Typing notification received`、第一次建立片段時的 `VoicePCM prepared`，以及 `Beep PCM playback requested …`。不逐字刷 Log；每頁只記第一個通知／第一聲及換頁統計。少於 3 個有效字沒有聲音是目前頻率設定。
+ 5. 讀玩家回覆與內心話時應無逐字語音；快速補完整句不應密集播放。原三組台詞配對與「好像也沒那麼恐怖」先讀完才降焦慮的流程保留。
+ 6. 返回時先看到 activeSceneChanged 回 gym，此時 DialogueScene 尚在載入清單，音量可以暫留 0.18；接著 `sceneUnloaded name=DialogueScene`、`target=0.600`、`Fade complete volume=0.600` 才是完整返回流程。BGM 不應重頭播放。
+-7. 若沒有聲音，先執行元件選單 **Test NPC Beep**。若見 `BeepBlocked`，檢查元件啟用、Voice Source、Clip、Mute、NPC Beep Volume。若 `Beep played` 已出現但聽不到，對照 Log Audio State 的 Source 音量、AudioListener.pause／volume，以及 Editor 的 Mute Audio 與電腦輸出裝置；這些是實際輸出層問題。
++7. **Test NPC Beep** 使用和對話完全相同的短 PCM。若見 `BeepBlocked`，檢查元件啟用、Voice Source、Clip、Mute、NPC Beep Volume。檢查 `VoicePCM prepared` 的 RMS／peak 應大於零，再對照 Log Audio State 的 Source 音量、AudioListener.pause／volume，以及 Editor 的 Mute Audio 與電腦輸出裝置。僅看見 playback requested 仍不能證明喇叭有聲音。
+ 8. 若出現 `Duplicate`，點 Log 查看重複物件與實例 ID；若出現 `Legacy fallback`，代表沒有 GymAudioManager；若出現 `VolumeChanged`，用 source ID 對照 Inspector，追查改寫者。不要同時開兩套音源來補救。
+ 
+ ## 已驗證與限制
+@@ -91,8 +101,8 @@
+ python3 Tests/compile_unity_scripts.py
+ ```
+ 
+-音訊測試執行的是本專案真正的 GymAudioManager／AudioController／VisualNovelDialogueModel，使用模擬 Unity Scene 與 AudioSource API，**57 項斷言**通過：原混音回歸、NPC 實際打字事件連到播放方法、唯一 NPCVoice 補接、6 個有效字只播 2 次、標點／空白／玩家／內心話略過、快速補字不爆音、換頁不重播。既有對話模型 1,737 項亦通過。Scene 稽核確認原接線及引用；這些測試不產生原生聲音。
++音訊測試執行的是本專案真正的 GymAudioManager／AudioController／VisualNovelDialogueModel／NpcVoiceBlipBuilder，使用模擬 Unity Scene 與 AudioSource API，**69 項斷言**通過。除原混音、字元頻率與事件接線外，加入「前 80ms 全靜音」素材的非靜音截取、自然播完不被 Stop、保留原音檔資料、單聲道靜音／右聲道有聲、無資料備援等檢查。這次測了送出的波形內容，仍不等於實際喇叭聽測。
+ 
+-86 個 runtime、7 個 Editor、移除 UNITY_EDITOR 的 86 個 Player 腳本已使用本機 Unity DLL 編譯通過。這些不等於完整 Player Build、原生事件順序或實際聽感驗證；本次未操作 Unity Game View／音效輸出，需依上方步驟確認新 Log 與聽感。
++87 個 runtime、7 個 Editor、移除 UNITY_EDITOR 的 87 個 Player 腳本已使用本機 Unity DLL 編譯通過。這些不等於完整 Player Build、原生事件順序或實際聽感驗證；本次未操作 Unity Game View／音效輸出，需依上方步驟確認新 Log 與聽感。
+ 
+ 修改檔案：`Assets/script/GymAudioManager.cs`、`Assets/script/GymCore/VisualNovelDialogueView.cs`、`Assets/Scenes/gym.unity`（只限 BGMmanager 的音訊區塊）、`Tests/compile_unity_scripts.py`。原 `Assets/music/music.cs`／`.meta` 更名為 `AudioController.cs`／`.meta`，GUID 不變。新增 `Tests/GymAudioFlowTests.cs`、`run_gym_audio_tests.py`、`audit_gym_audio_scene.py` 及本說明。原音檔、其餘 Scene、Prefab、玩家、NPC FSM、器材腳本與 Build Settings 保留。
+--- /dev/null
++++ b/Assets/script/GymCore/NpcVoiceBlip.cs
+@@ -0,0 +1,76 @@
++using System;
++
++namespace FinalProject.Gym.Core
++{
++    public readonly struct NpcVoiceBlip
++    {
++        public readonly float[] Samples;
++        public readonly int Channels, Frequency;
++        public readonly float SourceStartSeconds, Rms, Peak;
++        public readonly bool GeneratedFallback;
++        public NpcVoiceBlip(float[] samples, int channels, int frequency, float sourceStart, bool fallback)
++        {
++            Samples = samples; Channels = channels; Frequency = frequency;
++            SourceStartSeconds = sourceStart; GeneratedFallback = fallback;
++            double energy = 0; float peak = 0;
++            foreach (float sample in samples) { energy += sample * sample; peak = Math.Max(peak, Math.Abs(sample)); }
++            Rms = (float)Math.Sqrt(energy / Math.Max(1, samples.Length)); Peak = peak;
++        }
++    }
++
++    // Read audio CONTENT, not just PlayOneShot calls: extract an audible PCM window,
++    // rather than repeatedly cutting the possibly silent head of a compressed clip.
++    public static class NpcVoiceBlipBuilder
++    {
++        public static NpcVoiceBlip Build(float[] source, int channels, int frequency, float seconds)
++        {
++            seconds = float.IsNaN(seconds) || float.IsInfinity(seconds) ? 0.08f : Math.Max(0.06f, Math.Min(0.2f, seconds));
++            if (source == null || channels < 1 || channels > 8 || frequency < 8000 || frequency > 192000)
++                return Fallback(seconds);
++            int frames = source.Length / channels;
++            int window = Math.Min(frames, Math.Max(1, (int)(frequency * seconds)));
++            if (window < frequency * 0.03f) return Fallback(seconds);
++            double energy = 0, bestEnergy = -1;
++            int bestStart = 0;
++            for (int frame = 0; frame < frames; frame++)
++            {
++                for (int ch = 0; ch < channels; ch++)
++                {
++                    float next = Clean(source[frame * channels + ch]); energy += next * next;
++                    if (frame >= window)
++                    { float previous = Clean(source[(frame - window) * channels + ch]); energy -= previous * previous; }
++                }
++                if (frame >= window - 1 && energy > bestEnergy)
++                { bestEnergy = energy; bestStart = frame - window + 1; }
++            }
++            if (bestEnergy / (window * channels) < 0.000001) return Fallback(seconds);
++            float peak = 0;
++            for (int i = bestStart * channels; i < (bestStart + window) * channels; i++)
++                peak = Math.Max(peak, Math.Abs(Clean(source[i])));
++            float[] output = new float[window * channels];
++            float gain = 0.85f / Math.Max(0.0001f, peak);
++            int fadeFrames = Math.Max(1, Math.Min(window / 3, (int)(frequency * 0.004f)));
++            for (int frame = 0; frame < window; frame++)
++            {
++                float envelope = Math.Min(1f, Math.Min((float)frame / fadeFrames, (float)(window - 1 - frame) / fadeFrames));
++                for (int ch = 0; ch < channels; ch++)
++                    output[frame * channels + ch] = Clean(source[(bestStart + frame) * channels + ch]) * gain * envelope;
++            }
++            return new NpcVoiceBlip(output, channels, frequency, (float)bestStart / frequency, false);
++        }
++        private static float Clean(float value) => float.IsNaN(value) || float.IsInfinity(value) ? 0f : Math.Max(-1f, Math.Min(1f, value));
++        private static NpcVoiceBlip Fallback(float seconds)
++        {
++            const int frequency = 24000;
++            int frames = Math.Max(1, (int)(frequency * seconds));
++            float[] output = new float[frames];
++            for (int frame = 0; frame < frames; frame++)
++            {
++                double time = (double)frame / frequency;
++                double envelope = Math.Sin(Math.PI * frame / Math.Max(1, frames - 1));
++                output[frame] = (float)((0.5 * Math.Sin(2 * Math.PI * 420 * time) + 0.3 * Math.Sin(2 * Math.PI * 630 * time)) * envelope);
++            }
++            return new NpcVoiceBlip(output, 1, frequency, -1f, true);
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/NpcVoiceBlip.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 3cf0ed300bb342a2bea9c7eec38d65c1
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 

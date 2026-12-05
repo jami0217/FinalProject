@@ -1,0 +1,11 @@
+{
+  "Assets/script/GymAudioManager.cs": "5d3a64342e3850b83cae026768c4054a44910373345f0ba50b9de6864d65f03f",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs": "a14d5a1c75d192411a438fe0746dc80cb22d6be80e5059a05ea7ba47212a6470",
+  "Assets/script/GymCore/VisualNovelDialogueModels.cs": "33b44cc250c496959a042fea83335a251b425d26f1a20ae4a03d542381e87f4a",
+  "Tests/GymAudioFlowTests.cs": "d215d3e8aa0a4f457aa48bbf0a14ce7266fc101219c4d18e27fb94ea866d3cf5",
+  "Tests/run_gym_audio_tests.py": "b4feb1f123de9ca52acbb92b110c3302963f4515edec149be590f43d3f9f0559",
+  "Docs/GymAudioFlowDebug.md": "ba3611a3c2d1fe373f00b85c7b1d7ee0b468af305394af306e1f9f175a1a1002",
+  "Assets/script/GymAudioManager.cs.meta": "08c5b51cbac002f41a2714a07bb5e705a7d4fe1adcd81e2953e7af0c9f8c5784",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs.meta": "8f1984d9f9cf60b236b3bba9a487e96310dc6b7f0e298bd2e778fc2ba8db0cd3",
+  "Assets/script/GymCore/VisualNovelDialogueModels.cs.meta": "9bfc1ce0d6853cb6089d7d56bf109d11a8d6ecdb0476eb7579477901ddd287c3"
+}

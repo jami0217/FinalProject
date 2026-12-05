@@ -1,0 +1,1025 @@
+--- a/Assets/music/music.cs
++++ b/Assets/music/AudioController.cs
+@@ -1,23 +1,48 @@
+ using UnityEngine;
+ 
++[DisallowMultipleComponent]
+ public class AudioController : MonoBehaviour
+ {
++    private static AudioController legacyOwner;
+     public AudioSource audioSource;
+     public AudioClip bgmClip;
+     public AudioClip sfxClip;
+ 
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetStatic() { legacyOwner = null; }
++
+     void Start()
+     {
+-        // 設定並播放背景音樂
++        if (GymAudioManager.Instance != null)
++        {
++            if (audioSource != null && audioSource != GymAudioManager.Instance.BgmSource && audioSource != GymAudioManager.Instance.VoiceSource)
++                audioSource.Stop();
++            Debug.Log("[GymAudio][Legacy] AudioController hands BGM ownership to GymAudioManager; no restart or volume write.", this);
++            enabled = false;
++            return;
++        }
++        if (legacyOwner != null && legacyOwner != this)
++        {
++            if (audioSource != null && audioSource != legacyOwner.audioSource) audioSource.Stop();
++            Debug.LogWarning("[GymAudio][Legacy] Duplicate legacy BGM playback suppressed.", this);
++            enabled = false;
++            return;
++        }
++        if (audioSource == null || bgmClip == null)
++        { Debug.LogWarning("[GymAudio][Legacy] Missing AudioSource/BGM Clip.", this); return; }
++        legacyOwner = this;
+         audioSource.clip = bgmClip;
+-        audioSource.loop = true; // 開啟循環
+-        audioSource.Play();
+-        DontDestroyOnLoad(gameObject);
++        audioSource.loop = true;
++        if (!audioSource.isPlaying) audioSource.Play();
++        if (transform.parent == null) DontDestroyOnLoad(gameObject);
++        Debug.LogWarning("[GymAudio][Legacy] Legacy fallback is playing; no GymAudioManager exists to duck BGM or play NPC beeps.", this);
+     }
+ 
+     public void PlayButtonSound()
+     {
+-        // 播放一次性音效（第二個參數為音量倍率 0.0f ~ 1.0f）
+-        audioSource.PlayOneShot(sfxClip, 0.8f);
++        AudioSource source = GymAudioManager.Instance != null && GymAudioManager.Instance.VoiceSource != null
++            ? GymAudioManager.Instance.VoiceSource : audioSource;
++        if (source != null && sfxClip != null) source.PlayOneShot(sfxClip, 0.8f);
+     }
+-}+    private void OnDestroy() { if (legacyOwner == this) legacyOwner = null; }
++}
+--- a/Assets/script/GymAudioManager.cs
++++ b/Assets/script/GymAudioManager.cs
+@@ -2,6 +2,7 @@
+ using UnityEngine;
+ using UnityEngine.SceneManagement;
+ 
++[DisallowMultipleComponent]
+ public class GymAudioManager : MonoBehaviour
+ {
+     public static GymAudioManager Instance { get; private set; }
+@@ -21,113 +22,207 @@
+     [Header("NPC Beep")]
+     [Range(0f, 1f)] [SerializeField] private float npcBeepVolume = 0.5f;
+     [Range(1, 10)] [SerializeField] private int charactersPerBeep = 3;
++    [SerializeField, Range(0.02f, 0.2f)] private float npcBeepSeconds = 0.08f;
++    [Header("Diagnostics")]
++    [SerializeField] private bool logDiagnostics = true;
+ 
+     private Coroutine fadeRoutine;
+-    private int visibleCharacterCounter;
++    private int visibleCharacterCounter, beepCount;
++    private float targetVolume, lastWrittenVolume, nextVolumeWarning, beepStopAt = -1f;
++    private bool ready, dialogueMix, missingVoiceReported;
++    public AudioSource BgmSource => bgmSource;
++    public AudioSource VoiceSource => voiceSource;
++    public bool IsReady => ready && isActiveAndEnabled && Instance == this;
++
++    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
++    private static void ResetStatic() { Instance = null; }
+ 
+     private void Awake()
+     {
+         if (Instance != null && Instance != this)
+         {
+-            Destroy(gameObject);
++            Debug.LogWarning($"[GymAudio][Duplicate] Ignoring manager #{GetInstanceID()} on {name}; owner is #{Instance.GetInstanceID()} on {Instance.name}.", this);
++            StopDuplicateSource(bgmSource != null ? bgmSource : GetComponent<AudioSource>());
++            StopDuplicateSource(voiceSource);
++            enabled = false;
++            Destroy(this); // Never delete a camera, canvas or other owner object.
+             return;
+         }
+         Instance = this;
+-        DontDestroyOnLoad(gameObject);
+-
+-        if (bgmSource == null)
+-            bgmSource = GetComponent<AudioSource>();
+-        if (bgmSource == null || voiceSource == null || bgmClip == null)
+-        {
+-            Debug.LogError("GymAudioManager: Assign BGM Source, Voice Source and BGM Clip in Inspector.", this);
++        if (bgmSource == null) bgmSource = GetComponent<AudioSource>();
++        if (bgmClip == null && bgmSource != null) bgmClip = bgmSource.clip;
++        if (bgmSource == null || bgmClip == null)
++        {
++            Debug.LogError($"[GymAudio][Init] Manager #{GetInstanceID()} needs BGM Source and BGM Clip. No scene events will be registered.", this);
+             enabled = false;
+             return;
+         }
+-        if (bgmSource == voiceSource)
+-        {
+-            Debug.LogError("GymAudioManager: BGM and Voice Sources must be different.", this);
+-            enabled = false;
+-            return;
+-        }
++        if (voiceSource == bgmSource)
++        {
++            Debug.LogError("[GymAudio][Init] Voice Source must differ from BGM Source; NPC beeps are disabled, BGM mixing remains available.", this);
++            voiceSource = null;
++        }
++        if (transform.parent == null)
++            DontDestroyOnLoad(gameObject);
++        else
++            Debug.LogWarning($"[GymAudio][Lifetime] {name} is a child of {transform.parent.name}. Place this component on the dedicated BGMmanager ROOT; the whole gym/UI will not be made persistent.", this);
++        if (!bgmSource.transform.IsChildOf(transform) || (voiceSource != null && !voiceSource.transform.IsChildOf(transform)))
++            Debug.LogWarning("[GymAudio][Lifetime] An AudioSource is outside this audio root and will not follow it across Single scene changes.", this);
++
+         bgmSource.playOnAwake = false;
+         bgmSource.loop = true;
+         bgmSource.spatialBlend = 0f;
+-        bgmSource.clip = bgmClip;
+-        bgmSource.volume = SceneManager.GetActiveScene().name == dialogueSceneName
+-            ? normalBgmVolume * dialogueVolumeRatio : normalBgmVolume;
+-
+-        voiceSource.playOnAwake = false;
+-        voiceSource.loop = false;
+-        voiceSource.spatialBlend = 0f;
+-        voiceSource.volume = 1f;
++        if (bgmSource.clip != bgmClip) bgmSource.clip = bgmClip;
++        if (voiceSource != null)
++        {
++            voiceSource.playOnAwake = false;
++            voiceSource.loop = false;
++            voiceSource.spatialBlend = 0f;
++            voiceSource.volume = 1f;
++        }
++        if (npcBeepClip != null) npcBeepClip.LoadAudioData();
++        ready = true;
++        dialogueMix = HasLoadedDialogueScene();
++        targetVolume = normalBgmVolume * (dialogueMix ? dialogueVolumeRatio : 1f);
++        WriteVolume(targetVolume);
+         if (!bgmSource.isPlaying) bgmSource.Play();
+-    }
+-
++        Trace($"Init manager=#{GetInstanceID()} root={transform.root.name} BGM={SourceLabel(bgmSource)} voice={SourceLabel(voiceSource)} clip={bgmClip.name} beep={(npcBeepClip != null ? npcBeepClip.name : "NONE")} volume={bgmSource.volume:F3}");
++        if (voiceSource == null || npcBeepClip == null)
++            Debug.LogWarning("[GymAudio][Init] Voice Source or NPC Beep Clip is missing; BGM still works. Use Test NPC Beep after assigning both.", this);
++    }
++    private void StopDuplicateSource(AudioSource source)
++    {
++        if (source == null || source == Instance.bgmSource || source == Instance.voiceSource) return;
++        source.playOnAwake = false;
++        source.Stop();
++    }
+     private void OnEnable()
+     {
++        if (!IsReady) return;
++        SceneManager.sceneLoaded -= OnSceneLoaded;
++        SceneManager.sceneUnloaded -= OnSceneUnloaded;
++        SceneManager.activeSceneChanged -= OnActiveSceneChanged;
++        SceneManager.sceneLoaded += OnSceneLoaded;
++        SceneManager.sceneUnloaded += OnSceneUnloaded;
++        SceneManager.activeSceneChanged += OnActiveSceneChanged;
++        RefreshSceneMix("Subscribed sceneLoaded/sceneUnloaded/activeSceneChanged");
++    }
++    private void OnDisable()
++    {
++        SceneManager.sceneLoaded -= OnSceneLoaded;
++        SceneManager.sceneUnloaded -= OnSceneUnloaded;
++        SceneManager.activeSceneChanged -= OnActiveSceneChanged;
++        if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
+         if (Instance == this)
+-            SceneManager.sceneLoaded += OnSceneLoaded;
+-    }
+-
+-    private void OnDisable()
+-    {
+-        SceneManager.sceneLoaded -= OnSceneLoaded;
+-    }
+-
+-    private void OnDestroy()
+-    {
+-        if (Instance == this) Instance = null;
+-    }
+-
++        { StopTypingBeep(); Trace("Disabled: scene event listeners removed."); }
++    }
++    private void OnDestroy() { if (Instance == this) Instance = null; }
+     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+-    {
+-        SetDialogueMix(scene.name == dialogueSceneName);
+-        ResetTypingBeep();
+-    }
+-
++    { RefreshSceneMix($"sceneLoaded name={scene.name} mode={mode}"); }
++    private void OnSceneUnloaded(Scene scene)
++    { RefreshSceneMix($"sceneUnloaded name={scene.name}"); if (!dialogueMix) StopTypingBeep(); }
++    private void OnActiveSceneChanged(Scene before, Scene after)
++    { RefreshSceneMix($"activeSceneChanged {before.name} -> {after.name}"); }
++    private bool HasLoadedDialogueScene()
++    {
++        for (int i = 0; i < SceneManager.sceneCount; i++)
++        {
++            Scene scene = SceneManager.GetSceneAt(i);
++            if (scene.isLoaded && scene.name == dialogueSceneName) return true;
++        }
++        return false;
++    }
++    private void RefreshSceneMix(string reason)
++    {
++        bool loaded = HasLoadedDialogueScene();
++        Trace($"{reason}; active={SceneManager.GetActiveScene().name} dialogueLoaded={loaded} sourceVolume={(bgmSource != null ? bgmSource.volume : -1f):F3}");
++        // Another additive scene must not un-duck BGM while DialogueScene remains loaded.
++        SetDialogueMix(loaded);
++    }
+     public void SetDialogueMix(bool dialogueActive)
+     {
+-        if (bgmSource == null) return;
+-        float target = normalBgmVolume * (dialogueActive ? dialogueVolumeRatio : 1f);
+-        if (fadeRoutine != null) StopCoroutine(fadeRoutine);
+-        fadeRoutine = StartCoroutine(FadeTo(target));
+-    }
+-
++        if (!IsReady) return;
++        float target = Mathf.Clamp01(normalBgmVolume) * (dialogueActive ? Mathf.Clamp01(dialogueVolumeRatio) : 1f);
++        if (dialogueMix == dialogueActive && Mathf.Approximately(target, targetVolume)
++            && (fadeRoutine != null || Mathf.Approximately(bgmSource.volume, target))) return;
++        dialogueMix = dialogueActive;
++        targetVolume = target;
++        if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
++        Trace($"Mix dialogue={dialogueActive} source={SourceLabel(bgmSource)} from={bgmSource.volume:F3} target={target:F3} seconds={fadeSeconds:F2}");
++        if (fadeSeconds <= 0f) WriteVolume(target);
++        else fadeRoutine = StartCoroutine(FadeTo(target));
++    }
+     private IEnumerator FadeTo(float target)
+     {
+         float from = bgmSource.volume;
+-        if (fadeSeconds <= 0f)
+-        {
+-            bgmSource.volume = target;
+-            fadeRoutine = null;
+-            yield break;
+-        }
+         float elapsed = 0f;
+         while (elapsed < fadeSeconds)
+         {
+             elapsed += Time.unscaledDeltaTime;
+-            bgmSource.volume = Mathf.Lerp(from, target, Mathf.Clamp01(elapsed / fadeSeconds));
++            WriteVolume(Mathf.Lerp(from, target, Mathf.Clamp01(elapsed / fadeSeconds)));
+             yield return null;
+         }
+-        bgmSource.volume = target;
++        WriteVolume(target);
+         fadeRoutine = null;
+-    }
+-
+-    public void ResetTypingBeep() => visibleCharacterCounter = 0;
+-
+-    // Call ONCE for each newly revealed character from your existing typewriter coroutine.
++        Trace($"Fade complete volume={target:F3}");
++    }
++    private void WriteVolume(float volume) { bgmSource.volume = volume; lastWrittenVolume = volume; }
++    private void LateUpdate()
++    {
++        if (!IsReady) return;
++        if (beepStopAt >= 0f && Time.unscaledTime >= beepStopAt) StopTypingBeep();
++        if (logDiagnostics && !Mathf.Approximately(bgmSource.volume, lastWrittenVolume) && Time.unscaledTime >= nextVolumeWarning)
++        {
++            Debug.LogWarning($"[GymAudio][VolumeChanged] {SourceLabel(bgmSource)} lastWritten={lastWrittenVolume:F3} actual={bgmSource.volume:F3} target={targetVolume:F3}; changed by Inspector/another writer. AudioController itself does not set volume.", this);
++            nextVolumeWarning = Time.unscaledTime + 2f;
++        }
++    }
++    public void ResetTypingBeep()
++    {
++        if (visibleCharacterCounter > 0) Trace($"Typing page ended: eligibleCharacters={visibleCharacterCounter} beeps={beepCount}");
++        visibleCharacterCounter = beepCount = 0;
++        missingVoiceReported = false;
++        StopTypingBeep();
++    }
++    public void StopTypingBeep()
++    {
++        beepStopAt = -1f;
++        if (voiceSource != null && voiceSource != bgmSource) voiceSource.Stop();
++    }
+     public void NotifyNpcCharacterRevealed(char character)
+     {
+-        if (npcBeepClip == null || voiceSource == null || char.IsWhiteSpace(character) || char.IsPunctuation(character)) return;
++        if (!IsReady || char.IsWhiteSpace(character) || char.IsPunctuation(character) || char.IsControl(character)) return;
+         visibleCharacterCounter++;
+-        if (visibleCharacterCounter % charactersPerBeep == 0)
+-            voiceSource.PlayOneShot(npcBeepClip, npcBeepVolume);
+-    }
+-
+-    // Useful to test the clip independently from the dialogue system.
+-    public void TestNpcBeep()
+-    {
+-        if (npcBeepClip != null && voiceSource != null)
+-            voiceSource.PlayOneShot(npcBeepClip, npcBeepVolume);
+-    }
++        if (visibleCharacterCounter == 1) Trace($"Typing notification received; every={Mathf.Clamp(charactersPerBeep, 1, 10)} characters.");
++        if (visibleCharacterCounter % Mathf.Clamp(charactersPerBeep, 1, 10) == 0) PlayBeep(false);
++    }
++    private void PlayBeep(bool test)
++    {
++        if (!IsReady || voiceSource == null || npcBeepClip == null || !voiceSource.isActiveAndEnabled || voiceSource.mute || npcBeepVolume <= 0f)
++        {
++            if (!missingVoiceReported || test)
++                Debug.LogWarning("[GymAudio][BeepBlocked] Check enabled manager, separate enabled Voice Source, NPC Beep Clip, Mute and NPC Beep Volume.", this);
++            missingVoiceReported = true;
++            return;
++        }
++        voiceSource.Stop(); // The existing alien clips are seconds long; never stack whole clips per character.
++        voiceSource.PlayOneShot(npcBeepClip, npcBeepVolume);
++        beepStopAt = Time.unscaledTime + Mathf.Clamp(npcBeepSeconds, 0.02f, 0.2f);
++        if (++beepCount == 1 || test) Trace($"Beep played source={SourceLabel(voiceSource)} clip={npcBeepClip.name} volume={npcBeepVolume:F2} seconds={npcBeepSeconds:F2} test={test}");
++    }
++    [ContextMenu("Test NPC Beep")]
++    public void TestNpcBeep() { PlayBeep(true); }
++    [ContextMenu("Log Audio State")]
++    public void LogAudioState()
++    {
++        Debug.Log($"[GymAudio][State] owner={(Instance != null ? Instance.GetInstanceID() : 0)} this={GetInstanceID()} ready={IsReady} dialogueLoaded={HasLoadedDialogueScene()} target={targetVolume:F3} listenerVolume={AudioListener.volume:F2} listenerPause={AudioListener.pause}", this);
++        foreach (GymAudioManager manager in FindObjectsByType<GymAudioManager>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            Debug.Log($"[GymAudio][Manager] id={manager.GetInstanceID()} root={manager.transform.root.name} enabled={manager.isActiveAndEnabled}", manager);
++        foreach (AudioController legacy in FindObjectsByType<AudioController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            Debug.Log($"[GymAudio][Legacy] id={legacy.GetInstanceID()} object={legacy.name} enabled={legacy.isActiveAndEnabled} source={SourceLabel(legacy.audioSource)}", legacy);
++        foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++            Debug.Log($"[GymAudio][Source] {SourceLabel(source)} playing={source.isPlaying} enabled={source.isActiveAndEnabled} volume={source.volume:F3} mute={source.mute} loop={source.loop} clip={(source.clip != null ? source.clip.name : "NONE / OneShot")}", source);
++    }
++    private void Trace(string message) { if (logDiagnostics) Debug.Log("[GymAudio] " + message, this); }
++    private static string SourceLabel(AudioSource source) => source != null ? $"{source.name}#{source.GetInstanceID()}" : "NONE";
+ }
+--- a/Assets/script/GymCore/VisualNovelDialogueView.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs
+@@ -34,6 +34,7 @@
+         private Rect lastSafeArea;
+         private Vector2 lastResolution;
+         private VisualNovelStage renderedStage = VisualNovelStage.Closed;
++        private bool missingAudioReported;
+         private bool Paused => applicationPaused || Time.timeScale <= 0f || (request?.bridge != null && request.bridge.IsPaused);
+         public bool AllowModalReflection => !hiding && coordinator != null && coordinator.IsBusy && request?.bridge != null
+             && (model?.Stage == VisualNovelStage.Reflecting || model?.Stage == VisualNovelStage.Relieving);
+@@ -62,6 +63,11 @@
+             if (data != null && data.gymBackground != null)
+             { background.sprite = data.gymBackground; background.color = Color.white; background.preserveAspect = true; }
+             request.bridge.Anxiety.BindReflectionPresenter(this, reflectionUI);
++            if (GymAudioManager.Instance == null || !GymAudioManager.Instance.IsReady)
++            {
++                Debug.LogWarning("[GymAudio][Dialogue] No ready GymAudioManager on entering DialogueScene. Check BGMmanager in gym; scene/typewriter audio cannot run.", this);
++                missingAudioReported = true;
++            }
+             Wire(); RenderStage(); ApplySafeArea();
+             return true;
+         }
+@@ -123,10 +129,15 @@
+             if (model == null) return;
+             if (request?.bridge == null || request.bridge.Anxiety == null) { coordinator?.RequestReturn(); return; }
+             if (Paused) return;
++            int previousVisibleCharacters = model.VisibleCharacters;
+             model.Tick(Time.deltaTime, false);
+             model.ObserveReflection(request.bridge.Anxiety.ReflectionPhase);
+             if (model.Stage != renderedStage) RenderStage();
+-            if (model.IsTextStage) dialogueText.maxVisibleCharacters = model.VisibleCharacters;
++            if (model.IsTextStage)
++            {
++                dialogueText.maxVisibleCharacters = model.VisibleCharacters;
++                NotifyTypingAudio(previousVisibleCharacters, model.VisibleCharacters);
++            }
+             Keyboard keyboard = Keyboard.current;
+             if (keyboard != null && (keyboard.qKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) { Decline(); return; }
+             if (model.Stage == VisualNovelStage.Choosing)
+@@ -216,6 +227,7 @@
+         }
+         private void PreparePage()
+         {
++            GymAudioManager.Instance?.ResetTypingBeep();
+             dialogueText.text = model.Text; dialogueText.maxVisibleCharacters = int.MaxValue;
+             Canvas.ForceUpdateCanvases(); dialogueText.ForceMeshUpdate(true, true);
+             if (dialogueText.font == null || dialogueText.textInfo.characterCount == 0
+@@ -227,6 +239,23 @@
+             model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
+             dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+         }
++        private void NotifyTypingAudio(int previousVisible, int currentVisible)
++        {
++            if (!model.IsTextStage || model.Speaker != VisualNovelSpeaker.NPC || currentVisible <= previousVisible
++                || !dialogueCanvas.isActiveAndEnabled) return;
++            GymAudioManager audio = GymAudioManager.Instance;
++            if (audio == null || !audio.IsReady)
++            {
++                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] NPC characters advanced, but no ready GymAudioManager is available.", this);
++                missingAudioReported = true;
++                return;
++            }
++            // TMP counts displayed characters, not UTF-16 string offsets. Only natural
++            // typewriter progress calls audio; E/Space reveal does not emit a burst.
++            TMP_TextInfo info = dialogueText.textInfo;
++            for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, info.characterCount); i++)
++                audio.NotifyNpcCharacterRevealed(info.characterInfo[i].character);
++        }
+         private void SetPortrait()
+         {
+             bool playerSpeaking = model.Speaker == VisualNovelSpeaker.Player || model.Stage == VisualNovelStage.Reflecting
+@@ -265,11 +294,12 @@
+             if (gym.IsValid() && gym.isLoaded) { SceneManager.SetActiveScene(gym); SceneManager.UnloadSceneAsync(gameObject.scene); }
+             else if (Application.CanStreamedLevelBeLoaded(gymScenePath)) SceneManager.LoadSceneAsync(gymScenePath, LoadSceneMode.Single);
+         }
+-        public void HideForReturn() { hiding = true; model?.Close(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
++        public void HideForReturn() { hiding = true; model?.Close(); GymAudioManager.Instance?.StopTypingBeep(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
+         private void OnApplicationPause(bool value) { applicationPaused = value; }
+         private void OnDisable()
+         {
+             Unwire();
++            GymAudioManager.Instance?.StopTypingBeep();
+             if (request?.bridge != null && request.bridge.Anxiety != null) request.bridge.Anxiety.UnbindReflectionPresenter(this);
+             coordinator?.ViewStopped(this);
+         }
+--- a/Assets/Scenes/gym.unity
++++ b/Assets/Scenes/gym.unity
+@@ -2059,6 +2059,8 @@
+   - component: {fileID: 540208920}
+   - component: {fileID: 540208919}
+   - component: {fileID: 540208918}
++  - component: {fileID: 540208921}
++  - component: {fileID: 540208922}
+   m_Layer: 0
+   m_Name: BGMmanager
+   m_TagString: Untagged
+@@ -2076,8 +2078,8 @@
+   m_Enabled: 0
+   m_EditorHideFlags: 0
+   m_Script: {fileID: 11500000, guid: d8fed122130994b5b9ff21e20e2b37c3, type: 3}
+-  m_Name: 
+-  m_EditorClassIdentifier: 
++  m_Name:
++  m_EditorClassIdentifier:
+   audioSource: {fileID: 540208919}
+   bgmClip: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
+   sfxClip: {fileID: 0}
+@@ -2093,8 +2095,8 @@
+   OutputAudioMixerGroup: {fileID: 0}
+   m_audioClip: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
+   m_Resource: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
+-  m_PlayOnAwake: 1
+-  m_Volume: 1
++  m_PlayOnAwake: 0
++  m_Volume: 0.6
+   m_Pitch: 1
+   Loop: 1
+   Mute: 0
+@@ -7286,6 +7288,127 @@
+   m_Children: []
+   m_Father: {fileID: 0}
+   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
++--- !u!114 &540208921
++MonoBehaviour:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 540208917}
++  m_Enabled: 1
++  m_EditorHideFlags: 0
++  m_Script: {fileID: 11500000, guid: 51760f5142e2b4081b5a1e8aa76490f2, type: 3}
++  m_Name:
++  m_EditorClassIdentifier:
++  bgmSource: {fileID: 540208919}
++  voiceSource: {fileID: 540208922}
++  bgmClip: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
++  npcBeepClip: {fileID: 8300000, guid: 6b7fe9cc6c14843ddb8e247c8410bf3d, type: 3}
++  normalBgmVolume: 0.6
++  dialogueVolumeRatio: 0.3
++  fadeSeconds: 0.7
++  dialogueSceneName: DialogueScene
++  npcBeepVolume: 0.5
++  charactersPerBeep: 3
++  npcBeepSeconds: 0.08
++  logDiagnostics: 1
++--- !u!82 &540208922
++AudioSource:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 540208917}
++  m_Enabled: 1
++  serializedVersion: 4
++  OutputAudioMixerGroup: {fileID: 0}
++  m_audioClip: {fileID: 0}
++  m_Resource: {fileID: 0}
++  m_PlayOnAwake: 0
++  m_Volume: 1
++  m_Pitch: 1
++  Loop: 0
++  Mute: 0
++  Spatialize: 0
++  SpatializePostEffects: 0
++  Priority: 128
++  DopplerLevel: 1
++  MinDistance: 1
++  MaxDistance: 500
++  Pan2D: 0
++  rolloffMode: 0
++  BypassEffects: 0
++  BypassListenerEffects: 0
++  BypassReverbZones: 0
++  rolloffCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 1
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    - serializedVersion: 3
++      time: 1
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  panLevelCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  spreadCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  reverbZoneMixCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 1
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
+ --- !u!1660057539 &9223372036854775807
+ SceneRoots:
+   m_ObjectHideFlags: 0
+--- a/Tests/compile_unity_scripts.py
++++ b/Tests/compile_unity_scripts.py
+@@ -31,9 +31,12 @@
+     missing = [str(path) for path in references if not path.is_file()]
+     if missing:
+         raise SystemExit("Missing Unity references. Regenerate project files in Unity:\n" + "\n".join(missing))
+-    sources = {project / element.attrib["Include"] for element in tree.findall(".//Compile")}
++    sources = {project / element.attrib["Include"] for element in tree.findall(".//Compile")
++               if (project / element.attrib["Include"]).is_file()}
+     # Include newly added project scripts even before Unity regenerates the csproj.
+     sources.update((project / "Assets" / ("Editor" if name.endswith("Editor") else "script")).rglob("*.cs"))
++    if not name.endswith("Editor"):
++        sources.update((project / "Assets/music").rglob("*.cs"))
+     target = output / ((name if editor else name + "-Player") + ".dll")
+     arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-noconfig",
+                  "-nostdlib+", "-target:library", "-langversion:9", "-out:" + str(target),
+--- /dev/null
++++ b/Tests/GymAudioFlowTests.cs
+@@ -0,0 +1,242 @@
++// Executes the REAL audio scripts against a small simulated Unity/scene/audio API.
++// This checks control flow, not native Unity scheduling, audio hardware or audibility.
++using System;
++using System.Collections;
++using System.Collections.Generic;
++using System.Linq;
++using System.Reflection;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++public static class GymAudioFlowTests
++{
++    private static int checks;
++    private sealed class Fixture
++    {
++        public GameObject root;
++        public GymAudioManager manager;
++        public AudioSource bgm, voice;
++    }
++    private static void Set(object owner, string field, object value) => owner.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(owner, value);
++    private static void Call(object owner, string method) => owner.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(owner, null);
++    private static void Reset()
++    {
++        UnityEngine.Object.All.Clear(); Debug.Messages.Clear(); SceneManager.Reset(); Time.unscaledTime = 0f; Time.unscaledDeltaTime = 0.1f;
++        typeof(GymAudioManager).GetMethod("ResetStatic", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
++        typeof(AudioController).GetMethod("ResetStatic", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
++        SceneManager.Load("gym");
++    }
++    private static Fixture Create(float fade = 0f, bool voice = true, bool child = false)
++    {
++        Fixture f = new Fixture { root = new GameObject("BGMmanager") };
++        if (child) f.root.transform.parent = new GameObject("ExistingParent").transform;
++        f.bgm = f.root.Add<AudioSource>(); f.bgm.clip = new AudioClip { name = "originalBGM" };
++        f.bgm.Play(); // Existing PlayOnAwake source must continue, never restart.
++        f.voice = voice ? f.root.Add<AudioSource>() : null;
++        f.manager = f.root.Add<GymAudioManager>();
++        Set(f.manager, "bgmSource", f.bgm); Set(f.manager, "voiceSource", f.voice);
++        Set(f.manager, "bgmClip", f.bgm.clip); Set(f.manager, "npcBeepClip", new AudioClip { name = "existingAlienClip" });
++        Set(f.manager, "fadeSeconds", fade);
++        Call(f.manager, "Awake"); Call(f.manager, "OnEnable"); return f;
++    }
++    public static int Main()
++    {
++        try
++        {
++            AdditiveEnterAndUnloadReturn(); DisableAndEnable(); BeepCadenceAndTail(); DuplicateAndLegacyOwnership();
++            MissingVoiceKeepsBgm(); DetectExternalVolume(); UnscaledFade(); ChildDoesNotPersistTheGym();
++            Console.WriteLine($"PASS: {checks} audio assertions across 8 simulated runtime scenarios (real audio scripts; no native sound output).");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++    private static void AdditiveEnterAndUnloadReturn()
++    {
++        Reset(); Fixture f = Create(); Near(f.bgm.volume, 0.6f, "Normal volume");
++        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.18f, "Entering additive dialogue ducks BGM");
++        SceneManager.Activate("DialogueScene"); Near(f.bgm.volume, 0.18f, "Active-scene change keeps the same mix");
++        SceneManager.Load("UnrelatedOverlay"); Near(f.bgm.volume, 0.18f, "Other additive loads cannot restore normal BGM early");
++        SceneManager.Activate("gym"); Near(f.bgm.volume, 0.18f, "Origin becomes active before dialogue unload; still ducked");
++        SceneManager.Unload("DialogueScene"); Near(f.bgm.volume, 0.6f, "Unload restores BGM without loading gym again");
++        Check(f.bgm.PlayCalls == 1 && f.bgm.isPlaying, "Scene events never restart or stop the original BGM.");
++        Check(Debug.Messages.Any(m => m.Contains("sceneLoaded name=DialogueScene")) && Debug.Messages.Any(m => m.Contains("sceneUnloaded name=DialogueScene")), "Both scene events are diagnosed.");
++    }
++    private static void DisableAndEnable()
++    {
++        Reset(); Fixture f = Create(); f.manager.enabled = false; Call(f.manager, "OnDisable");
++        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.6f, "Disabled manager no longer receives load events");
++        f.manager.enabled = true; Call(f.manager, "OnEnable"); Near(f.bgm.volume, 0.18f, "Re-enable synchronizes already loaded dialogue");
++        Call(f.manager, "OnEnable"); SceneManager.Unload("DialogueScene"); Near(f.bgm.volume, 0.6f, "Repeated subscriptions stay idempotent");
++    }
++    private static void BeepCadenceAndTail()
++    {
++        Reset(); Fixture f = Create();
++        foreach (char c in "你， 好！") f.manager.NotifyNpcCharacterRevealed(c);
++        Check(f.voice.OneShots == 0, "Spaces and punctuation do not consume the three-character cadence.");
++        f.manager.NotifyNpcCharacterRevealed('呀'); Check(f.voice.OneShots == 1 && f.voice.isPlaying, "The third eligible NPC character plays a beep.");
++        Time.unscaledTime += 0.09f; Call(f.manager, "LateUpdate");
++        Check(!f.voice.isPlaying && f.bgm.isPlaying, "Long source clips are cut to a short beep without stopping BGM.");
++        f.manager.ResetTypingBeep(); f.manager.NotifyNpcCharacterRevealed('新'); f.manager.NotifyNpcCharacterRevealed('頁');
++        Check(f.voice.OneShots == 1, "A fresh page has a fresh cadence.");
++        f.manager.NotifyNpcCharacterRevealed('面'); Check(f.voice.OneShots == 2, "The fresh page's third character triggers once.");
++        f.manager.StopTypingBeep(); Check(!f.voice.isPlaying, "Return/disable can stop the voice immediately.");
++        f.manager.ResetTypingBeep(); Set(f.manager, "charactersPerBeep", 0); f.manager.NotifyNpcCharacterRevealed('字');
++        Check(f.voice.OneShots == 3, "An invalid serialized zero cadence is bounded instead of dividing by zero.");
++        f.voice.mute = true; f.manager.TestNpcBeep();
++        Check(f.voice.OneShots == 3 && Debug.Messages.Any(m => m.Contains("BeepBlocked")), "Blocked voice playback has a useful diagnostic.");
++    }
++    private static void DuplicateAndLegacyOwnership()
++    {
++        Reset(); Fixture f = Create(); GameObject copy = new GameObject("CopiedAudioRoot");
++        AudioSource extra = copy.Add<AudioSource>(); extra.Play(); GymAudioManager duplicate = copy.Add<GymAudioManager>();
++        Set(duplicate, "bgmSource", extra); Call(duplicate, "Awake"); Call(duplicate, "OnDisable");
++        Check(GymAudioManager.Instance == f.manager && !extra.isPlaying, "A duplicate cannot own BGM or leave its autoplay source running.");
++        Check(duplicate.destroyed && !copy.destroyed, "Only the duplicate component is removed, never its host game object.");
++        AudioController old = copy.Add<AudioController>(); old.audioSource = extra; old.bgmClip = new AudioClip();
++        Call(old, "Start"); Check(!old.enabled && !extra.isPlaying && f.bgm.PlayCalls == 1, "Legacy controller yields to the existing manager without restarting music.");
++        Check(Debug.Messages.Any(m => m.Contains("[Duplicate]")), "Duplicate manager IDs are logged.");
++    }
++    private static void MissingVoiceKeepsBgm()
++    {
++        Reset(); Fixture f = Create(voice: false); Check(f.manager.IsReady, "Missing voice configuration must not disable BGM management.");
++        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.18f, "BGM still ducks without a voice source");
++        f.manager.TestNpcBeep(); Check(Debug.Messages.Any(m => m.Contains("BeepBlocked")), "Missing voice configuration is reported instead of silently ignored.");
++    }
++    private static void DetectExternalVolume()
++    {
++        Reset(); Fixture f = Create(); f.bgm.volume = 0.95f; Call(f.manager, "LateUpdate");
++        Check(Debug.Messages.Any(m => m.Contains("VolumeChanged")), "An external volume writer is detected.");
++        Near(f.bgm.volume, 0.95f, "Diagnostics do not fight another writer every frame");
++        f.manager.SetDialogueMix(false); Near(f.bgm.volume, 0.6f, "An explicit mix request restores its target");
++    }
++    private static void UnscaledFade()
++    {
++        Reset(); Fixture f = Create(0.7f); SceneManager.Load("DialogueScene");
++        float previous = f.bgm.volume;
++        for (int i = 0; i < 12; i++)
++        {
++            Time.unscaledTime += 0.1f; f.manager.AdvanceCoroutines();
++            Check(f.bgm.volume <= previous && f.bgm.volume >= 0.18f - 0.001f, "Fade moves monotonically towards the ducked target using unscaled time.");
++            previous = f.bgm.volume;
++        }
++        Near(f.bgm.volume, 0.18f, "Fade finishes at the dialogue target");
++        SceneManager.Unload("DialogueScene");
++        for (int i = 0; i < 12; i++) f.manager.AdvanceCoroutines();
++        Near(f.bgm.volume, 0.6f, "Returning fades back to the normal target");
++    }
++    private static void ChildDoesNotPersistTheGym()
++    {
++        Reset(); Fixture f = Create(child: true);
++        Check(f.manager.IsReady && Debug.Messages.Any(m => m.Contains("[Lifetime]")), "Incorrect child placement is diagnosed without the native DontDestroyOnLoad error.");
++        Check(!f.root.persistent && !f.root.transform.root.gameObject.persistent, "The audio script never makes an arbitrary gym/UI parent persistent.");
++    }
++    private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message + $": {a} != {b}");
++    private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
++}
++
++namespace UnityEngine
++{
++    public class Object
++    {
++        public static readonly List<Object> All = new List<Object>();
++        public virtual string name { get; set; } = "TestObject";
++        public bool destroyed;
++        public Object() { All.Add(this); }
++        public int GetInstanceID() => GetHashCode();
++        public static void Destroy(Object value) { value.destroyed = true; }
++        public static void DontDestroyOnLoad(Object value)
++        { GameObject g = value as GameObject; if (g.transform.parent != null) throw new Exception("Cannot persist a child"); g.persistent = true; }
++        public static T[] FindObjectsByType<T>(FindObjectsInactive inactive, FindObjectsSortMode sort) where T : Object
++            => All.OfType<T>().Where(o => !o.destroyed).ToArray();
++    }
++    public class GameObject : Object
++    {
++        public Transform transform;
++        public bool activeInHierarchy = true, persistent;
++        private readonly List<Component> components = new List<Component>();
++        public GameObject(string label) { name = label; transform = new Transform { gameObject = this }; }
++        public T Add<T>() where T : Component, new() { T component = new T { gameObject = this }; components.Add(component); return component; }
++        public T GetComponent<T>() where T : Component => components.OfType<T>().FirstOrDefault();
++    }
++    public class Component : Object
++    {
++        public GameObject gameObject;
++        public Transform transform => gameObject.transform;
++        public override string name { get => gameObject != null ? gameObject.name : base.name; set => base.name = value; }
++        public T GetComponent<T>() where T : Component => gameObject.GetComponent<T>();
++    }
++    public class Transform : Component
++    {
++        public Transform parent;
++        public Transform root => parent != null ? parent.root : this;
++        public bool IsChildOf(Transform target) => this == target || (parent != null && parent.IsChildOf(target));
++    }
++    public class Behaviour : Component { public bool enabled = true; public bool isActiveAndEnabled => enabled && gameObject.activeInHierarchy; }
++    public class Coroutine { public IEnumerator routine; }
++    public class MonoBehaviour : Behaviour
++    {
++        private readonly List<Coroutine> routines = new List<Coroutine>();
++        public Coroutine StartCoroutine(IEnumerator routine)
++        { Coroutine c = new Coroutine { routine = routine }; if (routine.MoveNext()) routines.Add(c); return c; }
++        public void StopCoroutine(Coroutine routine) { routines.Remove(routine); }
++        public void AdvanceCoroutines() { foreach (Coroutine c in routines.ToArray()) if (!c.routine.MoveNext()) routines.Remove(c); }
++    }
++    public class AudioClip : Object { public bool LoadAudioData() => true; }
++    public class AudioSource : Behaviour
++    {
++        public AudioClip clip;
++        public bool playOnAwake, loop, mute, isPlaying;
++        public float spatialBlend, volume = 1f;
++        public int PlayCalls, OneShots;
++        public void Play() { PlayCalls++; isPlaying = true; }
++        public void Stop() { isPlaying = false; }
++        public void PlayOneShot(AudioClip clip, float volume) { OneShots++; isPlaying = true; }
++    }
++    public static class AudioListener { public static float volume = 1f; public static bool pause; }
++    public static class Time { public static float unscaledTime, unscaledDeltaTime; }
++    public static class Mathf
++    {
++        public static float Clamp01(float f) => Clamp(f, 0f, 1f);
++        public static float Clamp(float f, float min, float max) => Math.Max(min, Math.Min(max, f));
++        public static int Clamp(int f, int min, int max) => Math.Max(min, Math.Min(max, f));
++        public static bool Approximately(float a, float b) => Math.Abs(a - b) < 0.00001f;
++        public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
++    }
++    public static class Debug
++    {
++        public static readonly List<string> Messages = new List<string>();
++        public static void Log(object text, Object context) { Messages.Add(text.ToString()); }
++        public static void LogWarning(object text, Object context) { Messages.Add(text.ToString()); }
++        public static void LogError(object text, Object context) { Messages.Add(text.ToString()); }
++    }
++    public enum RuntimeInitializeLoadType { SubsystemRegistration }
++    public enum FindObjectsInactive { Include }
++    public enum FindObjectsSortMode { None }
++    public sealed class DisallowMultipleComponent : Attribute { }
++    public sealed class SerializeField : Attribute { }
++    public sealed class HeaderAttribute : Attribute { public HeaderAttribute(string s) { } }
++    public sealed class RangeAttribute : Attribute { public RangeAttribute(float a, float b) { } }
++    public sealed class MinAttribute : Attribute { public MinAttribute(float a) { } }
++    public sealed class ContextMenu : Attribute { public ContextMenu(string s) { } }
++    public sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
++}
++namespace UnityEngine.SceneManagement
++{
++    public enum LoadSceneMode { Single, Additive }
++    public struct Scene { public string name; public bool isLoaded; }
++    public static class SceneManager
++    {
++        private static readonly List<Scene> scenes = new List<Scene>();
++        private static Scene active;
++        public static event Action<Scene, LoadSceneMode> sceneLoaded;
++        public static event Action<Scene> sceneUnloaded;
++        public static event Action<Scene, Scene> activeSceneChanged;
++        public static int sceneCount => scenes.Count;
++        public static Scene GetSceneAt(int i) => scenes[i];
++        public static Scene GetActiveScene() => active;
++        public static void Reset() { scenes.Clear(); active = default; sceneLoaded = null; sceneUnloaded = null; activeSceneChanged = null; }
++        public static void Load(string name) { Scene s = new Scene { name = name, isLoaded = true }; scenes.Add(s); if (scenes.Count == 1) active = s; sceneLoaded?.Invoke(s, LoadSceneMode.Additive); }
++        public static void Unload(string name) { Scene s = scenes.First(s => s.name == name); scenes.Remove(s); s.isLoaded = false; sceneUnloaded?.Invoke(s); }
++        public static void Activate(string name) { Scene before = active; active = scenes.First(s => s.name == name); activeSceneChanged?.Invoke(before, active); }
++    }
++}
+--- /dev/null
++++ b/Tests/run_gym_audio_tests.py
+@@ -0,0 +1,26 @@
++"""Run real audio scripts with simulated Unity scene/audio APIs; this does not produce sound."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents")
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="gym-audio-tests-"))
++assembly = output / "GymAudioFlowTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / path) for path in ["Assets/script/GymAudioManager.cs", "Assets/music/AudioController.cs",
++    "Tests/GymAudioFlowTests.cs"]]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "GymAudioFlowTests.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
++    "tfm": "net6.0", "framework": {"name": "Microsoft.NETCore.App", "version": runtime.name}}}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)
+--- /dev/null
++++ b/Tests/audit_gym_audio_scene.py
+@@ -0,0 +1,57 @@
++"""Read-only audit of the saved audio wiring, not a native playback test."""
++from pathlib import Path
++import re
++
++root = Path(__file__).resolve().parents[1]
++assets = root / "Assets"
++
++
++def guid(path):
++    return re.search(r"^guid: (\w+)", Path(str(path) + ".meta").read_text(), re.M)[1]
++
++
++def parse(path):
++    return {int(m[2]): (int(m[1]), m[3]) for m in re.finditer(
++        r"^--- !u!(\d+) &(-?\d+)\n(.*?)(?=^--- !u!|\Z)", path.read_text(), re.M | re.S)}
++
++
++def ref(body, field):
++    return int(re.search(r"^  " + field + r": \{fileID: (-?\d+)\}", body, re.M)[1])
++
++
++manager_guid = guid(assets / "script/GymAudioManager.cs")
++legacy_guid = guid(assets / "music/AudioController.cs")
++assert not (assets / "music/music.cs").exists(), "Old filename remains alongside AudioController.cs"
++assert legacy_guid == "d8fed122130994b5b9ff21e20e2b37c3", "Existing AudioController scene GUID must be preserved"
++locations = []
++for path in list((assets / "Scenes").glob("*.unity")) + list(assets.rglob("*.prefab")):
++    count = path.read_text().count("guid: " + manager_guid)
++    if count:
++        locations.append((path.relative_to(root).as_posix(), count))
++assert locations == [("Assets/Scenes/gym.unity", 1)], f"Expected one saved manager on gym's existing audio root: {locations}"
++blocks = parse(assets / "Scenes/gym.unity")
++manager = next(body for kind, body in blocks.values() if kind == 114 and manager_guid in body)
++owner = ref(manager, "m_GameObject")
++assert "  m_Name: BGMmanager\n" in blocks[owner][1], "Manager must reuse BGMmanager"
++transform = next(body for kind, body in blocks.values() if kind == 4 and ref(body, "m_GameObject") == owner)
++assert ref(transform, "m_Father") == 0, "DontDestroyOnLoad requires the dedicated root"
++assert "  m_Enabled: 1\n" in manager
++bgm, voice = ref(manager, "bgmSource"), ref(manager, "voiceSource")
++assert bgm != voice and blocks[bgm][0] == blocks[voice][0] == 82
++for identifier in (bgm, voice):
++    body = blocks[identifier][1]
++    assert ref(body, "m_GameObject") == owner, "Both sources must persist with the audio root"
++    assert "  m_PlayOnAwake: 0\n" in body and "  Mute: 0\n" in body
++assert "  Loop: 1\n" in blocks[bgm][1] and "  Loop: 0\n" in blocks[voice][1]
++assert "  m_Volume: 0.6\n" in blocks[bgm][1]
++assert "  m_audioClip: {fileID: 0}\n" in blocks[voice][1], "OneShot voice clip is supplied by the manager"
++assert "  normalBgmVolume: 0.6\n" in manager and "  dialogueVolumeRatio: 0.3\n" in manager
++assert "  dialogueSceneName: DialogueScene\n" in manager and "  logDiagnostics: 1\n" in manager
++for field in ("bgmClip", "npcBeepClip"):
++    clip_guid = re.search(r"^  " + field + r": .*guid: (\w+)", manager, re.M)[1]
++    matches = [p for p in (assets / "music").glob("*.mp3") if guid(p) == clip_guid]
++    assert len(matches) == 1 and matches[0].stat().st_size > 0, f"Missing {field} audio asset"
++legacy = next(body for kind, body in blocks.values() if kind == 114 and legacy_guid in body)
++assert "  m_Enabled: 0\n" in legacy, "Legacy playback remains disabled in the saved scene"
++print("PASS: one GymAudioManager on existing BGMmanager root; distinct configured BGM/voice sources, preserved legacy GUID, valid clips and 0.6 -> 0.18 mix settings.")
++print("Live duplicate instances, event logs and actual audibility must be checked with Log Audio State in Play mode.")
+--- /dev/null
++++ b/Docs/GymAudioFlowDebug.md
+@@ -0,0 +1,78 @@
++# BGM 淡降與 NPC 逐字音效：實際問題、修正及診斷
++
++這次沿用 `GymAudioManager`、原 `BGMmanager`、原 BGM 檔及 DialogueScene 流程，沒有建立另一套音樂系統、AudioMixer 或 Canvas。修改前備份：`Backups/GymAudioFlow-20261205-105718-UTC/`，附原始檔案、SHA256、差異與驗證紀錄。
++
++## 修正前確認的問題
++
++| 查到的證據 | 對執行流程的影響 |
++| --- | --- |
++| 磁碟 `gym.unity`：`BGMmanager` 有一個 AudioSource，Play On Awake 開、Loop 開、Volume = 1；舊 AudioController 已停用。所有 Scene／Prefab 都沒有 GymAudioManager 引用。 | 音樂由 AudioSource 自動播放，這份存檔沒有執行音量淡降的管理器。只新增 C# 檔案不會自動執行它。 |
++| 最近 Editor.log 兩次出現 `DontDestroyOnLoad only works for root GameObjects or components on root GameObjects.`，堆疊指向 `GymAudioManager.Awake` 原第 36 行。 | 最近 Play 的確執行過管理器，但掛在子物件。這與磁碟 Scene 不同，不能把兩者當作同一份已保存設定。 |
++| VisualNovelDialogueView 更新 `maxVisibleCharacters`，但完全沒有呼叫 `NotifyNpcCharacterRevealed`。 | NPC 台詞會逐字出現，音效 API 卻永遠收不到通知。 |
++| 管理器只訂閱 `sceneLoaded`。Coordinator 採 Additive 載入、SetActiveScene，返回時只 UnloadSceneAsync(DialogueScene)。 | 返回不會重新觸發 gym 的 sceneLoaded，因此缺少恢復 BGM 的路徑；載入別的附加 Scene 還可能錯誤恢復。 |
++| 原 AudioController.Start 設 clip、loop、Play、DontDestroyOnLoad，沒有任何 volume 寫入，也沒有實例防護。 | 沒有證據證明舊程式每幀覆蓋音量；但同時啟用／反覆載入時可能重播或多一個播放來源。不能只因看見兩種腳本就斷言已經同時播放。 |
++| `Assets/music/music.cs` 定義的類名卻是 AudioController。 | 檔名不一致會妨礙 Unity 的 MonoBehaviour 資產識別。已更名 AudioController.cs，保留原 `.meta` GUID 和引用。 |
++
++Editor.log 也有實際載入 DialogueScene 的紀錄，所以不能宣稱 Scene 完全沒載入。修正前沒有 callback 診斷 Log，無法從舊 Log 證明當時哪個實例訂閱了事件、操作了哪個 AudioSource。新 Log 會顯示實例 ID、音源 ID、事件、目前值與目標值。
++
++## 最小接線修正
++
++- 在原 **BGMmanager 根物件** 加上同一支 GymAudioManager，保留原 BGM AudioSource 與歌曲。只增加一個獨立語音 AudioSource，兩者隨同一音樂根物件保存。
++- 原 AudioController 保持停用；即使誤啟用，它也會把播放權交給 GymAudioManager。重複管理器會記錄雙方 ID、停止自己獨立的播放來源並移除重複元件，不會刪除其所在的玩家／相機／UI 物件。
++- 監聽 `sceneLoaded`、`sceneUnloaded`、`activeSceneChanged`，依「是否仍有載入的 DialogueScene」計算混音。音量以 unscaled time 淡變，正常 0.6、對話倍率 0.3，故目標是 **0.6 → 0.18 → 0.6**，淡變 0.7 秒；不重播 BGM。
++- 逐字顯示只對 NPC 新出現的 TMP 字元呼叫通知；玩家回覆、內心話不播放。標點／空白略過，每 3 個有效字播放一次。E／Space 補完整句不會一次噴出整串音效，換頁重設計數，返回／停用即停止語音。
++- 語音沿用專案的 `freesound_community-weird-alien-talking-102375.mp3`（約 2.184 秒）。預先載入資料，以 0.08 秒短片段播放，不會每三字疊加一整段語音；沒有改寫原音檔。另一份 8.098 秒素材未改動。
++- 缺少 Voice Source／NPC Beep Clip 會明確警告，但不再連帶停用 BGM 淡降。缺 BGM Source／BGM Clip 則報錯並停用管理器。
++- 音量若被 Inspector 或其他程式改掉，會出現 `VolumeChanged`，不會用每幀強制覆寫來掩蓋衝突。
++
++NPC FSM、對話選項、指定的三組台詞／玩家回覆、反思先顯示再降焦慮、玩家控制與器材小遊戲未改寫。DialogueScene 資產本身沒有變更，只補上它所用 View 的音效呼叫。
++
++## Inspector 確認
++
++停止 Play。若 Editor 還有尚未儲存的修改，先另外保存副本，再重新開啟磁碟的 `Assets/Scenes/gym.unity`，避免把舊的暫存音樂設定存回去。這次只局部更新 BGMmanager 的元件與音源，不需重建其他系統。
++
++選 **BGMmanager**，應看到：
++
++| 欄位／元件 | 目前設定 |
++| --- | --- |
++| Transform | 位於 Hierarchy 根層，不在 GymAnxietyCore 或 DialogueCanvas 底下。 |
++| AudioController | 停用，保留舊引用。 |
++| GymAudioManager | 啟用，只留這一份；其他物件上的暫存副本請移除該元件。 |
++| BGM Source | 原本帶歌曲的第一個 AudioSource。 |
++| Voice Source | 同一物件上第二個 AudioSource，與 BGM Source 不同。 |
++| BGM Clip | 原 `ファミコン風…Otona Blue 8bit…mp3`。 |
++| NPC Beep Clip | `freesound_community-weird-alien-talking-102375.mp3`。 |
++| Normal Bgm Volume / Dialogue Volume Ratio / Fade Seconds | 0.6 / 0.3 / 0.7。 |
++| Dialogue Scene Name | `DialogueScene`，名稱須與場景一致。 |
++| NPC Beep Volume / Characters Per Beep / NPC Beep Seconds | 0.5 / 3 / 0.08，可自行微調聲音長短與音量。 |
++| Log Diagnostics | 開啟，驗收後可關掉一般 Log；必要錯誤／警告仍會顯示。 |
++| 兩個 AudioSource | 啟用、Mute 關、Play On Awake 關；原 BGM Loop 開、Voice Loop 關，執行時設為 2D。Voice 的 Source Clip 可以為 None，因為由 PlayOneShot 指定素材。 |
++
++不要再在 DialogueScene 新增音樂管理器或 AudioListener；正常沿用保留的 gym Main Camera 上的 AudioListener。
++
++## Play 與 Console 驗收
++
++1. **從 gym 開始 Play**，清空 Console，搜尋 `GymAudio`。應看到 Init，root 是 BGMmanager、BGM／voice 各有不同 ID，音量 0.600，以及已訂閱三種 Scene 事件的紀錄。不應再有原生 DontDestroyOnLoad 子物件警告。
++2. Play 中選 DontDestroyOnLoad 下的 **BGMmanager → GymAudioManager**，元件選單執行 **Log Audio State**。會列管理器、舊 AudioController、所有 AudioSource、AudioListener 的 volume／pause。應只有一個有效管理器、一個播放 BGM 的循環音源。
++3. 用原流程完成一項器材，接受 NPC 邀請。Console 應依序出現 `sceneLoaded name=DialogueScene mode=Additive`、`Mix dialogue=True … target=0.180`、`Fade complete volume=0.180`。activeSceneChanged 也會記錄，但不會重開同一淡變。
++4. 等 NPC 自然打字，應看到 `Typing notification received`，再看到 `Beep played …`。不逐字刷 Log；每頁只記第一個通知／第一聲及換頁統計。少於 3 個有效字沒有聲音是目前頻率設定。
++5. 讀玩家回覆與內心話時應無逐字語音；快速補完整句不應密集播放。原三組台詞配對與「好像也沒那麼恐怖」先讀完才降焦慮的流程保留。
++6. 返回時先看到 activeSceneChanged 回 gym，此時 DialogueScene 尚在載入清單，音量可以暫留 0.18；接著 `sceneUnloaded name=DialogueScene`、`target=0.600`、`Fade complete volume=0.600` 才是完整返回流程。BGM 不應重頭播放。
++7. 若沒有聲音，先執行元件選單 **Test NPC Beep**。若見 `BeepBlocked`，檢查元件啟用、Voice Source、Clip、Mute、NPC Beep Volume。若 `Beep played` 已出現但聽不到，對照 Log Audio State 的 Source 音量、AudioListener.pause／volume，以及 Editor 的 Mute Audio 與電腦輸出裝置；這些是實際輸出層問題。
++8. 若出現 `Duplicate`，點 Log 查看重複物件與實例 ID；若出現 `Legacy fallback`，代表沒有 GymAudioManager；若出現 `VolumeChanged`，用 source ID 對照 Inspector，追查改寫者。不要同時開兩套音源來補救。
++
++## 已驗證與限制
++
++```sh
++python3 Tests/run_gym_audio_tests.py
++python3 Tests/audit_gym_audio_scene.py
++python3 Tests/run_visual_novel_tests.py
++python3 Tests/audit_visual_novel_scene.py
++python3 Tests/compile_unity_scripts.py
++```
++
++音訊測試執行的是本專案真正的 GymAudioManager／AudioController，使用模擬 Unity Scene 與 AudioSource API，45 項斷言通過：載入／卸載恢復、額外 Scene、不重播、停用／重啟、重複實例、缺語音不影響 BGM、音量外部改寫診斷、字數頻率／短片段停止、unscaled fade。既有對話模型 1,737 項亦通過。Scene 稽核確認一個根管理器、不同的兩個音源、有效音檔、原舊腳本 GUID、音量設定及對話引用。
++
++86 個 runtime、7 個 Editor、移除 UNITY_EDITOR 的 86 個 Player 腳本已使用本機 Unity DLL 編譯通過。這些不等於完整 Player Build、原生事件順序或實際聽感驗證；本次未操作 Unity Game View／音效輸出，需依上方步驟確認新 Log 與聽感。
++
++修改檔案：`Assets/script/GymAudioManager.cs`、`Assets/script/GymCore/VisualNovelDialogueView.cs`、`Assets/Scenes/gym.unity`（只限 BGMmanager 的音訊區塊）、`Tests/compile_unity_scripts.py`。原 `Assets/music/music.cs`／`.meta` 更名為 `AudioController.cs`／`.meta`，GUID 不變。新增 `Tests/GymAudioFlowTests.cs`、`run_gym_audio_tests.py`、`audit_gym_audio_scene.py` 及本說明。原音檔、其餘 Scene、Prefab、玩家、NPC FSM、器材腳本與 Build Settings 保留。

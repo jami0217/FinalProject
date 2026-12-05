@@ -1,0 +1,11 @@
+{
+  "Assets/music/music.cs": "c297fc41e5683b91d62efaa65dda9de1c2d79a24a939a11698c4a5c63ace7b65",
+  "Assets/script/GymAudioManager.cs": "8f5b9df6c9ade6e321ac6e19c3ef87495cb5cbf46e6ec251cbf24a1aab62274f",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs": "0a47d3fac9a3a3921d9cc8fd2319144b3963d0bb7998baec8924789df8612fff",
+  "Assets/Scenes/gym.unity": "9a98b91f4406cfdac5a4d2d5d4a44accc972fcfcdc8cad47676cbc33ff2b913a",
+  "Tests/compile_unity_scripts.py": "03989735bc45a69c7f51eb079e79a9b48fc2932dea8dc7f18b9a46cfd18a65b5",
+  "Assets/music/music.cs.meta": "3d59764b994332c5c31eacc576c195a012ebcf5523f3880c493889ff174413af",
+  "Assets/script/GymAudioManager.cs.meta": "08c5b51cbac002f41a2714a07bb5e705a7d4fe1adcd81e2953e7af0c9f8c5784",
+  "Assets/script/GymCore/VisualNovelDialogueView.cs.meta": "8f1984d9f9cf60b236b3bba9a487e96310dc6b7f0e298bd2e778fc2ba8db0cd3",
+  "Assets/Scenes/gym.unity.meta": "204f446bc13539151c15af875550a7fa6f791662e967572a1b4b06fd0005dad1"
+}
