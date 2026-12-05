@@ -68,6 +68,9 @@ namespace FinalProject.Gym.Core
             : Stage == VisualNovelStage.FriendlyReply ? friendlyReply
             : Stage == VisualNovelStage.Declining ? declineReply : string.Empty;
         public bool IsTextStage => Stage == VisualNovelStage.Reading || Stage == VisualNovelStage.FriendlyReply || Stage == VisualNovelStage.Declining;
+        // TMP character-index range [first, end), emitted only by natural NPC typing.
+        // Reveal/advance, player replies and reflection do not emit typing audio events.
+        public event Action<int, int> NpcCharactersRevealed;
 
         public VisualNovelDialogueModel(IReadOnlyList<VisualNovelDialogueEntry> content, string reply, string decline, float speed)
         {
@@ -99,7 +102,14 @@ namespace FinalProject.Gym.Core
         public void Tick(float seconds, bool paused)
         {
             if (seconds < 0f || float.IsNaN(seconds) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
-            if (!paused && IsTextStage && presentedFrame >= 0) typingElapsed += seconds;
+            if (!paused && IsTextStage && presentedFrame >= 0)
+            {
+                int previous = VisibleCharacters;
+                typingElapsed += seconds;
+                int current = VisibleCharacters;
+                if (Speaker == VisualNovelSpeaker.NPC && current > previous)
+                    NpcCharactersRevealed?.Invoke(previous, current);
+            }
         }
         private bool Consume(int frame)
         {

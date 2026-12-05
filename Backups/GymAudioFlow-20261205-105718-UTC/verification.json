@@ -1,0 +1,63 @@
+{
+  "verified_at_utc": "2026-12-05T11:18:40.769036+00:00",
+  "modified_or_renamed": [
+    "Assets/music/AudioController.cs",
+    "Assets/script/GymAudioManager.cs",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs",
+    "Assets/Scenes/gym.unity",
+    "Tests/compile_unity_scripts.py",
+    "Assets/music/AudioController.cs.meta"
+  ],
+  "added": [
+    "Tests/GymAudioFlowTests.cs",
+    "Tests/run_gym_audio_tests.py",
+    "Tests/audit_gym_audio_scene.py",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "saved_gym_only_changed_existing_file_ids": [
+    540208917,
+    540208918,
+    540208919
+  ],
+  "saved_gym_new_file_ids": [
+    540208921,
+    540208922
+  ],
+  "protected_other_files_unchanged": 30,
+  "diagnosis_before": {
+    "saved_GymAudioManager_components": 0,
+    "saved_legacy_AudioController_enabled": false,
+    "saved_BGM_AudioSource_autoplay": true,
+    "saved_BGM_AudioSource_volume": 1,
+    "Editor_log_evidence": "DontDestroyOnLoad only works for root GameObjects or components on root GameObjects; GymAudioManager.Awake at original line 36",
+    "typewriter_NotifyNpcCharacterRevealed_callers": 0,
+    "scene_events_registered": [
+      "sceneLoaded"
+    ],
+    "volume_writer_in_legacy_controller": false
+  },
+  "verification": {
+    "audio_script_simulation_assertions": 45,
+    "dialogue_model_assertions": 1737,
+    "saved_audio_scene_audit": "passed",
+    "saved_dialogue_audit": "passed",
+    "runtime_compile_files": 86,
+    "editor_compile_files": 7,
+    "player_compile_files": 86,
+    "git_diff_check": "passed",
+    "native_audio_listening": "NOT performed",
+    "native_Game_View": "NOT performed"
+  },
+  "sha256_after": {
+    "Assets/music/AudioController.cs": "7c607aa2c64ee3110a68eabfba187fb616e1cda57b150c53d7967c1a818443c9",
+    "Assets/script/GymAudioManager.cs": "5d3a64342e3850b83cae026768c4054a44910373345f0ba50b9de6864d65f03f",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs": "a14d5a1c75d192411a438fe0746dc80cb22d6be80e5059a05ea7ba47212a6470",
+    "Assets/Scenes/gym.unity": "a415ac8171b37acf82635cba7bea48fc55412af61243f149d9aed694a843123e",
+    "Tests/compile_unity_scripts.py": "ca69a28e7cf527d6e910cdfcb7d858343c4cceacc83afe575e3b6ce605a10b0e",
+    "Assets/music/AudioController.cs.meta": "3d59764b994332c5c31eacc576c195a012ebcf5523f3880c493889ff174413af",
+    "Tests/GymAudioFlowTests.cs": "d215d3e8aa0a4f457aa48bbf0a14ce7266fc101219c4d18e27fb94ea866d3cf5",
+    "Tests/run_gym_audio_tests.py": "b4feb1f123de9ca52acbb92b110c3302963f4515edec149be590f43d3f9f0559",
+    "Tests/audit_gym_audio_scene.py": "f27785d0b05cd61b657765e2e75279c3598b87688d614fb8597cfd04a9a9c7bb",
+    "Docs/GymAudioFlowDebug.md": "ba3611a3c2d1fe373f00b85c7b1d7ee0b468af305394af306e1f9f175a1a1002"
+  }
+}

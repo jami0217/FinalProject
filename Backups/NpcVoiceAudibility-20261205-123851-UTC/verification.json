@@ -1,0 +1,44 @@
+{
+  "verified_at_utc": "2026-12-05T12:45:52.972255+00:00",
+  "changed_files": [
+    "Assets/script/GymAudioManager.cs",
+    "Tests/GymAudioFlowTests.cs",
+    "Tests/run_gym_audio_tests.py",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "new_files": [
+    "Assets/script/GymCore/NpcVoiceBlip.cs",
+    "Assets/script/GymCore/NpcVoiceBlip.cs.meta"
+  ],
+  "protected_files_unchanged": 24,
+  "bgm_methods_unchanged": [
+    "Awake",
+    "OnEnable",
+    "OnDisable",
+    "OnSceneLoaded",
+    "OnSceneUnloaded",
+    "OnActiveSceneChanged",
+    "HasLoadedDialogueScene",
+    "RefreshSceneMix",
+    "SetDialogueMix",
+    "FadeTo",
+    "WriteVolume"
+  ],
+  "late_update_change": "Only remove the NPC voice wall-clock stop timer; volume diagnostics unchanged",
+  "tests": {
+    "audio_pcm_assertions": 69,
+    "dialogue_assertions": 1737,
+    "runtime_compile_files": 87,
+    "editor_compile_files": 7,
+    "player_compile_files": 87,
+    "native_listening": "NOT performed"
+  },
+  "sha256_after": {
+    "Assets/script/GymAudioManager.cs": "02cb79c1b1110f1ef4e9ae5bd6227a9a0a4c64d191ca8d6ae217921723f01b76",
+    "Tests/GymAudioFlowTests.cs": "cd9a29b91ce50984fbab16ff223027d2d23f74da45ae15cfd9f19a903f2d0b91",
+    "Tests/run_gym_audio_tests.py": "1fd1c94a8b2121419c85ba29fa2accbfc8058caf8d88faa3cfdbfc84ca7d0823",
+    "Docs/GymAudioFlowDebug.md": "8d587ffa04712a3245043428bb9858dc1a557f441643e7c785d2520841ed8fce",
+    "Assets/script/GymCore/NpcVoiceBlip.cs": "438658a78e9c1fd15e4afb4614fd055e23a8b6d65acb4ae56d8b55a63a44dbe8",
+    "Assets/script/GymCore/NpcVoiceBlip.cs.meta": "d0a54c20fe9d1540c95397ec8624878b19d9f13e234270530224ab1d9bd39522"
+  }
+}

@@ -34,6 +34,8 @@ namespace FinalProject.Gym.Core
         private Rect lastSafeArea;
         private Vector2 lastResolution;
         private VisualNovelStage renderedStage = VisualNovelStage.Closed;
+        private bool missingAudioReported;
+        private char[] typingCharacters = new char[0];
         private bool Paused => applicationPaused || Time.timeScale <= 0f || (request?.bridge != null && request.bridge.IsPaused);
         public bool AllowModalReflection => !hiding && coordinator != null && coordinator.IsBusy && request?.bridge != null
             && (model?.Stage == VisualNovelStage.Reflecting || model?.Stage == VisualNovelStage.Relieving);
@@ -62,6 +64,11 @@ namespace FinalProject.Gym.Core
             if (data != null && data.gymBackground != null)
             { background.sprite = data.gymBackground; background.color = Color.white; background.preserveAspect = true; }
             request.bridge.Anxiety.BindReflectionPresenter(this, reflectionUI);
+            if (GymAudioManager.Instance == null || !GymAudioManager.Instance.IsReady)
+            {
+                Debug.LogWarning("[GymAudio][Dialogue] No ready GymAudioManager on entering DialogueScene. Check BGMmanager in gym; scene/typewriter audio cannot run.", this);
+                missingAudioReported = true;
+            }
             Wire(); RenderStage(); ApplySafeArea();
             return true;
         }
@@ -86,9 +93,11 @@ namespace FinalProject.Gym.Core
             continueButton.onClick.AddListener(Advance);
             friendlyButton.onClick.AddListener(Friendly); declineButton.onClick.AddListener(Decline);
             reduceMotion.onValueChanged.AddListener(SetReducedMotion);
+            if (model != null) model.NpcCharactersRevealed += OnNpcCharactersRevealed;
         }
         private void Unwire()
         {
+            if (model != null) model.NpcCharactersRevealed -= OnNpcCharactersRevealed;
             if (continueButton != null) continueButton.onClick.RemoveListener(Advance);
             if (friendlyButton != null) friendlyButton.onClick.RemoveListener(Friendly);
             if (declineButton != null) declineButton.onClick.RemoveListener(Decline);
@@ -126,7 +135,10 @@ namespace FinalProject.Gym.Core
             model.Tick(Time.deltaTime, false);
             model.ObserveReflection(request.bridge.Anxiety.ReflectionPhase);
             if (model.Stage != renderedStage) RenderStage();
-            if (model.IsTextStage) dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+            if (model.IsTextStage)
+            {
+                dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+            }
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null && (keyboard.qKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) { Decline(); return; }
             if (model.Stage == VisualNovelStage.Choosing)
@@ -216,16 +228,38 @@ namespace FinalProject.Gym.Core
         }
         private void PreparePage()
         {
+            GymAudioManager.Instance?.ResetTypingBeep();
             dialogueText.text = model.Text; dialogueText.maxVisibleCharacters = int.MaxValue;
             Canvas.ForceUpdateCanvases(); dialogueText.ForceMeshUpdate(true, true);
             if (dialogueText.font == null || dialogueText.textInfo.characterCount == 0
                 || dialogueText.textInfo.pageInfo == null || dialogueText.textInfo.pageInfo.Length == 0)
             { Debug.LogError("Dialogue text could not be laid out. Assign a valid TMP Chinese font; returning without a reward.", this); coordinator?.RequestReturn(); return; }
             int count = Mathf.Max(1, dialogueText.textInfo.pageCount);
+            // Cache the fully laid-out text before TMP rebuilds it with hidden glyphs.
+            // This also keeps audio character indices correct across TMP pages.
+            typingCharacters = new char[dialogueText.textInfo.characterCount];
+            for (int i = 0; i < typingCharacters.Length; i++)
+                typingCharacters[i] = dialogueText.textInfo.characterInfo[i].character;
             int index = Mathf.Clamp(model.Page - 1, 0, count - 1);
             TMP_PageInfo info = dialogueText.textInfo.pageInfo[index];
             model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
             dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+        }
+        private void OnNpcCharactersRevealed(int previousVisible, int currentVisible)
+        {
+            if (!model.IsTextStage || model.Speaker != VisualNovelSpeaker.NPC || currentVisible <= previousVisible
+                || !dialogueCanvas.isActiveAndEnabled) return;
+            dialogueText.maxVisibleCharacters = currentVisible;
+            GymAudioManager audio = GymAudioManager.Instance;
+            if (audio == null || !audio.IsReady)
+            {
+                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] NPC characters advanced, but no ready GymAudioManager is available.", this);
+                missingAudioReported = true;
+                return;
+            }
+            // The manager owns the three-character cadence and punctuation filtering.
+            for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, typingCharacters.Length); i++)
+                audio.NotifyNpcCharacterRevealed(typingCharacters[i]);
         }
         private void SetPortrait()
         {
@@ -265,11 +299,12 @@ namespace FinalProject.Gym.Core
             if (gym.IsValid() && gym.isLoaded) { SceneManager.SetActiveScene(gym); SceneManager.UnloadSceneAsync(gameObject.scene); }
             else if (Application.CanStreamedLevelBeLoaded(gymScenePath)) SceneManager.LoadSceneAsync(gymScenePath, LoadSceneMode.Single);
         }
-        public void HideForReturn() { hiding = true; model?.Close(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
+        public void HideForReturn() { hiding = true; model?.Close(); GymAudioManager.Instance?.StopTypingBeep(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
         private void OnApplicationPause(bool value) { applicationPaused = value; }
         private void OnDisable()
         {
             Unwire();
+            GymAudioManager.Instance?.StopTypingBeep();
             if (request?.bridge != null && request.bridge.Anxiety != null) request.bridge.Anxiety.UnbindReflectionPresenter(this);
             coordinator?.ViewStopped(this);
         }

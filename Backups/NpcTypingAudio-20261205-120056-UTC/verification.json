@@ -1,0 +1,43 @@
+{
+  "verified_at_utc": "2026-12-05T12:03:50.431984+00:00",
+  "changed_files": [
+    "Assets/script/GymAudioManager.cs",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs",
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+    "Tests/GymAudioFlowTests.cs",
+    "Tests/run_gym_audio_tests.py",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "protected_files_unchanged": 14,
+  "bgm_methods_unchanged": [
+    "OnEnable",
+    "OnDisable",
+    "OnDestroy",
+    "OnSceneLoaded",
+    "OnSceneUnloaded",
+    "OnActiveSceneChanged",
+    "HasLoadedDialogueScene",
+    "RefreshSceneMix",
+    "SetDialogueMix",
+    "FadeTo",
+    "WriteVolume",
+    "LateUpdate"
+  ],
+  "awake_changes": "Only add existing NPCVoice reference resolution; original BGM initialization preserved",
+  "tests": {
+    "audio_and_real_typewriter_event_assertions": 57,
+    "dialogue_assertions": 1737,
+    "runtime_compile_files": 86,
+    "editor_compile_files": 7,
+    "player_compile_files": 86,
+    "native_audibility": "NOT tested"
+  },
+  "sha256_after": {
+    "Assets/script/GymAudioManager.cs": "1c26c80ad5055f01ff4276dbb2f282640b995d1878b6087b004b0f87b6ccfdbc",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs": "57c87e4c6cbec18344742fbc95e4d0f5905edcebe8363db8faf65f1bf33d99a3",
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs": "3c74b8a085660294235a5303a4b7aaa6e49cf29bc5dbb27f4cbdc3c1478ce546",
+    "Tests/GymAudioFlowTests.cs": "9ed30f55cbb907a8d574ae0c250e046c687cc7e8197f746246e3607656b9d1ee",
+    "Tests/run_gym_audio_tests.py": "2de7b1a2d4cf048692ac59f88a9db96546d62153e80145f3caaed48acac43d95",
+    "Docs/GymAudioFlowDebug.md": "047bbab887652bc2d94ad07669e70f451541dadd72083812d61bf58ec15e4b98"
+  }
+}

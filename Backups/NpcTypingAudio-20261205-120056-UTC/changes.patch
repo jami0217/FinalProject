@@ -1,0 +1,293 @@
+--- a/Assets/script/GymAudioManager.cs
++++ b/Assets/script/GymAudioManager.cs
+@@ -57,6 +57,7 @@
+             enabled = false;
+             return;
+         }
++        TryBindExistingNpcVoice();
+         if (voiceSource == bgmSource)
+         {
+             Debug.LogError("[GymAudio][Init] Voice Source must differ from BGM Source; NPC beeps are disabled, BGM mixing remains available.", this);
+@@ -196,8 +197,40 @@
+         if (visibleCharacterCounter == 1) Trace($"Typing notification received; every={Mathf.Clamp(charactersPerBeep, 1, 10)} characters.");
+         if (visibleCharacterCounter % Mathf.Clamp(charactersPerBeep, 1, 10) == 0) PlayBeep(false);
+     }
++    private bool TryBindExistingNpcVoice()
++    {
++        if (voiceSource != null && voiceSource != bgmSource)
++        {
++            if (npcBeepClip == null && voiceSource.clip != null)
++            { npcBeepClip = voiceSource.clip; npcBeepClip.LoadAudioData(); }
++            return true;
++        }
++        AudioSource candidate = null;
++        foreach (AudioSource source in FindObjectsByType<AudioSource>(FindObjectsInactive.Include, FindObjectsSortMode.None))
++        {
++            if (source == bgmSource || source.gameObject.name != "NPCVoice") continue;
++            if (candidate != null)
++            {
++                if (!missingVoiceReported) Debug.LogWarning("[GymAudio][VoiceBinding] Multiple NPCVoice sources exist; assign the intended Voice Source explicitly.", this);
++                missingVoiceReported = true;
++                return false;
++            }
++            candidate = source;
++        }
++        if (candidate == null) return false;
++        voiceSource = candidate;
++        voiceSource.playOnAwake = false;
++        voiceSource.loop = false;
++        voiceSource.spatialBlend = 0f;
++        voiceSource.volume = 1f;
++        if (npcBeepClip == null && voiceSource.clip != null)
++        { npcBeepClip = voiceSource.clip; npcBeepClip.LoadAudioData(); }
++        Trace($"VoiceBinding reused existing NPCVoice source={SourceLabel(voiceSource)}; no BGM settings changed.");
++        return true;
++    }
+     private void PlayBeep(bool test)
+     {
++        if (IsReady) TryBindExistingNpcVoice();
+         if (!IsReady || voiceSource == null || npcBeepClip == null || !voiceSource.isActiveAndEnabled || voiceSource.mute || npcBeepVolume <= 0f)
+         {
+             if (!missingVoiceReported || test)
+--- a/Assets/script/GymCore/VisualNovelDialogueView.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs
+@@ -35,6 +35,7 @@
+         private Vector2 lastResolution;
+         private VisualNovelStage renderedStage = VisualNovelStage.Closed;
+         private bool missingAudioReported;
++        private char[] typingCharacters = new char[0];
+         private bool Paused => applicationPaused || Time.timeScale <= 0f || (request?.bridge != null && request.bridge.IsPaused);
+         public bool AllowModalReflection => !hiding && coordinator != null && coordinator.IsBusy && request?.bridge != null
+             && (model?.Stage == VisualNovelStage.Reflecting || model?.Stage == VisualNovelStage.Relieving);
+@@ -92,9 +93,11 @@
+             continueButton.onClick.AddListener(Advance);
+             friendlyButton.onClick.AddListener(Friendly); declineButton.onClick.AddListener(Decline);
+             reduceMotion.onValueChanged.AddListener(SetReducedMotion);
++            if (model != null) model.NpcCharactersRevealed += OnNpcCharactersRevealed;
+         }
+         private void Unwire()
+         {
++            if (model != null) model.NpcCharactersRevealed -= OnNpcCharactersRevealed;
+             if (continueButton != null) continueButton.onClick.RemoveListener(Advance);
+             if (friendlyButton != null) friendlyButton.onClick.RemoveListener(Friendly);
+             if (declineButton != null) declineButton.onClick.RemoveListener(Decline);
+@@ -129,14 +132,12 @@
+             if (model == null) return;
+             if (request?.bridge == null || request.bridge.Anxiety == null) { coordinator?.RequestReturn(); return; }
+             if (Paused) return;
+-            int previousVisibleCharacters = model.VisibleCharacters;
+             model.Tick(Time.deltaTime, false);
+             model.ObserveReflection(request.bridge.Anxiety.ReflectionPhase);
+             if (model.Stage != renderedStage) RenderStage();
+             if (model.IsTextStage)
+             {
+                 dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+-                NotifyTypingAudio(previousVisibleCharacters, model.VisibleCharacters);
+             }
+             Keyboard keyboard = Keyboard.current;
+             if (keyboard != null && (keyboard.qKey.wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame)) { Decline(); return; }
+@@ -234,15 +235,21 @@
+                 || dialogueText.textInfo.pageInfo == null || dialogueText.textInfo.pageInfo.Length == 0)
+             { Debug.LogError("Dialogue text could not be laid out. Assign a valid TMP Chinese font; returning without a reward.", this); coordinator?.RequestReturn(); return; }
+             int count = Mathf.Max(1, dialogueText.textInfo.pageCount);
++            // Cache the fully laid-out text before TMP rebuilds it with hidden glyphs.
++            // This also keeps audio character indices correct across TMP pages.
++            typingCharacters = new char[dialogueText.textInfo.characterCount];
++            for (int i = 0; i < typingCharacters.Length; i++)
++                typingCharacters[i] = dialogueText.textInfo.characterInfo[i].character;
+             int index = Mathf.Clamp(model.Page - 1, 0, count - 1);
+             TMP_PageInfo info = dialogueText.textInfo.pageInfo[index];
+             model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
+             dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+         }
+-        private void NotifyTypingAudio(int previousVisible, int currentVisible)
++        private void OnNpcCharactersRevealed(int previousVisible, int currentVisible)
+         {
+             if (!model.IsTextStage || model.Speaker != VisualNovelSpeaker.NPC || currentVisible <= previousVisible
+                 || !dialogueCanvas.isActiveAndEnabled) return;
++            dialogueText.maxVisibleCharacters = currentVisible;
+             GymAudioManager audio = GymAudioManager.Instance;
+             if (audio == null || !audio.IsReady)
+             {
+@@ -250,11 +257,9 @@
+                 missingAudioReported = true;
+                 return;
+             }
+-            // TMP counts displayed characters, not UTF-16 string offsets. Only natural
+-            // typewriter progress calls audio; E/Space reveal does not emit a burst.
+-            TMP_TextInfo info = dialogueText.textInfo;
+-            for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, info.characterCount); i++)
+-                audio.NotifyNpcCharacterRevealed(info.characterInfo[i].character);
++            // The manager owns the three-character cadence and punctuation filtering.
++            for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, typingCharacters.Length); i++)
++                audio.NotifyNpcCharacterRevealed(typingCharacters[i]);
+         }
+         private void SetPortrait()
+         {
+--- a/Assets/script/GymCore/VisualNovelDialogueModels.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueModels.cs
+@@ -68,6 +68,9 @@
+             : Stage == VisualNovelStage.FriendlyReply ? friendlyReply
+             : Stage == VisualNovelStage.Declining ? declineReply : string.Empty;
+         public bool IsTextStage => Stage == VisualNovelStage.Reading || Stage == VisualNovelStage.FriendlyReply || Stage == VisualNovelStage.Declining;
++        // TMP character-index range [first, end), emitted only by natural NPC typing.
++        // Reveal/advance, player replies and reflection do not emit typing audio events.
++        public event Action<int, int> NpcCharactersRevealed;
+ 
+         public VisualNovelDialogueModel(IReadOnlyList<VisualNovelDialogueEntry> content, string reply, string decline, float speed)
+         {
+@@ -99,7 +102,14 @@
+         public void Tick(float seconds, bool paused)
+         {
+             if (seconds < 0f || float.IsNaN(seconds) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds));
+-            if (!paused && IsTextStage && presentedFrame >= 0) typingElapsed += seconds;
++            if (!paused && IsTextStage && presentedFrame >= 0)
++            {
++                int previous = VisibleCharacters;
++                typingElapsed += seconds;
++                int current = VisibleCharacters;
++                if (Speaker == VisualNovelSpeaker.NPC && current > previous)
++                    NpcCharactersRevealed?.Invoke(previous, current);
++            }
+         }
+         private bool Consume(int frame)
+         {
+--- a/Tests/GymAudioFlowTests.cs
++++ b/Tests/GymAudioFlowTests.cs
+@@ -7,6 +7,7 @@
+ using System.Reflection;
+ using UnityEngine;
+ using UnityEngine.SceneManagement;
++using FinalProject.Gym.Core;
+ 
+ public static class GymAudioFlowTests
+ {
+@@ -45,7 +46,8 @@
+         {
+             AdditiveEnterAndUnloadReturn(); DisableAndEnable(); BeepCadenceAndTail(); DuplicateAndLegacyOwnership();
+             MissingVoiceKeepsBgm(); DetectExternalVolume(); UnscaledFade(); ChildDoesNotPersistTheGym();
+-            Console.WriteLine($"PASS: {checks} audio assertions across 8 simulated runtime scenarios (real audio scripts; no native sound output).");
++            ActualNpcTypewriterEventToExistingVoice(); TypewriterAudioSkipsPauseRevealAndOldPages();
++            Console.WriteLine($"PASS: {checks} audio assertions across 10 simulated runtime scenarios (real audio/typewriter scripts; no native sound output).");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -130,6 +132,55 @@
+         Check(f.manager.IsReady && Debug.Messages.Any(m => m.Contains("[Lifetime]")), "Incorrect child placement is diagnosed without the native DontDestroyOnLoad error.");
+         Check(!f.root.persistent && !f.root.transform.root.gameObject.persistent, "The audio script never makes an arbitrary gym/UI parent persistent.");
+     }
++    private static void ConnectTyping(VisualNovelDialogueModel model, GymAudioManager audio, List<int> indices)
++    {
++        // Same event and character-index translation used by VisualNovelDialogueView;
++        // TMP supplies the cached character array in the native view.
++        char[] characters = model.Text.ToCharArray();
++        model.NpcCharactersRevealed += (first, end) =>
++        {
++            for (int i = first; i < end; i++)
++            { indices.Add(i); audio.NotifyNpcCharacterRevealed(characters[i]); }
++        };
++    }
++    private static void ActualNpcTypewriterEventToExistingVoice()
++    {
++        Reset(); Fixture f = Create(voice: false); SceneManager.Load("DialogueScene");
++        AudioSource npcVoice = new GameObject("NPCVoice").Add<AudioSource>();
++        npcVoice.clip = new AudioClip { name = "confirmedStandaloneVoiceClip" };
++        Set(f.manager, "npcBeepClip", null);
++        string text = "甲，乙。丙 丁戊己";
++        VisualNovelDialogueModel m = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = text } }, "玩家回覆", null, 10f);
++        List<int> indices = new List<int>(); ConnectTyping(m, f.manager, indices); m.MarkPresented(1);
++        for (int i = 0; i < 20; i++) m.Tick(0.1f, false);
++        Check(indices.SequenceEqual(Enumerable.Range(0, text.Length)), "The real NPC typewriter event emits each new character exactly once.");
++        Check(f.manager.VoiceSource == npcVoice && npcVoice.LastOneShot == npcVoice.clip, "An unassigned voice reference reuses the existing NPCVoice and its confirmed clip.");
++        Check(npcVoice.OneShots == 2, "Six NPC characters play twice; punctuation and whitespace do not count.");
++        Near(f.bgm.volume, 0.18f, "Voice binding and typing leave the working dialogue mix intact");
++        Check(m.Advance(2) == VisualNovelAction.Choices, "NPC finishes normally after the audio events.");
++        m.MarkPresented(3); m.ChooseFriendly(4); m.MarkPresented(5); m.Tick(1f, false);
++        Check(npcVoice.OneShots == 2 && indices.Count == text.Length, "Player reply produces no NPC audio event.");
++        m.Advance(6); m.Tick(1f, false);
++        Check(m.Stage == VisualNovelStage.Reflecting && npcVoice.OneShots == 2, "Player inner thoughts stay silent.");
++    }
++    private static void TypewriterAudioSkipsPauseRevealAndOldPages()
++    {
++        Reset(); Fixture f = Create();
++        VisualNovelDialogueModel m = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = "甲乙丙丁戊己" } }, null, null, 10f);
++        List<int> indices = new List<int>(); ConnectTyping(m, f.manager, indices);
++        m.ConfigurePage(0, 3, 2); m.Tick(1f, false);
++        Check(indices.Count == 0, "An unpresented page emits no sound.");
++        m.MarkPresented(1); m.Tick(1f, true);
++        Check(indices.Count == 0, "Paused typing emits no sound.");
++        m.Tick(0.31f, false); Check(f.voice.OneShots == 1, "The first page emits three characters and one beep.");
++        m.Advance(2); m.ConfigurePage(3, 6, 2); f.manager.ResetTypingBeep(); m.MarkPresented(3); m.Tick(0.31f, false);
++        Check(indices.SequenceEqual(Enumerable.Range(0, 6)) && f.voice.OneShots == 2, "The next page uses its own character range without repeating previous-page sounds.");
++        f.manager.ResetTypingBeep();
++        m = new VisualNovelDialogueModel(new[] { new VisualNovelDialogueEntry { text = "甲乙丙丁戊己" } }, null, null, 10f);
++        indices.Clear(); ConnectTyping(m, f.manager, indices); m.MarkPresented(4); m.Tick(0.11f, false);
++        m.Advance(5); m.Tick(1f, false);
++        Check(indices.SequenceEqual(new[] { 0 }) && f.voice.OneShots == 2, "E/Space reveal never emits a burst of skipped-character sounds.");
++    }
+     private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message + $": {a} != {b}");
+     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
+ }
+@@ -185,12 +236,13 @@
+     public class AudioSource : Behaviour
+     {
+         public AudioClip clip;
++        public AudioClip LastOneShot;
+         public bool playOnAwake, loop, mute, isPlaying;
+         public float spatialBlend, volume = 1f;
+         public int PlayCalls, OneShots;
+         public void Play() { PlayCalls++; isPlaying = true; }
+         public void Stop() { isPlaying = false; }
+-        public void PlayOneShot(AudioClip clip, float volume) { OneShots++; isPlaying = true; }
++        public void PlayOneShot(AudioClip clip, float volume) { OneShots++; LastOneShot = clip; isPlaying = true; }
+     }
+     public static class AudioListener { public static float volume = 1f; public static bool pause; }
+     public static class Time { public static float unscaledTime, unscaledDeltaTime; }
+--- a/Tests/run_gym_audio_tests.py
++++ b/Tests/run_gym_audio_tests.py
+@@ -16,6 +16,7 @@
+ arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
+ arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
+ arguments += [str(project / path) for path in ["Assets/script/GymAudioManager.cs", "Assets/music/AudioController.cs",
++    "Assets/script/GymCore/GymCoreModels.cs", "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+     "Tests/GymAudioFlowTests.cs"]]
+ environment = os.environ.copy()
+ environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
+--- a/Docs/GymAudioFlowDebug.md
++++ b/Docs/GymAudioFlowDebug.md
+@@ -1,6 +1,26 @@
+ # BGM 淡降與 NPC 逐字音效：實際問題、修正及診斷
+ 
+ 這次沿用 `GymAudioManager`、原 `BGMmanager`、原 BGM 檔及 DialogueScene 流程，沒有建立另一套音樂系統、AudioMixer 或 Canvas。修改前備份：`Backups/GymAudioFlow-20261205-105718-UTC/`，附原始檔案、SHA256、差異與驗證紀錄。
++
++## NPCVoice 逐字事件接線更新
++
++真正顯示 NPC 文字的是 `DialogueScene/DialogueCanvas` 上的 **VisualNovelDialogueView**，其 Dialogue Text 指向 `SafeArea/DialoguePanel/DialogueText`。它透過 **VisualNovelDialogueModel.Tick** 推進字數，原玩家內心話則使用 ThoughtBubbleUI，並非同一條打字路徑。
++
++最近的既有 Editor.log 曾記錄 `eligibleCharacters=9 beeps=3`，證明先前有執行到音效通知；但更晚一次 Init 為 `voice=NONE`。因此不能把目前問題說成完全沒有通知。此次改用明確事件接線，並補上現成 NPCVoice 的空引用處理，保留已正常運作的 BGM。
++
++```text
++VisualNovelDialogueModel.Tick：只在 NPC 自然打字時發 NpcCharactersRevealed(first, end)
++    → VisualNovelDialogueView.OnNpcCharactersRevealed
++    → 套用可見字數、使用 TMP 完整排版時快取的字元
++    → GymAudioManager.NotifyNpcCharacterRevealed(character)
++    → 略過標點／空白／控制字，每 3 個有效字播放一次短音
++```
++
++View 在接線時訂閱、停用時解除，重複 Wire 不會重複訂閱。玩家回覆、內心話、暫停、未呈現的頁面及 E／Space 補完整句都不發 NPC 打字事件；翻頁使用各自的 TMP 字元索引，不重播前頁聲音。
++
++若已把確認可播放的 **NPCVoice AudioSource** 拖到 GymAudioManager 的 **Voice Source**，程式保留該引用。若留空，會尋找目前已存在、名稱恰為 `NPCVoice` 的唯一音源，不另建音源、不改它的階層；找到多個時會警告並要求明確指定。只有 NPC Beep Clip 留空時，才採用該音源已有的 Clip。新的 `VoiceBinding reused existing NPCVoice` Log 可確認接到哪個音源 ID。
++
++本次更新不修改任何 Scene、BGM 音源／歌曲、音量淡變或場景事件方法。備份為 `Backups/NpcTypingAudio-20261205-120056-UTC/`。停止 Play、等待編譯後重新測試即可，不必重跑音樂或對話 UI 初始化工具。Console 搜尋 `GymAudio`，應可看到 Typing notification、VoiceBinding（僅空引用補接時）及 Beep played。實際聽感仍需在 Unity 驗證。
+ 
+ ## 修正前確認的問題
+ 
+@@ -71,7 +91,7 @@
+ python3 Tests/compile_unity_scripts.py
+ ```
+ 
+-音訊測試執行的是本專案真正的 GymAudioManager／AudioController，使用模擬 Unity Scene 與 AudioSource API，45 項斷言通過：載入／卸載恢復、額外 Scene、不重播、停用／重啟、重複實例、缺語音不影響 BGM、音量外部改寫診斷、字數頻率／短片段停止、unscaled fade。既有對話模型 1,737 項亦通過。Scene 稽核確認一個根管理器、不同的兩個音源、有效音檔、原舊腳本 GUID、音量設定及對話引用。
++音訊測試執行的是本專案真正的 GymAudioManager／AudioController／VisualNovelDialogueModel，使用模擬 Unity Scene 與 AudioSource API，**57 項斷言**通過：原混音回歸、NPC 實際打字事件連到播放方法、唯一 NPCVoice 補接、6 個有效字只播 2 次、標點／空白／玩家／內心話略過、快速補字不爆音、換頁不重播。既有對話模型 1,737 項亦通過。Scene 稽核確認原接線及引用；這些測試不產生原生聲音。
+ 
+ 86 個 runtime、7 個 Editor、移除 UNITY_EDITOR 的 86 個 Player 腳本已使用本機 Unity DLL 編譯通過。這些不等於完整 Player Build、原生事件順序或實際聽感驗證；本次未操作 Unity Game View／音效輸出，需依上方步驟確認新 Log 與聽感。
+ 
