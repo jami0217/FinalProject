@@ -8,6 +8,7 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using FinalProject.Gym.Core;
+using FinalProject.Gym.NPC;
 
 public static class GymAudioFlowTests
 {
@@ -23,6 +24,7 @@ public static class GymAudioFlowTests
     private static void Reset()
     {
         UnityEngine.Object.All.Clear(); Debug.Messages.Clear(); SceneManager.Reset(); Time.unscaledTime = 0f; Time.unscaledDeltaTime = 0.1f;
+        Time.timeScale = 1f; GymGameManager.Instance = null; GymGameBridge.Instance = null;
         typeof(GymAudioManager).GetMethod("ResetStatic", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
         typeof(AudioController).GetMethod("ResetStatic", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
         SceneManager.Load("gym");
@@ -48,7 +50,9 @@ public static class GymAudioFlowTests
             MissingVoiceKeepsBgm(); DetectExternalVolume(); UnscaledFade(); ChildDoesNotPersistTheGym();
             ActualNpcTypewriterEventToExistingVoice(); TypewriterAudioSkipsPauseRevealAndOldPages();
             AudiblePcmSkipsSilenceAndPlaysToCompletion(); SilentOrUnreadableAudioHasAudibleFallback();
-            Console.WriteLine($"PASS: {checks} audio assertions across 12 simulated runtime scenarios (real audio/typewriter/PCM scripts; no native sound output).");
+            HeartbeatsFollowThoughtVisibilityOnce(); HeartbeatOwnershipAndSeparateSources();
+            HeartbeatAndDialogueShareDuckReasons(); ActualAnxietyChangesDriveHeartbeat(); AnxietyRiseAndThoughtOverlap();
+            Console.WriteLine($"PASS: {checks} audio assertions across 17 simulated runtime scenarios (real audio/anxiety/thought UI scripts; no native sound output).");
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
@@ -137,9 +141,9 @@ public static class GymAudioFlowTests
     {
         // Same event and character-index translation used by VisualNovelDialogueView;
         // TMP supplies the cached character array in the native view.
-        char[] characters = model.Text.ToCharArray();
-        model.NpcCharactersRevealed += (first, end) =>
+        model.DialogueCharactersRevealed += (first, end) =>
         {
+            char[] characters = model.Text.ToCharArray();
             for (int i = first; i < end; i++)
             { indices.Add(i); audio.NotifyNpcCharacterRevealed(characters[i]); }
         };
@@ -159,10 +163,15 @@ public static class GymAudioFlowTests
         Check(npcVoice.OneShots == 2, "Six NPC characters play twice; punctuation and whitespace do not count.");
         Near(f.bgm.volume, 0.18f, "Voice binding and typing leave the working dialogue mix intact");
         Check(m.Advance(2) == VisualNovelAction.Choices, "NPC finishes normally after the audio events.");
-        m.MarkPresented(3); m.ChooseFriendly(4); m.MarkPresented(5); m.Tick(1f, false);
-        Check(npcVoice.OneShots == 2 && indices.Count == text.Length, "Player reply produces no NPC audio event.");
+        AudioClip npcBlip = npcVoice.LastOneShot;
+        m.MarkPresented(3); m.ChooseFriendly(4); f.manager.ResetTypingBeep(); indices.Clear(); m.MarkPresented(5);
+        Time.unscaledTime += 0.31f; m.Tick(0.31f, false);
+        Check(npcVoice.OneShots == 3 && indices.Count == 3, "The player reply also plays after three naturally revealed characters.");
+        Check(f.manager.VoiceSource == npcVoice && npcVoice.LastOneShot == npcBlip, "NPC and player use exactly the same source and prepared PCM sound.");
+        Time.unscaledTime += 0.11f; m.Tick(0.11f, false);
+        Check(indices.SequenceEqual(Enumerable.Range(0, m.Text.Length)) && npcVoice.OneShots == 3, "The player's remaining characters are notified once without an extra beep before the next three.");
         m.Advance(6); m.Tick(1f, false);
-        Check(m.Stage == VisualNovelStage.Reflecting && npcVoice.OneShots == 2, "Player inner thoughts stay silent.");
+        Check(m.Stage == VisualNovelStage.Reflecting && npcVoice.OneShots == 3 && indices.Count == 4, "Player inner thoughts stay silent.");
     }
     private static void TypewriterAudioSkipsPauseRevealAndOldPages()
     {
@@ -219,6 +228,103 @@ public static class GymAudioFlowTests
         NpcVoiceBlip rightChannel = NpcVoiceBlipBuilder.Build(stereo, 2, 24000, 0.08f);
         Check(!rightChannel.GeneratedFallback && rightChannel.Rms > 0.1f, "A silent left channel cannot hide an audible right channel.");
     }
+    private static ThoughtBubbleUI CreateThought(string name)
+    {
+        GameObject root = new GameObject(name);
+        root.Add<Canvas>();
+        ThoughtBubbleUI ui = root.Add<ThoughtBubbleUI>();
+        ui.Configure(root.Add<TMPro.TMP_Text>(), root.Add<CanvasGroup>());
+        return ui;
+    }
+    private static void HeartbeatsFollowThoughtVisibilityOnce()
+    {
+        Reset(); Fixture f = Create();
+        AudioClip clip = new AudioClip { name = "heartbeats" }; Set(f.manager, "heartbeatClip", clip);
+        ThoughtBubbleUI thought = CreateThought("PlayerThought"); thought.Show("他為什麼一直看我？");
+        AudioSource heartbeat = f.manager.HeartbeatSource;
+        Check(heartbeat != null && heartbeat.clip == clip && heartbeat.isPlaying, "Ordinary player thoughts play the selected heartbeat clip.");
+        Check(heartbeat != f.bgm && heartbeat != f.voice && !heartbeat.loop && !heartbeat.playOnAwake, "Heartbeat uses one separate non-looping source.");
+        thought.Hide(); Check(!heartbeat.isPlaying, "Hiding the thought stops its heartbeat.");
+        GameObject owner = new GameObject("ReflectionManager");
+        thought.ShowManaged("好像也沒那麼恐怖", 0, owner);
+        int starts = heartbeat.PlayCalls;
+        for (int i = 0; i < 60; i++) thought.ShowManaged("好像也沒那麼恐怖", i, owner);
+        Check(heartbeat.PlayCalls == starts, "Per-frame reflection/typewriter refreshes never restart the heartbeat.");
+        thought.ShowManaged("另一句反思", 0, owner);
+        Check(heartbeat.PlayCalls == starts + 1, "A genuinely new thought starts one new heartbeat.");
+        Call(thought, "OnDisable"); Check(!heartbeat.isPlaying, "Disabling a thought panel stops its heartbeat.");
+        Check(f.bgm.isPlaying && f.bgm.PlayCalls == 1, "Thought effects never restart or stop BGM.");
+    }
+    private static void HeartbeatOwnershipAndSeparateSources()
+    {
+        Reset(); Fixture f = Create(); Set(f.manager, "heartbeatClip", new AudioClip { name = "heartbeats" });
+        ThoughtBubbleUI gymThought = CreateThought("GymThought"), reflection = CreateThought("DialogueReflection");
+        GameObject owner = new GameObject("ReflectionManager");
+        gymThought.Show("負面內心話"); AudioSource heartbeat = f.manager.HeartbeatSource;
+        reflection.ShowManaged("好像也沒那麼恐怖", 0, owner);
+        int stops = heartbeat.StopCalls;
+        gymThought.Hide();
+        Check(heartbeat.isPlaying && heartbeat.StopCalls == stops, "A different hidden panel cannot stop the active reflection's heartbeat.");
+        foreach (char c in "甲乙丙") f.manager.NotifyNpcCharacterRevealed(c);
+        Check(f.voice.OneShots == 1 && heartbeat.isPlaying, "Dialogue blips and heartbeat do not interrupt each other's source.");
+        reflection.Hide(); Check(!heartbeat.isPlaying && f.voice.isPlaying, "Ending a thought stops only heartbeat, not spoken dialogue.");
+        Near(f.bgm.volume, 0.6f, "Heartbeat leaves normal BGM volume intact");
+        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.18f, "Existing dialogue duck still works");
+        reflection.ShowManaged("內心話", 0, owner);
+        Check(f.manager.HeartbeatSource == heartbeat, "Later thoughts reuse the existing heartbeat source.");
+        f.manager.enabled = false; Call(f.manager, "OnDisable");
+        Check(!heartbeat.isPlaying, "Disabling the audio manager stops the thought effect.");
+    }
+    private static void HeartbeatAndDialogueShareDuckReasons()
+    {
+        Reset(); Fixture f = Create(); Set(f.manager, "heartbeatClip", new AudioClip { name = "heartbeats" });
+        ThoughtBubbleUI thought = CreateThought("PlayerThought");
+        thought.Show("內心話"); Near(f.bgm.volume, 0.18f, "Thought appearance ducks music without entering DialogueScene");
+        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.18f, "Overlapping effects never multiply the duck ratios");
+        thought.Hide(); Near(f.bgm.volume, 0.18f, "Ending a thought cannot restore music while dialogue remains open");
+        thought.Show("新的內心話"); SceneManager.Unload("DialogueScene");
+        Near(f.bgm.volume, 0.18f, "Unloading dialogue cannot restore music while a thought remains visible");
+        thought.Hide(); Near(f.bgm.volume, 0.6f, "Only releasing all mix reasons restores normal BGM");
+        Check(f.bgm.PlayCalls == 1, "Mix arbitration never restarts the BGM track.");
+    }
+    private static void ActualAnxietyChangesDriveHeartbeat()
+    {
+        Reset(); Fixture f = Create(); Set(f.manager, "heartbeatClip", new AudioClip { name = "heartbeats" });
+        AnxietyManager anxiety = new GameObject("AnxietyManager").Add<AnxietyManager>();
+        anxiety.SetValue(20f); Near(f.bgm.volume, 0.6f, "An unchanged anxiety value creates no rise cue");
+        anxiety.SetValue(30f);
+        AudioSource heartbeat = f.manager.HeartbeatSource;
+        Check(heartbeat != null && heartbeat.isPlaying && heartbeat.loop, "A real AnxietyManager increase starts sustained heartbeat.");
+        Near(f.bgm.volume, 0.18f, "Anxiety rise ducks the music without a thought panel");
+        int starts = heartbeat.PlayCalls;
+        for (int i = 0; i < 20; i++)
+        { Time.unscaledTime += 0.02f; anxiety.SetValue(31f + i); Call(f.manager, "LateUpdate"); }
+        Check(heartbeat.PlayCalls == starts && heartbeat.isPlaying, "Continuous rise refreshes its lifetime without restarting the heartbeat every frame.");
+        anxiety.SetValue(10f); Time.unscaledTime += 1.1f; Call(f.manager, "LateUpdate");
+        Check(!heartbeat.isPlaying, "Heartbeat stops after anxiety stops increasing and the brief hold expires.");
+        Near(f.bgm.volume, 0.6f, "Music recovers when the anxiety cue ends");
+        anxiety.SetValue(5f); starts = heartbeat.PlayCalls; anxiety.ResetRound();
+        Check(heartbeat.PlayCalls == starts && !heartbeat.isPlaying, "Resetting to the initial anxiety value is not treated as a new rise.");
+        Near(f.bgm.volume, 0.6f, "Reset clears the anxiety mix reason");
+    }
+    private static void AnxietyRiseAndThoughtOverlap()
+    {
+        Reset(); Fixture f = Create(); Set(f.manager, "heartbeatClip", new AudioClip { name = "heartbeats" });
+        ThoughtBubbleUI thought = CreateThought("PlayerThought");
+        f.manager.ReportAnxietyIncrease(); AudioSource heartbeat = f.manager.HeartbeatSource;
+        int starts = heartbeat.PlayCalls; thought.Show("內心話");
+        Check(heartbeat.PlayCalls == starts, "Thought appearance does not restart an already sustained anxiety heartbeat.");
+        f.manager.StopAnxietyHeartbeat();
+        Check(heartbeat.isPlaying, "Ending anxiety rise does not stop the visible thought's heartbeat.");
+        Near(f.bgm.volume, 0.18f, "A visible thought keeps the music ducked after anxiety rise ends");
+        f.manager.ReportAnxietyIncrease(); thought.Hide();
+        Check(heartbeat.isPlaying && heartbeat.loop, "Hiding the thought leaves the ongoing rise cue running.");
+        Near(f.bgm.volume, 0.18f, "Ongoing rise keeps music ducked after thought dismissal");
+        SceneManager.Load("DialogueScene"); Time.unscaledTime += 1.1f; Call(f.manager, "LateUpdate");
+        Check(!heartbeat.isPlaying, "The expired rise cue ends even inside dialogue.");
+        Near(f.bgm.volume, 0.18f, "Existing dialogue attenuation survives the heartbeat ending");
+        SceneManager.Unload("DialogueScene"); Near(f.bgm.volume, 0.6f, "The last reason releasing restores music");
+    }
     private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message + $": {a} != {b}");
     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
 }
@@ -246,6 +352,7 @@ namespace UnityEngine
         private readonly List<Component> components = new List<Component>();
         public GameObject(string label) { name = label; transform = new Transform { gameObject = this }; }
         public T Add<T>() where T : Component, new() { T component = new T { gameObject = this }; components.Add(component); return component; }
+        public T AddComponent<T>() where T : Component, new() => Add<T>();
         public T GetComponent<T>() where T : Component => components.OfType<T>().FirstOrDefault();
     }
     public class Component : Object
@@ -254,6 +361,12 @@ namespace UnityEngine
         public Transform transform => gameObject.transform;
         public override string name { get => gameObject != null ? gameObject.name : base.name; set => base.name = value; }
         public T GetComponent<T>() where T : Component => gameObject.GetComponent<T>();
+        public T GetComponentInParent<T>() where T : Component
+        {
+            for (Transform node = transform; node != null; node = node.parent)
+            { T value = node.gameObject.GetComponent<T>(); if (value != null) return value; }
+            return null;
+        }
     }
     public class Transform : Component
     {
@@ -262,6 +375,9 @@ namespace UnityEngine
         public bool IsChildOf(Transform target) => this == target || (parent != null && parent.IsChildOf(target));
     }
     public class Behaviour : Component { public bool enabled = true; public bool isActiveAndEnabled => enabled && gameObject.activeInHierarchy; }
+    public class Canvas : Behaviour { public Canvas rootCanvas => this; }
+    public class CanvasGroup : Component { public float alpha; public bool interactable, blocksRaycasts; }
+    public static class Application { public static bool isPlaying = true; }
     public class Coroutine { public IEnumerator routine; }
     public class MonoBehaviour : Behaviour
     {
@@ -298,11 +414,13 @@ namespace UnityEngine
         public void PlayOneShot(AudioClip clip, float volume) { OneShots++; LastOneShot = clip; playing = true; endsAt = Time.unscaledTime + clip.length; }
     }
     public static class AudioListener { public static float volume = 1f; public static bool pause; }
-    public static class Time { public static float unscaledTime, unscaledDeltaTime; }
+    public static class Time { public static float unscaledTime, unscaledDeltaTime, deltaTime = 0.1f, timeScale = 1f; }
     public static class Mathf
     {
         public static float Clamp01(float f) => Clamp(f, 0f, 1f);
         public static int Min(int a, int b) => Math.Min(a, b);
+        public static float Min(float a, float b) => Math.Min(a, b);
+        public static float Max(float a, float b) => Math.Max(a, b);
         public static float Clamp(float f, float min, float max) => Math.Max(min, Math.Min(max, f));
         public static int Clamp(int f, int min, int max) => Math.Max(min, Math.Min(max, f));
         public static bool Approximately(float a, float b) => Math.Abs(a - b) < 0.00001f;
@@ -347,3 +465,21 @@ namespace UnityEngine.SceneManagement
         public static void Activate(string name) { Scene before = active; active = scenes.First(s => s.name == name); activeSceneChanged?.Invoke(before, active); }
     }
 }
+
+namespace TMPro
+{
+    public class TMP_FontAsset : UnityEngine.Object { }
+    public class TMP_Text : UnityEngine.Behaviour { public string text = ""; public int maxVisibleCharacters; public bool richText; }
+}
+namespace FinalProject.Gym.Core
+{
+    public static class ChineseFontProvider
+    { public static void ApplyToChildren(UnityEngine.Transform root, TMPro.TMP_FontAsset font = null) { } }
+    public class GymGameBridge
+    {
+        public static GymGameBridge Instance;
+        public bool IsPaused, IsModal, IsMinigameActive;
+        public object NearestAnxietySource;
+    }
+}
+public class GymGameManager : UnityEngine.MonoBehaviour { public static GymGameManager Instance; }

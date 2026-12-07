@@ -1,0 +1,165 @@
+--- a/Assets/script/GymCore/VisualNovelDialogueModels.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueModels.cs
+@@ -68,9 +68,9 @@
+             : Stage == VisualNovelStage.FriendlyReply ? friendlyReply
+             : Stage == VisualNovelStage.Declining ? declineReply : string.Empty;
+         public bool IsTextStage => Stage == VisualNovelStage.Reading || Stage == VisualNovelStage.FriendlyReply || Stage == VisualNovelStage.Declining;
+-        // TMP character-index range [first, end), emitted only by natural NPC typing.
+-        // Reveal/advance, player replies and reflection do not emit typing audio events.
+-        public event Action<int, int> NpcCharactersRevealed;
++        // TMP character-index range [first, end) for naturally typed spoken dialogue.
++        // Both NPC and player replies share it; reveal/advance and reflection do not.
++        public event Action<int, int> DialogueCharactersRevealed;
+ 
+         public VisualNovelDialogueModel(IReadOnlyList<VisualNovelDialogueEntry> content, string reply, string decline, float speed)
+         {
+@@ -107,8 +107,8 @@
+                 int previous = VisibleCharacters;
+                 typingElapsed += seconds;
+                 int current = VisibleCharacters;
+-                if (Speaker == VisualNovelSpeaker.NPC && current > previous)
+-                    NpcCharactersRevealed?.Invoke(previous, current);
++                if (current > previous)
++                    DialogueCharactersRevealed?.Invoke(previous, current);
+             }
+         }
+         private bool Consume(int frame)
+--- a/Assets/script/GymCore/VisualNovelDialogueView.cs
++++ b/Assets/script/GymCore/VisualNovelDialogueView.cs
+@@ -93,11 +93,11 @@
+             continueButton.onClick.AddListener(Advance);
+             friendlyButton.onClick.AddListener(Friendly); declineButton.onClick.AddListener(Decline);
+             reduceMotion.onValueChanged.AddListener(SetReducedMotion);
+-            if (model != null) model.NpcCharactersRevealed += OnNpcCharactersRevealed;
++            if (model != null) model.DialogueCharactersRevealed += OnDialogueCharactersRevealed;
+         }
+         private void Unwire()
+         {
+-            if (model != null) model.NpcCharactersRevealed -= OnNpcCharactersRevealed;
++            if (model != null) model.DialogueCharactersRevealed -= OnDialogueCharactersRevealed;
+             if (continueButton != null) continueButton.onClick.RemoveListener(Advance);
+             if (friendlyButton != null) friendlyButton.onClick.RemoveListener(Friendly);
+             if (declineButton != null) declineButton.onClick.RemoveListener(Decline);
+@@ -245,19 +245,19 @@
+             model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
+             dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
+         }
+-        private void OnNpcCharactersRevealed(int previousVisible, int currentVisible)
+-        {
+-            if (!model.IsTextStage || model.Speaker != VisualNovelSpeaker.NPC || currentVisible <= previousVisible
++        private void OnDialogueCharactersRevealed(int previousVisible, int currentVisible)
++        {
++            if (!model.IsTextStage || currentVisible <= previousVisible
+                 || !dialogueCanvas.isActiveAndEnabled) return;
+             dialogueText.maxVisibleCharacters = currentVisible;
+             GymAudioManager audio = GymAudioManager.Instance;
+             if (audio == null || !audio.IsReady)
+             {
+-                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] NPC characters advanced, but no ready GymAudioManager is available.", this);
++                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] Dialogue characters advanced, but no ready GymAudioManager is available.", this);
+                 missingAudioReported = true;
+                 return;
+             }
+-            // The manager owns the three-character cadence and punctuation filtering.
++            // Both speakers reuse the same voice, three-character cadence and filtering.
+             for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, typingCharacters.Length); i++)
+                 audio.NotifyNpcCharacterRevealed(typingCharacters[i]);
+         }
+--- a/Tests/GymAudioFlowTests.cs
++++ b/Tests/GymAudioFlowTests.cs
+@@ -137,9 +137,9 @@
+     {
+         // Same event and character-index translation used by VisualNovelDialogueView;
+         // TMP supplies the cached character array in the native view.
+-        char[] characters = model.Text.ToCharArray();
+-        model.NpcCharactersRevealed += (first, end) =>
++        model.DialogueCharactersRevealed += (first, end) =>
+         {
++            char[] characters = model.Text.ToCharArray();
+             for (int i = first; i < end; i++)
+             { indices.Add(i); audio.NotifyNpcCharacterRevealed(characters[i]); }
+         };
+@@ -159,10 +159,15 @@
+         Check(npcVoice.OneShots == 2, "Six NPC characters play twice; punctuation and whitespace do not count.");
+         Near(f.bgm.volume, 0.18f, "Voice binding and typing leave the working dialogue mix intact");
+         Check(m.Advance(2) == VisualNovelAction.Choices, "NPC finishes normally after the audio events.");
+-        m.MarkPresented(3); m.ChooseFriendly(4); m.MarkPresented(5); m.Tick(1f, false);
+-        Check(npcVoice.OneShots == 2 && indices.Count == text.Length, "Player reply produces no NPC audio event.");
++        AudioClip npcBlip = npcVoice.LastOneShot;
++        m.MarkPresented(3); m.ChooseFriendly(4); f.manager.ResetTypingBeep(); indices.Clear(); m.MarkPresented(5);
++        Time.unscaledTime += 0.31f; m.Tick(0.31f, false);
++        Check(npcVoice.OneShots == 3 && indices.Count == 3, "The player reply also plays after three naturally revealed characters.");
++        Check(f.manager.VoiceSource == npcVoice && npcVoice.LastOneShot == npcBlip, "NPC and player use exactly the same source and prepared PCM sound.");
++        Time.unscaledTime += 0.11f; m.Tick(0.11f, false);
++        Check(indices.SequenceEqual(Enumerable.Range(0, m.Text.Length)) && npcVoice.OneShots == 3, "The player's remaining characters are notified once without an extra beep before the next three.");
+         m.Advance(6); m.Tick(1f, false);
+-        Check(m.Stage == VisualNovelStage.Reflecting && npcVoice.OneShots == 2, "Player inner thoughts stay silent.");
++        Check(m.Stage == VisualNovelStage.Reflecting && npcVoice.OneShots == 3 && indices.Count == 4, "Player inner thoughts stay silent.");
+     }
+     private static void TypewriterAudioSkipsPauseRevealAndOldPages()
+     {
+--- a/Docs/GymAudioFlowDebug.md
++++ b/Docs/GymAudioFlowDebug.md
+@@ -3,6 +3,8 @@
+ 這次沿用 `GymAudioManager`、原 `BGMmanager`、原 BGM 檔及 DialogueScene 流程，沒有建立另一套音樂系統、AudioMixer 或 Canvas。修改前備份：`Backups/GymAudioFlow-20261205-105718-UTC/`，附原始檔案、SHA256、差異與驗證紀錄。
+ 
+ ## NPCVoice 逐字事件接線更新
++
++目前 NPC 與玩家回答**共用同一個 NPCVoice 音源、同一份短 PCM 音效與每三字一次的頻率**。標點、空白及內心話保持靜音；快轉補字不連發音效。無需更改 Inspector，停止 Play、等待編譯完成再測即可。本次只調整對話事件與 View 接線，未改音樂管理器、音量或 Scene；備份為 `Backups/PlayerDialogueAudio-20261207-102431-UTC/`。
+ 
+ ### 最新：播放請求有觸發，但對話仍聽不到聲音
+ 
+@@ -10,7 +12,7 @@
+ 
+ 現在 `GymAudioManager` 會把原素材讀成 PCM，由 `NpcVoiceBlipBuilder` 選出能量較高的短片段、調整峰值並加短淡入淡出，再播放這個記憶體中的短音。移除時間到就 Stop 的計時器，讓短片段在音訊執行緒自然播完；它仍在播放時不再把它截斷重播。若來源無法讀取或全為靜音，使用非靜音的短提示音備援，避免只有成功 Log。
+ 
+-原素材、NPCVoice 引用、每三個有效字元的頻率、標點／玩家／內心話過濾都保留。BGM 混音方法、場景切換及任何 Scene 檔沒有改動，不需要重新設定 Inspector。停止 Play、等編譯完成後再進 NPC 對話即可。備份：`Backups/NpcVoiceAudibility-20261205-123851-UTC/`。
++原素材、NPCVoice 引用、每三個有效字元的頻率、標點與內心話過濾都保留。BGM 混音方法、場景切換及任何 Scene 檔沒有改動，不需要重新設定 Inspector。停止 Play、等編譯完成後再進 NPC 對話即可。備份：`Backups/NpcVoiceAudibility-20261205-123851-UTC/`。
+ 
+ Console 現在應顯示 `VoicePCM prepared`（含截取位置、duration、RMS、peak、是否 fallback），以及 `Beep PCM playback requested`。這些資料可確認送出的音訊含有效波形；它仍不等同已驗證你的實際喇叭輸出。本次未操作 Game View 聽測。
+ 
+@@ -19,14 +21,14 @@
+ 最近的既有 Editor.log 曾記錄 `eligibleCharacters=9 beeps=3`，證明先前有執行到音效通知；但更晚一次 Init 為 `voice=NONE`。因此不能把目前問題說成完全沒有通知。此次改用明確事件接線，並補上現成 NPCVoice 的空引用處理，保留已正常運作的 BGM。
+ 
+ ```text
+-VisualNovelDialogueModel.Tick：只在 NPC 自然打字時發 NpcCharactersRevealed(first, end)
+-    → VisualNovelDialogueView.OnNpcCharactersRevealed
++VisualNovelDialogueModel.Tick：在 NPC 或玩家台詞自然打字時發 DialogueCharactersRevealed(first, end)
++    → VisualNovelDialogueView.OnDialogueCharactersRevealed
+     → 套用可見字數、使用 TMP 完整排版時快取的字元
+     → GymAudioManager.NotifyNpcCharacterRevealed(character)
+     → 略過標點／空白／控制字，每 3 個有效字播放一次短音
+ ```
+ 
+-View 在接線時訂閱、停用時解除，重複 Wire 不會重複訂閱。玩家回覆、內心話、暫停、未呈現的頁面及 E／Space 補完整句都不發 NPC 打字事件；翻頁使用各自的 TMP 字元索引，不重播前頁聲音。
++View 在接線時訂閱、停用時解除，重複 Wire 不會重複訂閱。內心話、暫停、未呈現的頁面及 E／Space 補完整句都不發打字事件；玩家回覆與 NPC 台詞走相同事件；翻頁使用各自的 TMP 字元索引，不重播前頁聲音。
+ 
+ 若已把確認可播放的 **NPCVoice AudioSource** 拖到 GymAudioManager 的 **Voice Source**，程式保留該引用。若留空，會尋找目前已存在、名稱恰為 `NPCVoice` 的唯一音源，不另建音源、不改它的階層；找到多個時會警告並要求明確指定。只有 NPC Beep Clip 留空時，才採用該音源已有的 Clip。新的 `VoiceBinding reused existing NPCVoice` Log 可確認接到哪個音源 ID。
+ 
+@@ -50,7 +52,7 @@
+ - 在原 **BGMmanager 根物件** 加上同一支 GymAudioManager，保留原 BGM AudioSource 與歌曲。只增加一個獨立語音 AudioSource，兩者隨同一音樂根物件保存。
+ - 原 AudioController 保持停用；即使誤啟用，它也會把播放權交給 GymAudioManager。重複管理器會記錄雙方 ID、停止自己獨立的播放來源並移除重複元件，不會刪除其所在的玩家／相機／UI 物件。
+ - 監聽 `sceneLoaded`、`sceneUnloaded`、`activeSceneChanged`，依「是否仍有載入的 DialogueScene」計算混音。音量以 unscaled time 淡變，正常 0.6、對話倍率 0.3，故目標是 **0.6 → 0.18 → 0.6**，淡變 0.7 秒；不重播 BGM。
+-- 逐字顯示只對 NPC 新出現的 TMP 字元呼叫通知；玩家回覆、內心話不播放。標點／空白略過，每 3 個有效字播放一次。E／Space 補完整句不會一次噴出整串音效，換頁重設計數，返回／停用即停止語音。
++- 逐字顯示對 NPC 與玩家新出現的 TMP 字元共用同一音效通知；內心話不播放。標點／空白略過，每 3 個有效字播放一次。E／Space 補完整句不會一次噴出整串音效，換頁重設計數，返回／停用即停止語音。
+ - 語音沿用專案的 `freesound_community-weird-alien-talking-102375.mp3`（約 2.184 秒），從有聲波形建立約 0.08 秒的短 PCM，交給音源自然播完，不再以 80ms 計時器強制中止；沒有改寫原音檔。另一份 8.098 秒素材未改動。
+ - 缺少 Voice Source／NPC Beep Clip 會明確警告，但不再連帶停用 BGM 淡降。缺 BGM Source／BGM Clip 則報錯並停用管理器。
+ - 音量若被 Inspector 或其他程式改掉，會出現 `VolumeChanged`，不會用每幀強制覆寫來掩蓋衝突。
+@@ -86,7 +88,7 @@
+ 2. Play 中選 DontDestroyOnLoad 下的 **BGMmanager → GymAudioManager**，元件選單執行 **Log Audio State**。會列管理器、舊 AudioController、所有 AudioSource、AudioListener 的 volume／pause。應只有一個有效管理器、一個播放 BGM 的循環音源。
+ 3. 用原流程完成一項器材，接受 NPC 邀請。Console 應依序出現 `sceneLoaded name=DialogueScene mode=Additive`、`Mix dialogue=True … target=0.180`、`Fade complete volume=0.180`。activeSceneChanged 也會記錄，但不會重開同一淡變。
+ 4. 等 NPC 自然打字，應看到 `Typing notification received`、第一次建立片段時的 `VoicePCM prepared`，以及 `Beep PCM playback requested …`。不逐字刷 Log；每頁只記第一個通知／第一聲及換頁統計。少於 3 個有效字沒有聲音是目前頻率設定。
+-5. 讀玩家回覆與內心話時應無逐字語音；快速補完整句不應密集播放。原三組台詞配對與「好像也沒那麼恐怖」先讀完才降焦慮的流程保留。
++5. 玩家回覆應有和 NPC 相同的逐字音效，內心話則保持靜音；快速補完整句不應密集播放。原三組台詞配對與「好像也沒那麼恐怖」先讀完才降焦慮的流程保留。
+ 6. 返回時先看到 activeSceneChanged 回 gym，此時 DialogueScene 尚在載入清單，音量可以暫留 0.18；接著 `sceneUnloaded name=DialogueScene`、`target=0.600`、`Fade complete volume=0.600` 才是完整返回流程。BGM 不應重頭播放。
+ 7. **Test NPC Beep** 使用和對話完全相同的短 PCM。若見 `BeepBlocked`，檢查元件啟用、Voice Source、Clip、Mute、NPC Beep Volume。檢查 `VoicePCM prepared` 的 RMS／peak 應大於零，再對照 Log Audio State 的 Source 音量、AudioListener.pause／volume，以及 Editor 的 Mute Audio 與電腦輸出裝置。僅看見 playback requested 仍不能證明喇叭有聲音。
+ 8. 若出現 `Duplicate`，點 Log 查看重複物件與實例 ID；若出現 `Legacy fallback`，代表沒有 GymAudioManager；若出現 `VolumeChanged`，用 source ID 對照 Inspector，追查改寫者。不要同時開兩套音源來補救。
+@@ -101,7 +103,7 @@
+ python3 Tests/compile_unity_scripts.py
+ ```
+ 
+-音訊測試執行的是本專案真正的 GymAudioManager／AudioController／VisualNovelDialogueModel／NpcVoiceBlipBuilder，使用模擬 Unity Scene 與 AudioSource API，**69 項斷言**通過。除原混音、字元頻率與事件接線外，加入「前 80ms 全靜音」素材的非靜音截取、自然播完不被 Stop、保留原音檔資料、單聲道靜音／右聲道有聲、無資料備援等檢查。這次測了送出的波形內容，仍不等於實際喇叭聽測。
++音訊測試執行的是本專案真正的 GymAudioManager／AudioController／VisualNovelDialogueModel／NpcVoiceBlipBuilder，使用模擬 Unity Scene 與 AudioSource API，**71 項斷言**通過。測試包含 NPC／玩家共用同一音源及同一份 PCM、玩家每三字觸發一次而內心話靜音；除原混音、字元頻率與事件接線外，也包含「前 80ms 全靜音」素材的非靜音截取、自然播完不被 Stop、保留原音檔資料、單聲道靜音／右聲道有聲、無資料備援等檢查。這次測了送出的波形內容，仍不等於實際喇叭聽測。
+ 
+ 87 個 runtime、7 個 Editor、移除 UNITY_EDITOR 的 87 個 Player 腳本已使用本機 Unity DLL 編譯通過。這些不等於完整 Player Build、原生事件順序或實際聽感驗證；本次未操作 Unity Game View／音效輸出，需依上方步驟確認新 Log 與聽感。
+ 

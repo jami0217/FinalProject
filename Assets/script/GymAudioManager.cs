@@ -24,6 +24,12 @@ public class GymAudioManager : MonoBehaviour
     [Range(0f, 1f)] [SerializeField] private float npcBeepVolume = 0.5f;
     [Range(1, 10)] [SerializeField] private int charactersPerBeep = 3;
     [SerializeField, Range(0.02f, 0.2f)] private float npcBeepSeconds = 0.08f;
+    [Header("Inner Thought Heartbeat")]
+    [SerializeField] private AudioSource heartbeatSource;
+    [SerializeField] private AudioClip heartbeatClip;
+    [SerializeField, Range(0f, 1f)] private float heartbeatVolume = 0.5f;
+    [SerializeField, Range(0f, 1f)] private float heartbeatBgmVolumeRatio = 0.3f;
+    [SerializeField, Min(0.1f)] private float anxietyHeartbeatHoldSeconds = 1f;
     [Header("Diagnostics")]
     [SerializeField] private bool logDiagnostics = true;
 
@@ -33,8 +39,12 @@ public class GymAudioManager : MonoBehaviour
     private AudioClip preparedNpcBeep, preparedFrom;
     private float preparedSeconds;
     private bool ready, dialogueMix, missingVoiceReported;
+    private Object heartbeatOwner;
+    private bool anxietyHeartbeatActive;
+    private float anxietyHeartbeatUntil;
     public AudioSource BgmSource => bgmSource;
     public AudioSource VoiceSource => voiceSource;
+    public AudioSource HeartbeatSource => heartbeatSource;
     public bool IsReady => ready && isActiveAndEnabled && Instance == this;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -85,6 +95,7 @@ public class GymAudioManager : MonoBehaviour
             voiceSource.volume = 1f;
         }
         if (npcBeepClip != null) npcBeepClip.LoadAudioData();
+        if (heartbeatClip != null) heartbeatClip.LoadAudioData();
         ready = true;
         dialogueMix = HasLoadedDialogueScene();
         targetVolume = normalBgmVolume * (dialogueMix ? dialogueVolumeRatio : 1f);
@@ -118,7 +129,12 @@ public class GymAudioManager : MonoBehaviour
         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
         if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
         if (Instance == this)
-        { StopTypingBeep(); Trace("Disabled: scene event listeners removed."); }
+        {
+            StopTypingBeep();
+            heartbeatOwner = null; anxietyHeartbeatActive = false;
+            RefreshHeartbeat(false);
+            Trace("Disabled: scene event listeners removed.");
+        }
     }
     private void OnDestroy()
     {
@@ -150,13 +166,21 @@ public class GymAudioManager : MonoBehaviour
     public void SetDialogueMix(bool dialogueActive)
     {
         if (!IsReady) return;
-        float target = Mathf.Clamp01(normalBgmVolume) * (dialogueActive ? Mathf.Clamp01(dialogueVolumeRatio) : 1f);
-        if (dialogueMix == dialogueActive && Mathf.Approximately(target, targetVolume)
-            && (fadeRoutine != null || Mathf.Approximately(bgmSource.volume, target))) return;
         dialogueMix = dialogueActive;
+        RefreshBgmVolume();
+    }
+    private void RefreshBgmVolume()
+    {
+        if (!IsReady) return;
+        float ratio = dialogueMix ? Mathf.Clamp01(dialogueVolumeRatio) : 1f;
+        if (heartbeatOwner != null || anxietyHeartbeatActive)
+            ratio = Mathf.Min(ratio, Mathf.Clamp01(heartbeatBgmVolumeRatio));
+        float target = Mathf.Clamp01(normalBgmVolume) * ratio;
+        if (Mathf.Approximately(target, targetVolume)
+            && (fadeRoutine != null || Mathf.Approximately(bgmSource.volume, target))) return;
         targetVolume = target;
         if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
-        Trace($"Mix dialogue={dialogueActive} source={SourceLabel(bgmSource)} from={bgmSource.volume:F3} target={target:F3} seconds={fadeSeconds:F2}");
+        Trace($"Mix dialogue={dialogueMix} thought={heartbeatOwner != null} anxietyRising={anxietyHeartbeatActive} source={SourceLabel(bgmSource)} from={bgmSource.volume:F3} target={target:F3} seconds={fadeSeconds:F2}");
         if (fadeSeconds <= 0f) WriteVolume(target);
         else fadeRoutine = StartCoroutine(FadeTo(target));
     }
@@ -178,6 +202,7 @@ public class GymAudioManager : MonoBehaviour
     private void LateUpdate()
     {
         if (!IsReady) return;
+        if (anxietyHeartbeatActive && Time.unscaledTime >= anxietyHeartbeatUntil) StopAnxietyHeartbeat();
         if (logDiagnostics && !Mathf.Approximately(bgmSource.volume, lastWrittenVolume) && Time.unscaledTime >= nextVolumeWarning)
         {
             Debug.LogWarning($"[GymAudio][VolumeChanged] {SourceLabel(bgmSource)} lastWritten={lastWrittenVolume:F3} actual={bgmSource.volume:F3} target={targetVolume:F3}; changed by Inspector/another writer. AudioController itself does not set volume.", this);
@@ -194,6 +219,61 @@ public class GymAudioManager : MonoBehaviour
     public void StopTypingBeep()
     {
         if (voiceSource != null && voiceSource != bgmSource) voiceSource.Stop();
+    }
+    public void PlayHeartbeat(Object owner)
+    {
+        if (!IsReady || owner == null) return;
+        heartbeatOwner = owner;
+        RefreshHeartbeat(true);
+        RefreshBgmVolume();
+    }
+    public void StopHeartbeat(Object owner)
+    {
+        // Another hidden thought panel cannot release the currently visible panel.
+        if (heartbeatOwner != owner) return;
+        heartbeatOwner = null;
+        RefreshHeartbeat(false);
+        RefreshBgmVolume();
+    }
+    public void ReportAnxietyIncrease()
+    {
+        if (!IsReady) return;
+        anxietyHeartbeatUntil = Time.unscaledTime + Mathf.Max(0.1f, anxietyHeartbeatHoldSeconds);
+        if (anxietyHeartbeatActive) return; // Renew the cue without restarting sound/fade each frame.
+        anxietyHeartbeatActive = true;
+        RefreshHeartbeat(false);
+        RefreshBgmVolume();
+    }
+    public void StopAnxietyHeartbeat()
+    {
+        if (!anxietyHeartbeatActive) return;
+        anxietyHeartbeatActive = false;
+        RefreshHeartbeat(false);
+        RefreshBgmVolume();
+    }
+    private void RefreshHeartbeat(bool newThought)
+    {
+        bool wanted = heartbeatOwner != null || anxietyHeartbeatActive;
+        if (!wanted || heartbeatClip == null || heartbeatVolume <= 0f)
+        {
+            if (heartbeatSource != null && heartbeatSource != bgmSource && heartbeatSource != voiceSource)
+            { heartbeatSource.loop = false; heartbeatSource.Stop(); }
+            return;
+        }
+        // Keep the thought effect independent of both music and spoken-dialogue blips.
+        if (heartbeatSource == bgmSource || heartbeatSource == voiceSource) heartbeatSource = null;
+        if (heartbeatSource == null) heartbeatSource = gameObject.AddComponent<AudioSource>();
+        heartbeatSource.playOnAwake = false;
+        heartbeatSource.loop = anxietyHeartbeatActive;
+        heartbeatSource.spatialBlend = 0f;
+        heartbeatSource.volume = Mathf.Clamp01(heartbeatVolume);
+        heartbeatSource.clip = heartbeatClip;
+        if ((newThought && !anxietyHeartbeatActive) || !heartbeatSource.isPlaying)
+        {
+            heartbeatSource.Stop();
+            heartbeatSource.Play();
+            Trace($"Heartbeat started thought={heartbeatOwner != null} anxietyRising={anxietyHeartbeatActive} source={SourceLabel(heartbeatSource)} clip={heartbeatClip.name}");
+        }
     }
     public void NotifyNpcCharacterRevealed(char character)
     {
