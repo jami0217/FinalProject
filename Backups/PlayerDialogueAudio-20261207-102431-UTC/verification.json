@@ -1,0 +1,26 @@
+{
+  "verified_at_utc": "2026-12-07T10:25:20.774782+00:00",
+  "modified_files": [
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs",
+    "Tests/GymAudioFlowTests.cs",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "protected_files_unchanged": 19,
+  "tests": {
+    "audio_assertions": 71,
+    "dialogue_assertions": 1737,
+    "runtime_compile_files": 87,
+    "editor_compile_files": 7,
+    "player_compile_files": 87,
+    "same_source_and_prepared_clip_for_player_and_npc": "passed",
+    "reflection_stays_silent": "passed",
+    "native_audibility": "NOT tested"
+  },
+  "sha256_after": {
+    "Assets/script/GymCore/VisualNovelDialogueModels.cs": "2697e0737e97cae1cd12f2b7dfead0020918aff1cb07d35f310d008d16deaaea",
+    "Assets/script/GymCore/VisualNovelDialogueView.cs": "742494e2a4830d2c7fcf677fbf6d0e113c3340a07a8be601a7c313169507eed5",
+    "Tests/GymAudioFlowTests.cs": "8d6ae2aa7b6d7526932efa86b83d2e84b772bae93eaafe8c25ed68ea704781e8",
+    "Docs/GymAudioFlowDebug.md": "e7a225d59c3f2e99684d5cad8d9cec63712ec94b8c8d11634714e10c2dc7aad6"
+  }
+}

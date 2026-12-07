@@ -49,16 +49,23 @@ namespace FinalProject.Gym.NPC
             visible = true;
             group.alpha = fadeInDuration > 0f ? 0f : 1f;
             group.interactable = group.blocksRaycasts = false;
+            if (Application.isPlaying && CanDisplay && !string.IsNullOrWhiteSpace(text))
+                GymAudioManager.Instance?.PlayHeartbeat(this);
         }
 
         public bool IsManagedBy(Object owner) => CanDisplay && IsVisible && managedOwner == owner && group.alpha > 0f;
         public void ShowManaged(string text, int visibleCharacters, Object owner)
         {
             if (!CanDisplay || owner == null) return;
+            bool newThought = !visible || managedOwner != owner || message.text != text;
             if (managedOwner != owner || message.text != text) { ConfigureFont(); message.text = text; }
             managedOwner = owner; visible = true;
             message.richText = false; message.maxVisibleCharacters = visibleCharacters;
             group.alpha = 1f; group.interactable = group.blocksRaycasts = false;
+            // ShowManaged refreshes every frame while reflection types in. Start only
+            // when the thought itself changes, never on every revealed character.
+            if (newThought && Application.isPlaying && !string.IsNullOrWhiteSpace(text))
+                GymAudioManager.Instance?.PlayHeartbeat(this);
         }
         public void HideManaged(Object owner) { if (managedOwner == owner) Hide(); }
 
@@ -74,6 +81,7 @@ namespace FinalProject.Gym.NPC
 
         public void Hide()
         {
+            if (Application.isPlaying) GymAudioManager.Instance?.StopHeartbeat(this);
             visible = false;
             managedOwner = null;
             if (group != null) { group.alpha = 0f; group.interactable = group.blocksRaycasts = false; }

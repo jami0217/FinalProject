@@ -17,6 +17,8 @@ arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-t
 arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
 arguments += [str(project / path) for path in ["Assets/script/GymAudioManager.cs", "Assets/music/AudioController.cs",
     "Assets/script/GymCore/NpcVoiceBlip.cs",
+    "Assets/script/NPC/ThoughtBubbleUI.cs",
+    "Assets/script/GymCore/AnxietyManager.cs",
     "Assets/script/GymCore/GymCoreModels.cs", "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/VisualNovelDialogueModels.cs",
     "Tests/GymAudioFlowTests.cs"]]
 environment = os.environ.copy()

@@ -1,0 +1,61 @@
+{
+  "verified_at_utc": "2026-12-07T10:43:28.017752+00:00",
+  "modified_files": [
+    "Assets/script/GymAudioManager.cs",
+    "Assets/script/NPC/ThoughtBubbleUI.cs",
+    "Assets/Scenes/gym.unity",
+    "Tests/GymAudioFlowTests.cs",
+    "Tests/run_gym_audio_tests.py",
+    "Tests/audit_gym_audio_scene.py",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "new_files": [
+    "Assets/music/heartbeats.mp3.meta"
+  ],
+  "protected_other_files_unchanged": 25,
+  "existing_gym_audio_block_ids_unchanged": [
+    540208919,
+    2095760716
+  ],
+  "existing_gym_ids_changed": [
+    540208917,
+    540208921
+  ],
+  "new_gym_audio_source_id": 540208923,
+  "bgm_and_voice_methods_unchanged": [
+    "OnSceneLoaded",
+    "OnSceneUnloaded",
+    "OnActiveSceneChanged",
+    "HasLoadedDialogueScene",
+    "RefreshSceneMix",
+    "SetDialogueMix",
+    "FadeTo",
+    "WriteVolume",
+    "LateUpdate",
+    "ResetTypingBeep",
+    "StopTypingBeep",
+    "NotifyNpcCharacterRevealed",
+    "TryBindExistingNpcVoice",
+    "PlayBeep",
+    "PrepareNpcBeep"
+  ],
+  "tests": {
+    "audio_and_thought_ui_assertions": 85,
+    "dialogue_assertions": 1737,
+    "runtime_compile_files": 87,
+    "editor_compile_files": 7,
+    "player_compile_files": 87,
+    "saved_audio_scene_audit": "passed",
+    "native_listening": "NOT tested"
+  },
+  "sha256_after": {
+    "Assets/script/GymAudioManager.cs": "555e4fc19e0a589dc908e2c8e8bfdd4d542feb7eb2eee27284ca3ac3077cbe5e",
+    "Assets/script/NPC/ThoughtBubbleUI.cs": "764895b2754b8283ce120e79ca660338dceecbf56caf1a3bc198096f285c1a5d",
+    "Assets/Scenes/gym.unity": "ec7ebb475d1f68c9f4317b2bdccccb2ed1fc83319fcb7dacacf9f77d16448049",
+    "Tests/GymAudioFlowTests.cs": "084cb707a8d6f44568be2c01f198f7c2ffb4850ee47f7a874e56f1218f57a468",
+    "Tests/run_gym_audio_tests.py": "9009851e203d1a8263a2addffbd04f0b60bbade656cea612741bb1db4241625b",
+    "Tests/audit_gym_audio_scene.py": "ad4f2b82bc4e0bf17c51ab6c29c9bea6a16721bc5593197627237fc73a0a7614",
+    "Docs/GymAudioFlowDebug.md": "81b2f5da2fa73223f0902e069f8eb374e5c695ea80f6863f526c31135b563c24",
+    "Assets/music/heartbeats.mp3.meta": "332f1969799f2e04f52ac8a64681b0f7c6b5aef487b517c7b3a5b065e001626f"
+  }
+}

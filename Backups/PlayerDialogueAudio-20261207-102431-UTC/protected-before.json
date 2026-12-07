@@ -1,0 +1,21 @@
+{
+  "Assets/Scenes/gym.unity": "63239f6324555740546ee24ac1347f9741d42daf5b0ba26baf42dbc2fa11bc8f",
+  "Assets/Scenes/gym jami ui.unity": "4e0988ff6d1e71a2d89cee76da9899a86eb4a3e9500099a9b7200cd268d87b71",
+  "Assets/Scenes/gym scene.unity": "1a9614415c8954ab1a9ea967b6a9ad8beb8af17063076b055cd08ad6010b6394",
+  "Assets/Scenes/DialogueScene.unity": "52a6cfb71d8edb81a8a6a2f3f3ae1a0e9e7c9ab4e52e3cf998f7383179172956",
+  "Assets/Scenes/Treadmill.unity": "09efed382474632f7e249db2103e096c8b747b1e0adb666e6cc74614ff3f1252",
+  "Assets/music/AudioController.cs": "7c607aa2c64ee3110a68eabfba187fb616e1cda57b150c53d7967c1a818443c9",
+  "Assets/music/.DS_Store": "72d1eca9a2969d6164fd20e3f98e84a75c5a864830f5d386028cc041f26e32ec",
+  "Assets/music/ファミコン風　オトナブルー _ 新しい学校のリーダーズ 　Otona Blue 8bit - ころん-COLON 8BIT MUSIC-.mp3.meta": "15ccfacc1ba04c52f56a6218db7e68dfcc7c1c1aebfadae6996976928afbf67a",
+  "Assets/music/artificiallyinspired-alien-talking-312011.mp3.meta": "c3b2e903c9e384919ef465fd1cdb7ef07e6107142364024a97e911d90cf17cee",
+  "Assets/music/freesound_community-weird-alien-talking-102375.mp3": "45c47795360de8bd3ab22293aa6e3ecd01cb8b09a4c7ca55500d6c27096ab3f6",
+  "Assets/music/artificiallyinspired-alien-talking-312011.mp3": "4f0e253e710fe3a4cc7795bc88722d4fcf549d98db101d80c99903368148348f",
+  "Assets/music/AudioController.cs.meta": "3d59764b994332c5c31eacc576c195a012ebcf5523f3880c493889ff174413af",
+  "Assets/music/ファミコン風　オトナブルー _ 新しい学校のリーダーズ 　Otona Blue 8bit - ころん-COLON 8BIT MUSIC-.mp3": "18ad6d1c862b14a305ff059e6eeb0c8d2c824eac8820ff870f9b589722bb1b48",
+  "Assets/music/freesound_community-weird-alien-talking-102375.mp3.meta": "f2309a6b30953beed0296ff44253a50c107c85c6fedf879546daf862a5c6c061",
+  "Assets/script/GymAudioManager.cs": "02cb79c1b1110f1ef4e9ae5bd6227a9a0a4c64d191ca8d6ae217921723f01b76",
+  "Assets/script/GymCore/NpcVoiceBlip.cs": "438658a78e9c1fd15e4afb4614fd055e23a8b6d65acb4ae56d8b55a63a44dbe8",
+  "Assets/script/GymCore/VisualNovelDialogueCoordinator.cs": "4899106409e91373485a677af2eed4026f8920ea79ab40c7010143cd8ec7195e",
+  "ProjectSettings/EditorBuildSettings.asset": "a88686477f22437bac699379abb0d58f8a2d5101c5785f9f218f66f201952b28",
+  "ProjectSettings/AudioManager.asset": "aeedeb3243f07b61dbbe854aa08b5ef6f0b5274dd9852ad9f6129dde3e105a31"
+}

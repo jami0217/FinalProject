@@ -68,7 +68,7 @@ namespace FinalProject.Gym.Core
             else if (bridge != null)
                 Model.Tick(Time.deltaTime, bridge.NearestAnxietySource != null, paused || (freezeDuringMinigames && minigame));
             // With no core (e.g. standalone Treadmill scene), retain the shared value rather than reset it.
-            if (previous != Value) NotifyChanged();
+            if (previous != Value) NotifyChanged(previous);
         }
         public void Configure(AnxietySettings configuration, bool freezeInMinigames = true)
         {
@@ -127,13 +127,20 @@ namespace FinalProject.Gym.Core
         }
         public void ResetRound()
         {
+            float previous = Value;
             Model.Reset(); Reflection.Reset(); dialogueTokens.Clear(); consecutiveMistakes = 0;
             if (thoughtView != null) thoughtView.HideManaged(this);
-            presentedLine = null; NotifyChanged();
+            presentedLine = null;
+            GymAudioManager.Instance?.StopAnxietyHeartbeat();
+            NotifyChanged(previous, false);
         }
         public float GetDifficultyMultiplier() => Model.GetDifficultyMultiplier();
-        public void SetValue(float value) { Model.SetValue(value); NotifyChanged(); }
-        private void NotifyChanged() { OnAnxietyChanged?.Invoke(Value); GameplayModifiersChanged?.Invoke(GameplayModifiers); }
+        public void SetValue(float value) { float previous = Value; Model.SetValue(value); NotifyChanged(previous); }
+        private void NotifyChanged(float previous, bool notifyAudio = true)
+        {
+            if (notifyAudio && Value > previous) GymAudioManager.Instance?.ReportAnxietyIncrease();
+            OnAnxietyChanged?.Invoke(Value); GameplayModifiersChanged?.Invoke(GameplayModifiers);
+        }
         private void OnApplicationPause(bool value) { applicationPaused = value; }
         private void OnValidate()
         {

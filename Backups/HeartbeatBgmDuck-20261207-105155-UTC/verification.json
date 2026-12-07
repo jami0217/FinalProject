@@ -1,0 +1,45 @@
+{
+  "verified_at_utc": "2026-12-07T10:57:09.209451+00:00",
+  "modified_files": [
+    "Assets/script/GymAudioManager.cs",
+    "Assets/script/GymCore/AnxietyManager.cs",
+    "Assets/Scenes/gym.unity",
+    "Tests/GymAudioFlowTests.cs",
+    "Tests/run_gym_audio_tests.py",
+    "Docs/GymAudioFlowDebug.md"
+  ],
+  "protected_other_files_unchanged": 27,
+  "unchanged_music_scene_and_voice_methods": [
+    "Awake",
+    "OnSceneLoaded",
+    "OnSceneUnloaded",
+    "OnActiveSceneChanged",
+    "HasLoadedDialogueScene",
+    "FadeTo",
+    "WriteVolume",
+    "ResetTypingBeep",
+    "StopTypingBeep",
+    "NotifyNpcCharacterRevealed",
+    "TryBindExistingNpcVoice",
+    "PlayBeep",
+    "PrepareNpcBeep"
+  ],
+  "scene_changes": "Only two numeric heartbeat settings; all audio source references and other scene content unchanged",
+  "tests": {
+    "audio_and_actual_anxiety_assertions": 107,
+    "dialogue_assertions": 1737,
+    "anxiety_phase2_assertions": 584,
+    "runtime_compile_files": 87,
+    "editor_compile_files": 7,
+    "player_compile_files": 87,
+    "native_audio_listening": "NOT tested"
+  },
+  "sha256_after": {
+    "Assets/script/GymAudioManager.cs": "8217bb2159137e4994174c03237a8bf77097e0e524dc39165fc535f233ee5b47",
+    "Assets/script/GymCore/AnxietyManager.cs": "f58e6c852da0f8cbe706d3790fda68c654a0572b38f774b0f4a803fce7e07ba4",
+    "Assets/Scenes/gym.unity": "3a2e1e6cdbd29facf83cc5337c654f874d27f7396d0131367712e3920d74f6c1",
+    "Tests/GymAudioFlowTests.cs": "7d3b8b91015b313d08a8646e976cc3ea69f7083b6e1e3382c1e793480093552c",
+    "Tests/run_gym_audio_tests.py": "6418088c53338de8d86318042cdab0ff49a953afb520b711a02f14b761ad511a",
+    "Docs/GymAudioFlowDebug.md": "cba17ada2a4b4eb16653fc3e419ad55b51b8c356973c0d74b8a83a7b6c362524"
+  }
+}

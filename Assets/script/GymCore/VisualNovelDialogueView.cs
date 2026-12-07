@@ -93,11 +93,11 @@ namespace FinalProject.Gym.Core
             continueButton.onClick.AddListener(Advance);
             friendlyButton.onClick.AddListener(Friendly); declineButton.onClick.AddListener(Decline);
             reduceMotion.onValueChanged.AddListener(SetReducedMotion);
-            if (model != null) model.NpcCharactersRevealed += OnNpcCharactersRevealed;
+            if (model != null) model.DialogueCharactersRevealed += OnDialogueCharactersRevealed;
         }
         private void Unwire()
         {
-            if (model != null) model.NpcCharactersRevealed -= OnNpcCharactersRevealed;
+            if (model != null) model.DialogueCharactersRevealed -= OnDialogueCharactersRevealed;
             if (continueButton != null) continueButton.onClick.RemoveListener(Advance);
             if (friendlyButton != null) friendlyButton.onClick.RemoveListener(Friendly);
             if (declineButton != null) declineButton.onClick.RemoveListener(Decline);
@@ -245,19 +245,19 @@ namespace FinalProject.Gym.Core
             model.ConfigurePage(info.firstCharacterIndex, info.lastCharacterIndex + 1, count);
             dialogueText.pageToDisplay = model.Page; dialogueText.maxVisibleCharacters = model.VisibleCharacters;
         }
-        private void OnNpcCharactersRevealed(int previousVisible, int currentVisible)
+        private void OnDialogueCharactersRevealed(int previousVisible, int currentVisible)
         {
-            if (!model.IsTextStage || model.Speaker != VisualNovelSpeaker.NPC || currentVisible <= previousVisible
+            if (!model.IsTextStage || currentVisible <= previousVisible
                 || !dialogueCanvas.isActiveAndEnabled) return;
             dialogueText.maxVisibleCharacters = currentVisible;
             GymAudioManager audio = GymAudioManager.Instance;
             if (audio == null || !audio.IsReady)
             {
-                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] NPC characters advanced, but no ready GymAudioManager is available.", this);
+                if (!missingAudioReported) Debug.LogWarning("[GymAudio][Dialogue] Dialogue characters advanced, but no ready GymAudioManager is available.", this);
                 missingAudioReported = true;
                 return;
             }
-            // The manager owns the three-character cadence and punctuation filtering.
+            // Both speakers reuse the same voice, three-character cadence and filtering.
             for (int i = Mathf.Max(0, previousVisible); i < Mathf.Min(currentVisible, typingCharacters.Length); i++)
                 audio.NotifyNpcCharacterRevealed(typingCharacters[i]);
         }

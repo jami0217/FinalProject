@@ -1,0 +1,460 @@
+--- a/Assets/script/GymAudioManager.cs
++++ b/Assets/script/GymAudioManager.cs
+@@ -24,6 +24,10 @@
+     [Range(0f, 1f)] [SerializeField] private float npcBeepVolume = 0.5f;
+     [Range(1, 10)] [SerializeField] private int charactersPerBeep = 3;
+     [SerializeField, Range(0.02f, 0.2f)] private float npcBeepSeconds = 0.08f;
++    [Header("Inner Thought Heartbeat")]
++    [SerializeField] private AudioSource heartbeatSource;
++    [SerializeField] private AudioClip heartbeatClip;
++    [SerializeField, Range(0f, 1f)] private float heartbeatVolume = 0.5f;
+     [Header("Diagnostics")]
+     [SerializeField] private bool logDiagnostics = true;
+ 
+@@ -33,8 +37,10 @@
+     private AudioClip preparedNpcBeep, preparedFrom;
+     private float preparedSeconds;
+     private bool ready, dialogueMix, missingVoiceReported;
++    private Object heartbeatOwner;
+     public AudioSource BgmSource => bgmSource;
+     public AudioSource VoiceSource => voiceSource;
++    public AudioSource HeartbeatSource => heartbeatSource;
+     public bool IsReady => ready && isActiveAndEnabled && Instance == this;
+ 
+     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+@@ -85,6 +91,7 @@
+             voiceSource.volume = 1f;
+         }
+         if (npcBeepClip != null) npcBeepClip.LoadAudioData();
++        if (heartbeatClip != null) heartbeatClip.LoadAudioData();
+         ready = true;
+         dialogueMix = HasLoadedDialogueScene();
+         targetVolume = normalBgmVolume * (dialogueMix ? dialogueVolumeRatio : 1f);
+@@ -118,7 +125,7 @@
+         SceneManager.activeSceneChanged -= OnActiveSceneChanged;
+         if (fadeRoutine != null) { StopCoroutine(fadeRoutine); fadeRoutine = null; }
+         if (Instance == this)
+-        { StopTypingBeep(); Trace("Disabled: scene event listeners removed."); }
++        { StopTypingBeep(); StopHeartbeat(heartbeatOwner); Trace("Disabled: scene event listeners removed."); }
+     }
+     private void OnDestroy()
+     {
+@@ -195,6 +202,29 @@
+     {
+         if (voiceSource != null && voiceSource != bgmSource) voiceSource.Stop();
+     }
++    public void PlayHeartbeat(Object owner)
++    {
++        if (!IsReady || owner == null || heartbeatClip == null || heartbeatVolume <= 0f) return;
++        // Keep the thought effect independent of both music and spoken-dialogue blips.
++        if (heartbeatSource == bgmSource || heartbeatSource == voiceSource) heartbeatSource = null;
++        if (heartbeatSource == null) heartbeatSource = gameObject.AddComponent<AudioSource>();
++        heartbeatSource.playOnAwake = false;
++        heartbeatSource.loop = false;
++        heartbeatSource.spatialBlend = 0f;
++        heartbeatSource.volume = Mathf.Clamp01(heartbeatVolume);
++        heartbeatSource.clip = heartbeatClip;
++        heartbeatSource.Stop();
++        heartbeatOwner = owner;
++        heartbeatSource.Play();
++        Trace($"Heartbeat started owner={owner.name} source={SourceLabel(heartbeatSource)} clip={heartbeatClip.name}");
++    }
++    public void StopHeartbeat(Object owner)
++    {
++        // Other hidden thought panels must not stop the currently visible panel's audio.
++        if (heartbeatOwner != owner) return;
++        if (heartbeatSource != null && heartbeatSource != bgmSource && heartbeatSource != voiceSource) heartbeatSource.Stop();
++        heartbeatOwner = null;
++    }
+     public void NotifyNpcCharacterRevealed(char character)
+     {
+         if (!IsReady || char.IsWhiteSpace(character) || char.IsPunctuation(character) || char.IsControl(character)) return;
+--- a/Assets/script/NPC/ThoughtBubbleUI.cs
++++ b/Assets/script/NPC/ThoughtBubbleUI.cs
+@@ -49,16 +49,23 @@
+             visible = true;
+             group.alpha = fadeInDuration > 0f ? 0f : 1f;
+             group.interactable = group.blocksRaycasts = false;
++            if (Application.isPlaying && CanDisplay && !string.IsNullOrWhiteSpace(text))
++                GymAudioManager.Instance?.PlayHeartbeat(this);
+         }
+ 
+         public bool IsManagedBy(Object owner) => CanDisplay && IsVisible && managedOwner == owner && group.alpha > 0f;
+         public void ShowManaged(string text, int visibleCharacters, Object owner)
+         {
+             if (!CanDisplay || owner == null) return;
++            bool newThought = !visible || managedOwner != owner || message.text != text;
+             if (managedOwner != owner || message.text != text) { ConfigureFont(); message.text = text; }
+             managedOwner = owner; visible = true;
+             message.richText = false; message.maxVisibleCharacters = visibleCharacters;
+             group.alpha = 1f; group.interactable = group.blocksRaycasts = false;
++            // ShowManaged refreshes every frame while reflection types in. Start only
++            // when the thought itself changes, never on every revealed character.
++            if (newThought && Application.isPlaying && !string.IsNullOrWhiteSpace(text))
++                GymAudioManager.Instance?.PlayHeartbeat(this);
+         }
+         public void HideManaged(Object owner) { if (managedOwner == owner) Hide(); }
+ 
+@@ -74,6 +81,7 @@
+ 
+         public void Hide()
+         {
++            if (Application.isPlaying) GymAudioManager.Instance?.StopHeartbeat(this);
+             visible = false;
+             managedOwner = null;
+             if (group != null) { group.alpha = 0f; group.interactable = group.blocksRaycasts = false; }
+--- a/Assets/Scenes/gym.unity
++++ b/Assets/Scenes/gym.unity
+@@ -2060,6 +2060,7 @@
+   - component: {fileID: 540208919}
+   - component: {fileID: 540208918}
+   - component: {fileID: 540208921}
++  - component: {fileID: 540208923}
+   m_Layer: 0
+   m_Name: BGMmanager
+   m_TagString: Untagged
+@@ -2218,6 +2219,9 @@
+   npcBeepVolume: 0.5
+   charactersPerBeep: 3
+   npcBeepSeconds: 0.08
++  heartbeatSource: {fileID: 540208923}
++  heartbeatClip: {fileID: 8300000, guid: 90c37bb11ee24aff8b41b6b5f9458c71, type: 3}
++  heartbeatVolume: 0.5
+   logDiagnostics: 1
+ --- !u!1 &563243766
+ GameObject:
+@@ -7441,6 +7445,103 @@
+   m_Children: []
+   m_Father: {fileID: 0}
+   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
++--- !u!82 &540208923
++AudioSource:
++  m_ObjectHideFlags: 0
++  m_CorrespondingSourceObject: {fileID: 0}
++  m_PrefabInstance: {fileID: 0}
++  m_PrefabAsset: {fileID: 0}
++  m_GameObject: {fileID: 540208917}
++  m_Enabled: 1
++  serializedVersion: 4
++  OutputAudioMixerGroup: {fileID: 0}
++  m_audioClip: {fileID: 8300000, guid: 90c37bb11ee24aff8b41b6b5f9458c71, type: 3}
++  m_Resource: {fileID: 8300000, guid: 90c37bb11ee24aff8b41b6b5f9458c71, type: 3}
++  m_PlayOnAwake: 0
++  m_Volume: 0.5
++  m_Pitch: 1
++  Loop: 0
++  Mute: 0
++  Spatialize: 0
++  SpatializePostEffects: 0
++  Priority: 128
++  DopplerLevel: 1
++  MinDistance: 1
++  MaxDistance: 500
++  Pan2D: 0
++  rolloffMode: 0
++  BypassEffects: 0
++  BypassListenerEffects: 0
++  BypassReverbZones: 0
++  rolloffCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 1
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    - serializedVersion: 3
++      time: 1
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  panLevelCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  spreadCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 0
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
++  reverbZoneMixCustomCurve:
++    serializedVersion: 2
++    m_Curve:
++    - serializedVersion: 3
++      time: 0
++      value: 1
++      inSlope: 0
++      outSlope: 0
++      tangentMode: 0
++      weightedMode: 0
++      inWeight: 0.33333334
++      outWeight: 0.33333334
++    m_PreInfinity: 2
++    m_PostInfinity: 2
++    m_RotationOrder: 4
+ --- !u!1660057539 &9223372036854775807
+ SceneRoots:
+   m_ObjectHideFlags: 0
+--- a/Tests/GymAudioFlowTests.cs
++++ b/Tests/GymAudioFlowTests.cs
+@@ -8,6 +8,7 @@
+ using UnityEngine;
+ using UnityEngine.SceneManagement;
+ using FinalProject.Gym.Core;
++using FinalProject.Gym.NPC;
+ 
+ public static class GymAudioFlowTests
+ {
+@@ -48,7 +49,8 @@
+             MissingVoiceKeepsBgm(); DetectExternalVolume(); UnscaledFade(); ChildDoesNotPersistTheGym();
+             ActualNpcTypewriterEventToExistingVoice(); TypewriterAudioSkipsPauseRevealAndOldPages();
+             AudiblePcmSkipsSilenceAndPlaysToCompletion(); SilentOrUnreadableAudioHasAudibleFallback();
+-            Console.WriteLine($"PASS: {checks} audio assertions across 12 simulated runtime scenarios (real audio/typewriter/PCM scripts; no native sound output).");
++            HeartbeatsFollowThoughtVisibilityOnce(); HeartbeatOwnershipAndSeparateSources();
++            Console.WriteLine($"PASS: {checks} audio assertions across 14 simulated runtime scenarios (real audio/typewriter/thought UI scripts; no native sound output).");
+             return 0;
+         }
+         catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+@@ -224,6 +226,53 @@
+         NpcVoiceBlip rightChannel = NpcVoiceBlipBuilder.Build(stereo, 2, 24000, 0.08f);
+         Check(!rightChannel.GeneratedFallback && rightChannel.Rms > 0.1f, "A silent left channel cannot hide an audible right channel.");
+     }
++    private static ThoughtBubbleUI CreateThought(string name)
++    {
++        GameObject root = new GameObject(name);
++        root.Add<Canvas>();
++        ThoughtBubbleUI ui = root.Add<ThoughtBubbleUI>();
++        ui.Configure(root.Add<TMPro.TMP_Text>(), root.Add<CanvasGroup>());
++        return ui;
++    }
++    private static void HeartbeatsFollowThoughtVisibilityOnce()
++    {
++        Reset(); Fixture f = Create();
++        AudioClip clip = new AudioClip { name = "heartbeats" }; Set(f.manager, "heartbeatClip", clip);
++        ThoughtBubbleUI thought = CreateThought("PlayerThought"); thought.Show("他為什麼一直看我？");
++        AudioSource heartbeat = f.manager.HeartbeatSource;
++        Check(heartbeat != null && heartbeat.clip == clip && heartbeat.isPlaying, "Ordinary player thoughts play the selected heartbeat clip.");
++        Check(heartbeat != f.bgm && heartbeat != f.voice && !heartbeat.loop && !heartbeat.playOnAwake, "Heartbeat uses one separate non-looping source.");
++        thought.Hide(); Check(!heartbeat.isPlaying, "Hiding the thought stops its heartbeat.");
++        GameObject owner = new GameObject("ReflectionManager");
++        thought.ShowManaged("好像也沒那麼恐怖", 0, owner);
++        int starts = heartbeat.PlayCalls;
++        for (int i = 0; i < 60; i++) thought.ShowManaged("好像也沒那麼恐怖", i, owner);
++        Check(heartbeat.PlayCalls == starts, "Per-frame reflection/typewriter refreshes never restart the heartbeat.");
++        thought.ShowManaged("另一句反思", 0, owner);
++        Check(heartbeat.PlayCalls == starts + 1, "A genuinely new thought starts one new heartbeat.");
++        Call(thought, "OnDisable"); Check(!heartbeat.isPlaying, "Disabling a thought panel stops its heartbeat.");
++        Check(f.bgm.isPlaying && f.bgm.PlayCalls == 1, "Thought effects never restart or stop BGM.");
++    }
++    private static void HeartbeatOwnershipAndSeparateSources()
++    {
++        Reset(); Fixture f = Create(); Set(f.manager, "heartbeatClip", new AudioClip { name = "heartbeats" });
++        ThoughtBubbleUI gymThought = CreateThought("GymThought"), reflection = CreateThought("DialogueReflection");
++        GameObject owner = new GameObject("ReflectionManager");
++        gymThought.Show("負面內心話"); AudioSource heartbeat = f.manager.HeartbeatSource;
++        reflection.ShowManaged("好像也沒那麼恐怖", 0, owner);
++        int stops = heartbeat.StopCalls;
++        gymThought.Hide();
++        Check(heartbeat.isPlaying && heartbeat.StopCalls == stops, "A different hidden panel cannot stop the active reflection's heartbeat.");
++        foreach (char c in "甲乙丙") f.manager.NotifyNpcCharacterRevealed(c);
++        Check(f.voice.OneShots == 1 && heartbeat.isPlaying, "Dialogue blips and heartbeat do not interrupt each other's source.");
++        reflection.Hide(); Check(!heartbeat.isPlaying && f.voice.isPlaying, "Ending a thought stops only heartbeat, not spoken dialogue.");
++        Near(f.bgm.volume, 0.6f, "Heartbeat leaves normal BGM volume intact");
++        SceneManager.Load("DialogueScene"); Near(f.bgm.volume, 0.18f, "Existing dialogue duck still works");
++        reflection.ShowManaged("內心話", 0, owner);
++        Check(f.manager.HeartbeatSource == heartbeat, "Later thoughts reuse the existing heartbeat source.");
++        f.manager.enabled = false; Call(f.manager, "OnDisable");
++        Check(!heartbeat.isPlaying, "Disabling the audio manager stops the thought effect.");
++    }
+     private static void Near(float a, float b, string message) => Check(Math.Abs(a - b) < 0.001f, message + $": {a} != {b}");
+     private static void Check(bool value, string message) { checks++; if (!value) throw new InvalidOperationException(message); }
+ }
+@@ -251,6 +300,7 @@
+         private readonly List<Component> components = new List<Component>();
+         public GameObject(string label) { name = label; transform = new Transform { gameObject = this }; }
+         public T Add<T>() where T : Component, new() { T component = new T { gameObject = this }; components.Add(component); return component; }
++        public T AddComponent<T>() where T : Component, new() => Add<T>();
+         public T GetComponent<T>() where T : Component => components.OfType<T>().FirstOrDefault();
+     }
+     public class Component : Object
+@@ -259,6 +309,12 @@
+         public Transform transform => gameObject.transform;
+         public override string name { get => gameObject != null ? gameObject.name : base.name; set => base.name = value; }
+         public T GetComponent<T>() where T : Component => gameObject.GetComponent<T>();
++        public T GetComponentInParent<T>() where T : Component
++        {
++            for (Transform node = transform; node != null; node = node.parent)
++            { T value = node.gameObject.GetComponent<T>(); if (value != null) return value; }
++            return null;
++        }
+     }
+     public class Transform : Component
+     {
+@@ -267,6 +323,9 @@
+         public bool IsChildOf(Transform target) => this == target || (parent != null && parent.IsChildOf(target));
+     }
+     public class Behaviour : Component { public bool enabled = true; public bool isActiveAndEnabled => enabled && gameObject.activeInHierarchy; }
++    public class Canvas : Behaviour { public Canvas rootCanvas => this; }
++    public class CanvasGroup : Component { public float alpha; public bool interactable, blocksRaycasts; }
++    public static class Application { public static bool isPlaying = true; }
+     public class Coroutine { public IEnumerator routine; }
+     public class MonoBehaviour : Behaviour
+     {
+@@ -303,11 +362,13 @@
+         public void PlayOneShot(AudioClip clip, float volume) { OneShots++; LastOneShot = clip; playing = true; endsAt = Time.unscaledTime + clip.length; }
+     }
+     public static class AudioListener { public static float volume = 1f; public static bool pause; }
+-    public static class Time { public static float unscaledTime, unscaledDeltaTime; }
++    public static class Time { public static float unscaledTime, unscaledDeltaTime, deltaTime = 0.1f; }
+     public static class Mathf
+     {
+         public static float Clamp01(float f) => Clamp(f, 0f, 1f);
+         public static int Min(int a, int b) => Math.Min(a, b);
++        public static float Min(float a, float b) => Math.Min(a, b);
++        public static float Max(float a, float b) => Math.Max(a, b);
+         public static float Clamp(float f, float min, float max) => Math.Max(min, Math.Min(max, f));
+         public static int Clamp(int f, int min, int max) => Math.Max(min, Math.Min(max, f));
+         public static bool Approximately(float a, float b) => Math.Abs(a - b) < 0.00001f;
+@@ -352,3 +413,14 @@
+         public static void Activate(string name) { Scene before = active; active = scenes.First(s => s.name == name); activeSceneChanged?.Invoke(before, active); }
+     }
+ }
++
++namespace TMPro
++{
++    public class TMP_FontAsset : UnityEngine.Object { }
++    public class TMP_Text : UnityEngine.Behaviour { public string text = ""; public int maxVisibleCharacters; public bool richText; }
++}
++namespace FinalProject.Gym.Core
++{
++    public static class ChineseFontProvider
++    { public static void ApplyToChildren(UnityEngine.Transform root, TMPro.TMP_FontAsset font = null) { } }
++}
+--- a/Tests/run_gym_audio_tests.py
++++ b/Tests/run_gym_audio_tests.py
+@@ -17,6 +17,7 @@
+ arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
+ arguments += [str(project / path) for path in ["Assets/script/GymAudioManager.cs", "Assets/music/AudioController.cs",
+     "Assets/script/GymCore/NpcVoiceBlip.cs",
++    "Assets/script/NPC/ThoughtBubbleUI.cs",
+     "Assets/script/GymCore/GymCoreModels.cs", "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/VisualNovelDialogueModels.cs",
+     "Tests/GymAudioFlowTests.cs"]]
+ environment = os.environ.copy()
+--- a/Tests/audit_gym_audio_scene.py
++++ b/Tests/audit_gym_audio_scene.py
+@@ -36,22 +36,31 @@
+ transform = next(body for kind, body in blocks.values() if kind == 4 and ref(body, "m_GameObject") == owner)
+ assert ref(transform, "m_Father") == 0, "DontDestroyOnLoad requires the dedicated root"
+ assert "  m_Enabled: 1\n" in manager
+-bgm, voice = ref(manager, "bgmSource"), ref(manager, "voiceSource")
+-assert bgm != voice and blocks[bgm][0] == blocks[voice][0] == 82
+-for identifier in (bgm, voice):
++bgm, voice, heartbeat = (ref(manager, field) for field in ("bgmSource", "voiceSource", "heartbeatSource"))
++assert len({bgm, voice, heartbeat}) == 3 and all(blocks[i][0] == 82 for i in (bgm, voice, heartbeat))
++transforms = {i: (ref(body, "m_GameObject"), ref(body, "m_Father")) for i, (kind, body) in blocks.items() if kind == 4}
++by_object = {obj: i for i, (obj, _) in transforms.items()}
++def in_audio_root(obj):
++    while obj != owner:
++        parent = transforms[by_object[obj]][1]
++        if parent == 0:
++            return False
++        obj = transforms[parent][0]
++    return True
++for identifier in (bgm, voice, heartbeat):
+     body = blocks[identifier][1]
+-    assert ref(body, "m_GameObject") == owner, "Both sources must persist with the audio root"
++    assert in_audio_root(ref(body, "m_GameObject")), "Sources must persist with the audio root (NPCVoice may be a child)"
+     assert "  m_PlayOnAwake: 0\n" in body and "  Mute: 0\n" in body
+ assert "  Loop: 1\n" in blocks[bgm][1] and "  Loop: 0\n" in blocks[voice][1]
+ assert "  m_Volume: 0.6\n" in blocks[bgm][1]
+-assert "  m_audioClip: {fileID: 0}\n" in blocks[voice][1], "OneShot voice clip is supplied by the manager"
++assert "  Loop: 0\n" in blocks[heartbeat][1] and "  heartbeatVolume: 0.5\n" in manager
+ assert "  normalBgmVolume: 0.6\n" in manager and "  dialogueVolumeRatio: 0.3\n" in manager
+ assert "  dialogueSceneName: DialogueScene\n" in manager and "  logDiagnostics: 1\n" in manager
+-for field in ("bgmClip", "npcBeepClip"):
++for field in ("bgmClip", "npcBeepClip", "heartbeatClip"):
+     clip_guid = re.search(r"^  " + field + r": .*guid: (\w+)", manager, re.M)[1]
+     matches = [p for p in (assets / "music").glob("*.mp3") if guid(p) == clip_guid]
+     assert len(matches) == 1 and matches[0].stat().st_size > 0, f"Missing {field} audio asset"
+ legacy = next(body for kind, body in blocks.values() if kind == 114 and legacy_guid in body)
+ assert "  m_Enabled: 0\n" in legacy, "Legacy playback remains disabled in the saved scene"
+-print("PASS: one GymAudioManager on existing BGMmanager root; distinct configured BGM/voice sources, preserved legacy GUID, valid clips and 0.6 -> 0.18 mix settings.")
++print("PASS: one GymAudioManager, separate BGM/voice/heartbeat sources, valid clips, preserved NPCVoice hierarchy and 0.6 -> 0.18 mix settings.")
+ print("Live duplicate instances, event logs and actual audibility must be checked with Log Audio State in Play mode.")
+--- a/Docs/GymAudioFlowDebug.md
++++ b/Docs/GymAudioFlowDebug.md
+@@ -1,4 +1,16 @@
+ # BGM 淡降與 NPC 逐字音效：實際問題、修正及診斷
++
++## 內心話心跳音效
++
++已連接 `Assets/music/heartbeats.mp3`。主場景的一般內心話，以及對話完成後的反思，皆由原 `ThoughtBubbleUI` 在文字出現時播放一次心跳；文字收起／元件停用時停止。反思的 `ShowManaged` 每幀更新只調整字數，不會每幀重播心跳。原內心話仍不播放對話逐字短音。
++
++使用原 **BGMmanager** 上獨立的 Heartbeat Source，與 BGM／NPCVoice 分開，不會切斷 NPC 或玩家的對話音效。已補存 **Heartbeat Clip = heartbeats.mp3**、**Heartbeat Volume = 0.5**，無需另建音樂管理器。停止 Play，保存未存修改的副本後重新開啟 `gym` 即可測試；音量可在 **BGMmanager → GymAudioManager → Inner Thought Heartbeat → Heartbeat Volume** 調整。
++
++新增的音檔 `.meta` 及 gym 接線只增加心跳資產引用與一個 AudioSource，既有 NPCVoice 子物件、BGM／語音來源、對話資料及器材設定保留。備份：`Backups/InnerThoughtHeartbeat-20261207-103653-UTC/`。
++
++測試時先在主場景觸發內心話，再完成一次友善交流看反思；兩者出現時應有心跳，收起時應停止。Console 搜尋 `Heartbeat started` 可查看播放者／音源。切換面板時，舊面板 Hide 不會誤停新面板的心跳；BGM 的 0.6 → 0.18 → 0.6 與 NPC／玩家逐字音效維持原樣。下方「內心話靜音」的歷史說明僅指不播放對話短音，現在另有心跳效果。
++
++音訊整合測試目前共 **85 項斷言通過**，涵蓋一般內心話、反思每幀刷新不重播、收起／停用停止、面板擁有權、獨立音源及 BGM 回歸；另有 1,737 項對話模型斷言及 C# 編譯通過。尚未實際操作 Game View 聽測。
+ 
+ 這次沿用 `GymAudioManager`、原 `BGMmanager`、原 BGM 檔及 DialogueScene 流程，沒有建立另一套音樂系統、AudioMixer 或 Canvas。修改前備份：`Backups/GymAudioFlow-20261205-105718-UTC/`，附原始檔案、SHA256、差異與驗證紀錄。
+ 
+--- /dev/null
++++ b/Assets/music/heartbeats.mp3.meta
+@@ -0,0 +1,23 @@
++fileFormatVersion: 2
++guid: 90c37bb11ee24aff8b41b6b5f9458c71
++AudioImporter:
++  externalObjects: {}
++  serializedVersion: 8
++  defaultSettings:
++    serializedVersion: 2
++    loadType: 0
++    sampleRateSetting: 0
++    sampleRateOverride: 44100
++    compressionFormat: 1
++    quality: 1
++    conversionMode: 0
++    preloadAudioData: 1
++  platformSettingOverrides: {}
++  forceToMono: 0
++  normalize: 1
++  loadInBackground: 0
++  ambisonic: 0
++  3D: 1
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 

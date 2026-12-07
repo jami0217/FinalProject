@@ -1,0 +1,12 @@
+{
+  "Assets/script/GymAudioManager.cs": "02cb79c1b1110f1ef4e9ae5bd6227a9a0a4c64d191ca8d6ae217921723f01b76",
+  "Assets/script/NPC/ThoughtBubbleUI.cs": "ccb76df9bc191e4c8728a816e02a39c80f6630c2006adac0aa94cdb045893695",
+  "Assets/Scenes/gym.unity": "63239f6324555740546ee24ac1347f9741d42daf5b0ba26baf42dbc2fa11bc8f",
+  "Tests/GymAudioFlowTests.cs": "8d6ae2aa7b6d7526932efa86b83d2e84b772bae93eaafe8c25ed68ea704781e8",
+  "Tests/run_gym_audio_tests.py": "1fd1c94a8b2121419c85ba29fa2accbfc8058caf8d88faa3cfdbfc84ca7d0823",
+  "Tests/audit_gym_audio_scene.py": "f27785d0b05cd61b657765e2e75279c3598b87688d614fb8597cfd04a9a9c7bb",
+  "Docs/GymAudioFlowDebug.md": "e7a225d59c3f2e99684d5cad8d9cec63712ec94b8c8d11634714e10c2dc7aad6",
+  "Assets/script/GymAudioManager.cs.meta": "08c5b51cbac002f41a2714a07bb5e705a7d4fe1adcd81e2953e7af0c9f8c5784",
+  "Assets/script/NPC/ThoughtBubbleUI.cs.meta": "1ed413a49c865ab877d718bd390e165ffa22bd4bf6bab5a4114089608afffe89",
+  "Assets/Scenes/gym.unity.meta": "204f446bc13539151c15af875550a7fa6f791662e967572a1b4b06fd0005dad1"
+}
