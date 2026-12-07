@@ -1,0 +1,35 @@
+{
+  "modified_original_files": [
+    "Assets/script/GymCore/GymInnerThoughts.cs",
+    "Assets/Editor/GymCoreMenu.cs"
+  ],
+  "added_files": [
+    "Assets/script/GymCore/AnxietyThoughtFloodModel.cs",
+    "Assets/script/GymCore/AnxietyThoughtFloodModel.cs.meta",
+    "Assets/script/GymCore/AnxietyThoughtFloodView.cs",
+    "Assets/script/GymCore/AnxietyThoughtFloodView.cs.meta",
+    "Tests/AnxietyThoughtFloodTests.cs",
+    "Tests/run_anxiety_thought_flood_tests.py",
+    "Docs/AnxietyThoughtFloodSetup.md"
+  ],
+  "unchanged_protected_assets": 1601,
+  "unchanged_scenes": 38,
+  "compilation": {
+    "runtime_files": 89,
+    "editor_files": 7,
+    "player_files": 89,
+    "result": "passed"
+  },
+  "checks": {
+    "thought_flood_assertions": 25613,
+    "audio_flow_assertions": 107,
+    "reflection_assertions": 584,
+    "visual_novel_assertions": 1737,
+    "chinese_font": "passed, 289 CJK characters",
+    "visual_novel_scene": "passed"
+  },
+  "full_audio_asset_audit": "existing audit rejects the pre-existing gym origin.unity backup copy; the file was present before changes and remains unchanged",
+  "audio_build_scene_and_prefab_audit": "passed: enabled gym + DialogueScene and all prefabs; did not modify the existing audit script",
+  "native_unity_game_view_and_audio_verified": false,
+  "manual_setup": "Docs/AnxietyThoughtFloodSetup.md"
+}

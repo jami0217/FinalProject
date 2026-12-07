@@ -20,6 +20,18 @@ public static class GymCoreMenu
     private static bool CanCreate() => !Application.isPlaying && PrefabStageUtility.GetCurrentPrefabStage() == null;
 }
 
+[CustomEditor(typeof(GymInnerThoughts))]
+public sealed class GymInnerThoughtsEditor : Editor
+{
+    public override void OnInspectorGUI()
+    {
+        DrawDefaultInspector();
+        EditorGUILayout.Space();
+        EditorGUILayout.HelpBox("每句外面的方框：展開 Screen Thought Appearance，可調整 Text Color、Frame Color、Frame Thickness、Frame Padding 和 Background Color（Alpha 0 為透明底）。\n文字大小：Screen Thoughts → Font Size；關閉 Auto Size Text 可使用固定字級。修改後記得在停止 Play 時儲存 Scene。", MessageType.Info);
+        EditorGUILayout.HelpBox("內心話由你填寫：展開 Thoughts，每個元素輸入一句。高焦慮文字沿用同一份清單；空白與重複句子會略過，句子不足時會輪替重用。\nScreen Thoughts：Start Anxiety 預設 50（必須超過），Full Anxiety 預設 90，Maximum Visible 預設 30。超過門檻後不需要 NPC 在旁邊。\n對話、反思、小遊戲、暫停與結算時隱藏，避免遮住閱讀和操作。Play 中可在 GymGameManager 的 Anxiety Manager 按 50／51／70／90 驗證；文字請在停止 Play 後編輯並儲存 Scene。", MessageType.Info);
+    }
+}
+
 [CustomEditor(typeof(AnxietyManager))]
 public sealed class AnxietyManagerEditor : Editor
 {
@@ -36,7 +48,7 @@ public sealed class AnxietyManagerEditor : Editor
         EditorGUILayout.LabelField("目標震動強度", anxiety.ShakeIntensity.ToString("F2"));
         anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
         EditorGUILayout.BeginHorizontal();
-        foreach (int value in new[] { 0, 40, 70, 100 })
+        foreach (int value in new[] { 0, 50, 51, 70, 90, 100 })
             if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
         EditorGUILayout.EndHorizontal();
         EditorGUILayout.HelpBox("只供 Play 模式驗收。固定只暫停環境焦慮增減，反思後的漸降仍會運作。下方切換沿用現有 Scene，不修改 Build Settings 或器材入口。", MessageType.Info);

@@ -35,6 +35,7 @@ namespace FinalProject.Gym.NPC
         private Transform player;
         private Collider2D activeArea;
         private Rect floorBounds;
+        public Sprite[] desireSprites;
 
         public void Configure(OverthinkingManager value, Collider2D area, Transform[] points)
         { manager = value; walkableArea = area; spawnPoints = points; }
@@ -96,7 +97,7 @@ namespace FinalProject.Gym.NPC
                     if (existingCounts[region] >= counts[region]) continue;
                     if (!TryFindSpot(index++, bodyRadius + 0.03f, region, out Vector2 position)) continue;
                     NPCWander2D wander;
-                    if (npcPrefab == null) wander = NPCOverthinkingFactory.CreateNPC(transform, position, created);
+                    if (npcPrefab == null) wander = NPCOverthinkingFactory.CreateNPC(transform, position, created, desireSprites[created % desireSprites.Length]);
                     else wander = Instantiate(npcPrefab, new Vector3(position.x, position.y, transform.position.z),
                         Quaternion.identity, transform).GetComponent<NPCWander2D>();
                     wander.Configure(manager, activeArea, obstacleLayers, wanderRadius, moveSpeed);
