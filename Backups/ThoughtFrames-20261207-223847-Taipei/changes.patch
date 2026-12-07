@@ -1,0 +1,328 @@
+--- a/Assets/script/GymCore/AnxietyThoughtFloodView.cs
++++ b/Assets/script/GymCore/AnxietyThoughtFloodView.cs
+@@ -8,9 +8,17 @@
+     [DisallowMultipleComponent]
+     public sealed class AnxietyThoughtFloodView : MonoBehaviour
+     {
++        private sealed class ThoughtItem
++        {
++            public RectTransform Rect;
++            public CanvasGroup Group;
++            public TextMeshProUGUI Label;
++            public AnxietyThoughtFrameGraphic Frame;
++            public int Revision = -1;
++        }
+         private readonly AnxietyThoughtFloodModel model = new AnxietyThoughtFloodModel();
+-        private readonly List<TextMeshProUGUI> labels = new List<TextMeshProUGUI>();
+-        private readonly List<int> revisions = new List<int>();
++        private readonly List<ThoughtItem> items = new List<ThoughtItem>();
++        private readonly AnxietyThoughtAppearance defaultAppearance = new AnxietyThoughtAppearance();
+         private RectTransform root;
+         private CanvasGroup group;
+         private TMP_FontAsset font;
+@@ -39,25 +47,51 @@
+             return view;
+         }
+ 
+-        public void Tick(float anxiety, float deltaTime, string[] thoughts, AnxietyThoughtFloodSettings settings)
++        public void Tick(float anxiety, float deltaTime, string[] thoughts, AnxietyThoughtFloodSettings settings,
++            AnxietyThoughtAppearance appearance)
+         {
++            appearance = appearance ?? defaultAppearance;
+             model.Tick(anxiety, deltaTime, thoughts, settings);
+             EnsurePool();
+-            if (lastCapacity != model.Slots.Count || lastSize != root.rect.size) Layout();
+-            float fontSize = float.IsNaN(settings.fontSize) || float.IsInfinity(settings.fontSize)
+-                ? 28f : Mathf.Clamp(settings.fontSize, 14f, 60f);
+-            for (int i = 0; i < labels.Count; i++)
++            bool layoutChanged = lastCapacity != model.Slots.Count || lastSize != root.rect.size;
++            if (layoutChanged) Layout();
++            float fontSize = Mathf.Clamp(Finite(settings.fontSize, 28f), 1f, 200f);
++            float minimumSize = Mathf.Clamp(Finite(appearance.minimumFontSize, 14f), 1f, fontSize);
++            float thickness = Mathf.Clamp(Finite(appearance.frameThickness, 2f), 0f, 32f);
++            Vector2 requestedPadding = appearance.showFrame
++                ? new Vector2(Mathf.Clamp(Finite(appearance.framePadding.x, 10f), 0f, 200f) + thickness,
++                    Mathf.Clamp(Finite(appearance.framePadding.y, 7f), 0f, 200f) + thickness)
++                : new Vector2(4f, 3f);
++            for (int i = 0; i < items.Count; i++)
+             {
+-                TextMeshProUGUI label = labels[i];
++                ThoughtItem item = items[i];
++                TextMeshProUGUI label = item.Label;
+                 bool visible = i < model.Slots.Count && model.Slots[i].Visible;
+-                if (label.gameObject.activeSelf != visible) label.gameObject.SetActive(visible);
++                if (item.Rect.gameObject.activeSelf != visible) item.Rect.gameObject.SetActive(visible);
+                 if (!visible) continue;
+                 AnxietyThoughtFloodModel.Slot slot = model.Slots[i];
+-                if (revisions[i] != slot.Revision) { label.text = slot.Text; revisions[i] = slot.Revision; }
+-                label.fontSizeMax = fontSize * (0.9f + i % 5 * 0.05f);
+-                label.fontSizeMin = Mathf.Min(14f, label.fontSizeMax);
++                bool contentChanged = item.Revision != slot.Revision;
++                if (contentChanged) { label.text = slot.Text; item.Revision = slot.Revision; }
++                bool fontChanged = label.enableAutoSizing != appearance.autoSizeText
++                    || label.fontSizeMax != fontSize || label.fontSizeMin != minimumSize
++                    || (!appearance.autoSizeText && label.fontSize != fontSize);
++                label.enableAutoSizing = appearance.autoSizeText;
++                label.fontSizeMax = fontSize;
++                label.fontSizeMin = minimumSize;
++                if (!appearance.autoSizeText) label.fontSize = fontSize;
++                label.color = appearance.textColor;
++                Vector2 cellSize = item.Rect.rect.size;
++                Vector2 padding = new Vector2(Mathf.Min(requestedPadding.x, Mathf.Max(0f, cellSize.x * 0.45f)),
++                    Mathf.Min(requestedPadding.y, Mathf.Max(0f, cellSize.y * 0.45f)));
++                bool paddingChanged = label.rectTransform.offsetMin != padding;
++                label.rectTransform.offsetMin = padding;
++                label.rectTransform.offsetMax = -padding;
++                item.Frame.Configure(appearance.frameColor, thickness, appearance.backgroundColor);
++                if (item.Frame.gameObject.activeSelf != appearance.showFrame)
++                    item.Frame.gameObject.SetActive(appearance.showFrame);
++                if (contentChanged || fontChanged || paddingChanged || layoutChanged) FitFrame(item, padding);
+                 float fade = Mathf.Min(Mathf.Clamp01(slot.Age / 0.15f), Mathf.Clamp01((slot.Duration - slot.Age) / 0.3f));
+-                label.color = new Color(1f, 0.93f, 0.89f, Mathf.Lerp(0.65f, 1f, model.Intensity) * fade);
++                item.Group.alpha = Mathf.Lerp(0.65f, 1f, model.Intensity) * fade;
+             }
+             group.alpha = model.ActiveCount > 0 ? 1f : 0f;
+         }
+@@ -77,7 +111,7 @@
+         public void Hide()
+         {
+             model.Clear();
+-            foreach (TextMeshProUGUI label in labels) if (label != null) label.gameObject.SetActive(false);
++            foreach (ThoughtItem item in items) if (item.Rect != null) item.Rect.gameObject.SetActive(false);
+             if (group != null) group.alpha = 0f;
+             ReleaseHeartbeat();
+         }
+@@ -87,12 +121,22 @@
+ 
+         private void EnsurePool()
+         {
+-            while (labels.Count < model.Slots.Count)
++            while (items.Count < model.Slots.Count)
+             {
+-                var obj = new GameObject("Thought_" + (labels.Count + 1).ToString("00"), typeof(RectTransform));
++                var obj = new GameObject("Thought_" + (items.Count + 1).ToString("00"), typeof(RectTransform), typeof(CanvasGroup));
+                 obj.layer = gameObject.layer;
+                 obj.transform.SetParent(transform, false);
+-                TextMeshProUGUI label = obj.AddComponent<TextMeshProUGUI>();
++                var frameObject = new GameObject("Frame", typeof(RectTransform), typeof(AnxietyThoughtFrameGraphic));
++                frameObject.layer = gameObject.layer;
++                frameObject.transform.SetParent(obj.transform, false);
++                RectTransform frameRect = (RectTransform)frameObject.transform;
++                frameRect.anchorMin = frameRect.anchorMax = new Vector2(0.5f, 0.5f);
++                var textObject = new GameObject("Text", typeof(RectTransform));
++                textObject.layer = gameObject.layer;
++                textObject.transform.SetParent(obj.transform, false);
++                TextMeshProUGUI label = textObject.AddComponent<TextMeshProUGUI>();
++                label.rectTransform.anchorMin = Vector2.zero;
++                label.rectTransform.anchorMax = Vector2.one;
+                 if (font != null) { label.font = font; label.fontSharedMaterial = font.material; }
+                 label.richText = false;
+                 label.raycastTarget = false;
+@@ -103,7 +147,10 @@
+                 label.margin = new Vector4(4f, 3f, 4f, 3f);
+                 label.outlineColor = new Color32(32, 15, 20, 230);
+                 label.outlineWidth = 0.16f;
+-                labels.Add(label); revisions.Add(-1);
++                CanvasGroup itemGroup = obj.GetComponent<CanvasGroup>();
++                itemGroup.interactable = itemGroup.blocksRaycasts = false;
++                items.Add(new ThoughtItem { Rect = (RectTransform)obj.transform, Group = itemGroup,
++                    Label = label, Frame = frameObject.GetComponent<AnxietyThoughtFrameGraphic>() });
+                 obj.SetActive(false);
+             }
+         }
+@@ -113,11 +160,28 @@
+             for (int i = 0; i < lastCapacity; i++)
+             {
+                 AnxietyThoughtCell cell = AnxietyThoughtFloodLayout.Cell(i, lastCapacity, lastSize.x, lastSize.y);
+-                RectTransform rect = labels[i].rectTransform;
++                RectTransform rect = items[i].Rect;
+                 rect.anchorMin = new Vector2(cell.MinX, cell.MinY);
+                 rect.anchorMax = new Vector2(cell.MaxX, cell.MaxY);
+                 rect.offsetMin = new Vector2(5f, 4f); rect.offsetMax = new Vector2(-5f, -4f);
+             }
+         }
++
++        private static void FitFrame(ThoughtItem item, Vector2 padding)
++        {
++            // Use the actual wrapped/autosized glyph bounds so each box follows its sentence.
++            item.Label.ForceMeshUpdate();
++            Bounds bounds = item.Label.textBounds;
++            Vector2 cellSize = new Vector2(Mathf.Max(0f, item.Rect.rect.width), Mathf.Max(0f, item.Rect.rect.height));
++            Vector2 size = new Vector2(Mathf.Clamp(Finite(bounds.size.x, 0f) + padding.x * 2f, 0f, cellSize.x),
++                Mathf.Clamp(Finite(bounds.size.y, 0f) + padding.y * 2f, 0f, cellSize.y));
++            Vector2 travel = (cellSize - size) * 0.5f;
++            RectTransform frame = item.Frame.rectTransform;
++            frame.sizeDelta = size;
++            frame.anchoredPosition = new Vector2(Mathf.Clamp(Finite(bounds.center.x, 0f), -travel.x, travel.x),
++                Mathf.Clamp(Finite(bounds.center.y, 0f), -travel.y, travel.y));
++        }
++        private static float Finite(float value, float fallback)
++        { return float.IsNaN(value) || float.IsInfinity(value) ? fallback : value; }
+     }
+ }
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -17,6 +17,8 @@
+         };
+         [SerializeField, Tooltip("超過 Start Anxiety 開始跳出；到 Full Anxiety 填滿畫面。文字使用上方 Thoughts，可自行修改。")]
+         private AnxietyThoughtFloodSettings screenThoughts = new AnxietyThoughtFloodSettings();
++        [SerializeField, Tooltip("調整滿版內心話的文字顏色與每句外面的方框。字級在 Screen Thoughts / Font Size 設定。")]
++        private AnxietyThoughtAppearance screenThoughtAppearance = new AnxietyThoughtAppearance();
+         private readonly OverthinkingSession session = new OverthinkingSession();
+         private GymGameBridge bridge;
+         private ThoughtBubbleUI view;
+@@ -59,7 +61,7 @@
+             { if (flood != null) flood.Hide(); return false; }
+             // The model owns threshold/content validation; no NPC proximity is needed for high anxiety.
+             if (flood == null) flood = AnxietyThoughtFloodView.Create(bridge.UI);
+-            flood.Tick(bridge.Anxiety.Value, Time.deltaTime, thoughts, screenThoughts);
++            flood.Tick(bridge.Anxiety.Value, Time.deltaTime, thoughts, screenThoughts, screenThoughtAppearance);
+             if (!flood.IsVisible) { flood.Hide(); return false; }
+             view.Hide(); source = null;
+             flood.MaintainHeartbeat();
+--- a/Assets/Editor/GymCoreMenu.cs
++++ b/Assets/Editor/GymCoreMenu.cs
+@@ -27,6 +27,7 @@
+     {
+         DrawDefaultInspector();
+         EditorGUILayout.Space();
++        EditorGUILayout.HelpBox("每句外面的方框：展開 Screen Thought Appearance，可調整 Text Color、Frame Color、Frame Thickness、Frame Padding 和 Background Color（Alpha 0 為透明底）。\n文字大小：Screen Thoughts → Font Size；關閉 Auto Size Text 可使用固定字級。修改後記得在停止 Play 時儲存 Scene。", MessageType.Info);
+         EditorGUILayout.HelpBox("內心話由你填寫：展開 Thoughts，每個元素輸入一句。高焦慮文字沿用同一份清單；空白與重複句子會略過，句子不足時會輪替重用。\nScreen Thoughts：Start Anxiety 預設 50（必須超過），Full Anxiety 預設 90，Maximum Visible 預設 30。超過門檻後不需要 NPC 在旁邊。\n對話、反思、小遊戲、暫停與結算時隱藏，避免遮住閱讀和操作。Play 中可在 GymGameManager 的 Anxiety Manager 按 50／51／70／90 驗證；文字請在停止 Play 後編輯並儲存 Scene。", MessageType.Info);
+     }
+ }
+--- a/Docs/AnxietyThoughtFloodSetup.md
++++ b/Docs/AnxietyThoughtFloodSetup.md
+@@ -7,7 +7,7 @@
+ 1. 停止 Play，開啟 `Assets/Scenes/gym.unity`。
+ 2. Hierarchy 選取 `GymAnxietyCore`，Inspector 找到 **Gym Inner Thoughts (Script)**。
+ 3. 展開 **Thoughts**，調整清單大小，每個 Element 輸入一句內心話。可以直接覆寫目前保留的舊句子，或用 `+` 增加句子。內容完全來自這份清單。
+-4. 每句以短句為佳。文字會自動換行與縮小，過長仍超出格子時顯示省略號；`<...>` 視為一般文字，不解析富文字標籤。
++4. 每句以短句為佳。開啟 `Auto Size Text` 時會自動換行與縮小，過長仍超出格子時顯示省略號；`<...>` 視為一般文字，不解析富文字標籤。
+ 5. 儲存 Scene。Play 中可預覽修改，但停止 Play 後通常會還原，正式內容請在停止 Play 時編輯。
+ 
+ 清單內的空白與重複句子會略過。若有效句子少於畫面格子數，會隨機洗牌輪替重用；若想在滿版時看到更多不同句子，可自行填寫至少 30 句。清空清單就不顯示這項效果，也不會自動補上新的預設句子。
+@@ -27,7 +27,31 @@
+ | Slow Interval | 1.2 | 剛超過門檻時的跳字間隔，單位秒 |
+ | Fast Interval | 0.12 | 接近滿版時的跳字間隔，單位秒 |
+ | Lifetime | 7 | 單句最長停留時間的基準，實際略為錯開；也會依跳字間隔提早換句 |
+-| Font Size | 28 | 字級基準，依格子自動縮放 |
++| Font Size | 28 | 字級，支援 1～200；是否自動縮小由下方外觀設定控制 |
++
++## 每句外面的方框、字級與顏色
++
++同樣選取 `GymAnxietyCore` → **Gym Inner Thoughts (Script)**：
++
++1. **Screen Thoughts → Font Size**：調整文字大小。現在不再對每句字級套用額外的隨機倍率。
++2. 展開 **Screen Thought Appearance**，調整下列欄位。每句預設都有方框，會貼合文字實際的換行與顯示範圍；沒有建立新的 Canvas 或素材。
++
++| 欄位 | 功能 |
++| --- | --- |
++| Text Color | 文字顏色，包含透明度 |
++| Auto Size Text | 開啟時，長句會在格子內自動縮小；關閉時使用 `Font Size` 指定的固定字級 |
++| Minimum Font Size | 自動縮小時的最小字級，最多到 `Font Size` |
++| Show Frame | 開啟／關閉每句外面的方框與底色 |
++| Frame Color | 方框線條顏色與透明度 |
++| Frame Thickness | 方框線條粗細，預設 2，設成 0 可隱藏線條並保留底色 |
++| Frame Padding | X 為左右內距，Y 為上下內距。數值越大，文字四周的方框空間越大 |
++| Background Color | 方框底色；Alpha 設為 0 可顯示透明底的外框 |
++
++方框會與文字一起淡入淡出，並保留在各自格子內以避免相鄰句子重疊。若想使用更大的文字與方框，可減少 **Screen Thoughts → Maximum Visible**，讓每句分配到更大的空間。固定字級的長句超出範圍時仍會以省略號呈現。
++
++Play 中改動字級、顏色、線條與內距可以即時預覽。要保留設定，請停止 Play 後再修改並儲存 Scene。不要修改執行時產生的 `Thought_01/Frame`／`Text`：它們會由這組 Inspector 設定自動更新。
++
++外觀測試可先在 `Anxiety Manager` 按 **90**，將 `Text Color` 和 `Frame Color` 設成明顯不同的顏色，再調整 `Font Size`、關閉／開啟 `Auto Size Text`、改變 `Frame Thickness` 與 `Frame Padding`，確認每句外框同步更新。將 `Background Color` 的 Alpha 設為 0 可確認只剩邊框；回到 **50** 應連同方框一起隱藏。
+ 
+ 焦慮越高，顯示目標數量越多、換句越快；焦慮固定在 51 或 90 仍會持續跳出不同句子，不必等新的 NPC 事件。下降時立即減少多餘文字，到 50 以下清空滿版效果。上方舊的 `Anxiety Threshold`／`Global Cooldown`／`Same Npc Cooldown` 仍只控制原本 NPC 附近的單則內心話，不是滿版門檻。
+ 
+@@ -53,6 +77,8 @@
+ 
+ 修改前的 Scene 與原腳本備份：`Backups/AnxietyThoughtFlood-20261207-222033-Taipei/`。`sha256-before.json` 保留原資產雜湊供確認 Scene、音效及其他既有程式沒有遭此次改寫。
+ 
++追加「每句方框與可調外觀」前的備份：`Backups/ThoughtFrames-20261207-223847-Taipei/`，包含當時的 Scene、文字顯示／連接腳本、Inspector 與本說明。此次也沒有改寫任何 Scene。
++
+ 程式變更：`GymInnerThoughts.cs` 接入高焦慮顯示與原流程的優先順序；新增 `AnxietyThoughtFloodModel.cs` 處理密度與文字輪替、`AnxietyThoughtFloodView.cs` 處理既有 Canvas 內的文字池；`GymCoreMenu.cs` 增加 Inspector 說明及 50／51／90 測試按鈕。
+ 
+ 可執行：
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFrameGraphic.cs
+@@ -0,0 +1,66 @@
++using System;
++using UnityEngine;
++using UnityEngine.UI;
++
++namespace FinalProject.Gym.Core
++{
++    [Serializable]
++    public sealed class AnxietyThoughtAppearance
++    {
++        [Tooltip("滿版內心話的文字顏色。字級在 Screen Thoughts / Font Size 設定。")]
++        public Color textColor = new Color(1f, 0.93f, 0.89f, 1f);
++        [Tooltip("開啟時，長句會縮小以放進格子；關閉時使用 Font Size 的固定字級。")]
++        public bool autoSizeText = true;
++        [Min(1f)] public float minimumFontSize = 14f;
++        [Tooltip("在每句內心話外面顯示方框。")]
++        public bool showFrame = true;
++        public Color frameColor = new Color(1f, 0.83f, 0.79f, 0.95f);
++        [Min(0f), Tooltip("方框線條粗細，單位為 Canvas 像素。")]
++        public float frameThickness = 2f;
++        [Tooltip("文字與方框之間的左右／上下內距，可改變方框大小；仍限制在原格子內以避免互相重疊。")]
++        public Vector2 framePadding = new Vector2(10f, 7f);
++        [Tooltip("方框底色。Alpha 設為 0 就是透明底，只保留外框。")]
++        public Color backgroundColor = new Color(0.08f, 0.04f, 0.07f, 0.55f);
++    }
++
++    // Draws an actual rectangular ring, rather than an outline around the glyphs.
++    // No sprites, textures, shared font material edits or extra Canvas are required.
++    public sealed class AnxietyThoughtFrameGraphic : MaskableGraphic
++    {
++        private float thickness = 2f;
++        private Color fillColor;
++
++        public void Configure(Color border, float width, Color fill)
++        {
++            color = border;
++            if (thickness != width || fillColor != fill)
++            { thickness = width; fillColor = fill; SetVerticesDirty(); }
++            raycastTarget = false;
++        }
++
++        protected override void OnPopulateMesh(VertexHelper mesh)
++        {
++            mesh.Clear();
++            Rect rect = rectTransform.rect;
++            if (rect.width <= 0f || rect.height <= 0f) return;
++            if (fillColor.a > 0f) Quad(mesh, rect.xMin, rect.yMin, rect.xMax, rect.yMax, fillColor);
++            float width = Mathf.Clamp(thickness, 0f, Mathf.Min(rect.width, rect.height) * 0.5f);
++            if (width <= 0f || color.a <= 0f) return;
++            Quad(mesh, rect.xMin, rect.yMin, rect.xMax, rect.yMin + width, color);
++            Quad(mesh, rect.xMin, rect.yMax - width, rect.xMax, rect.yMax, color);
++            Quad(mesh, rect.xMin, rect.yMin + width, rect.xMin + width, rect.yMax - width, color);
++            Quad(mesh, rect.xMax - width, rect.yMin + width, rect.xMax, rect.yMax - width, color);
++        }
++
++        private static void Quad(VertexHelper mesh, float left, float bottom, float right, float top, Color tint)
++        {
++            int start = mesh.currentVertCount;
++            mesh.AddVert(new Vector2(left, bottom), tint, Vector2.zero);
++            mesh.AddVert(new Vector2(left, top), tint, Vector2.zero);
++            mesh.AddVert(new Vector2(right, top), tint, Vector2.zero);
++            mesh.AddVert(new Vector2(right, bottom), tint, Vector2.zero);
++            mesh.AddTriangle(start, start + 1, start + 2);
++            mesh.AddTriangle(start, start + 2, start + 3);
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFrameGraphic.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 10707e5bfec44189b11da7c834bd7f9a
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 

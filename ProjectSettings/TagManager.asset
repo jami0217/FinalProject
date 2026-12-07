@@ -39,6 +39,26 @@ TagManager:
   - 
   - 
   m_SortingLayers:
+<<<<<<< Updated upstream
   - name: Default
     uniqueID: 0
     locked: 0
+=======
+  - name: Floor
+    uniqueID: 3850542161
+    locked: 0
+  - name: Wall
+    uniqueID: 2321554199
+    locked: 0
+  - name: PlayArea
+    uniqueID: 3844482355
+    locked: 0
+  - name: Foreground
+    uniqueID: 172354629
+    locked: 0
+  - name: Default
+    uniqueID: 0
+    locked: 0
+  m_RenderingLayers:
+  - Default
+>>>>>>> Stashed changes

@@ -1,0 +1,25 @@
+{
+  "request": "Rectangular frame around each screen thought with Inspector-controlled appearance",
+  "modified_files": [
+    "Assets/script/GymCore/AnxietyThoughtFloodView.cs",
+    "Assets/script/GymCore/GymInnerThoughts.cs",
+    "Assets/Editor/GymCoreMenu.cs",
+    "Docs/AnxietyThoughtFloodSetup.md"
+  ],
+  "added_files": [
+    "Assets/script/GymCore/AnxietyThoughtFrameGraphic.cs",
+    "Assets/script/GymCore/AnxietyThoughtFrameGraphic.cs.meta"
+  ],
+  "scene_files_unchanged": 38,
+  "original_assets_unchanged": 1604,
+  "compilation": {
+    "runtime": 90,
+    "editor": 7,
+    "player": 90,
+    "result": "passed"
+  },
+  "existing_density_content_layout_assertions": 25613,
+  "bundled_font_coverage": "passed, 323 CJK characters",
+  "native_unity_frame_rendering_verified": false,
+  "manual_verification": "Docs/AnxietyThoughtFloodSetup.md / 每句外面的方框、字級與顏色"
+}

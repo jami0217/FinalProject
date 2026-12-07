@@ -67,7 +67,7 @@ namespace FinalProject.Gym.NPC
             return view;
         }
 
-        public static NPCWander2D CreateNPC(Transform parent, Vector2 position, int colorIndex)
+        public static NPCWander2D CreateNPC(Transform parent, Vector2 position, int colorIndex, Sprite desireSprite = null)
         {
             GameObject root = new GameObject("GymNPC_" + (colorIndex + 1));
             root.SetActive(false);
@@ -80,7 +80,9 @@ namespace FinalProject.Gym.NPC
             CircleCollider2D collider = root.AddComponent<CircleCollider2D>();
             collider.isTrigger = true;
             collider.radius = 0.22f;
-            Sprite sprite = CreatePlaceholderSprite();
+
+            // if desireSprite is provided, use it for the NPC's visual; otherwise, create a placeholder sprite
+            Sprite sprite = desireSprite != null ? desireSprite : CreatePlaceholderSprite();
             SpriteRenderer visual = Visual(root.transform, sprite, new Vector2(0.42f, 0.62f));
             Color32[] colors = { new Color32(94, 176, 205, 255), new Color32(211, 145, 119, 255),
                 new Color32(150, 182, 129, 255), new Color32(170, 147, 201, 255), new Color32(218, 189, 111, 255) };

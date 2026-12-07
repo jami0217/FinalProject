@@ -1,0 +1,737 @@
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -3,33 +3,44 @@
+ 
+ namespace FinalProject.Gym.Core
+ {
++    [DefaultExecutionOrder(50)]
+     public sealed class GymInnerThoughts : MonoBehaviour
+     {
+         [SerializeField, Range(0f, 100f)] private float anxietyThreshold = 30f;
+         [SerializeField, Min(0f)] private float globalCooldown = 6f;
+         [SerializeField, Min(0f)] private float sameNpcCooldown = 10f;
+-        [SerializeField, TextArea(1, 3)] private string[] thoughts =
++        [SerializeField, TextArea(1, 3), Tooltip("自行填寫內心話，每個元素一句。NPC 附近的內心話與高焦慮滿版文字共用此清單；空白會略過。")]
++        private string[] thoughts =
+         {
+             "他為什麼一直看我？", "我是不是要被嘲笑了？", "他是不是覺得我做得不標準？",
+             "我會不會擋到別人？", "大家是不是都比我厲害？"
+         };
++        [SerializeField, Tooltip("超過 Start Anxiety 開始跳出；到 Full Anxiety 填滿畫面。文字使用上方 Thoughts，可自行修改。")]
++        private AnxietyThoughtFloodSettings screenThoughts = new AnxietyThoughtFloodSettings();
+         private readonly OverthinkingSession session = new OverthinkingSession();
+         private GymGameBridge bridge;
+         private ThoughtBubbleUI view;
+         private GymVeteranNPC source;
++        private AnxietyThoughtFloodView flood;
++        private bool applicationPaused;
+         public void Bind(GymGameBridge context, ThoughtBubbleUI ui)
+         {
++            if (flood != null) { flood.Hide(); Destroy(flood.gameObject); flood = null; }
+             if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
+             bridge = context; view = ui; session.ActivateStone(false);
+             if (bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view);
+         }
+         private void LateUpdate()
+         {
+-            if (bridge == null || !bridge.isActiveAndEnabled || view == null) return;
++            if (bridge == null || !bridge.isActiveAndEnabled || view == null)
++            { if (flood != null) flood.Hide(); return; }
+             if (bridge.Anxiety != null && bridge.Anxiety.HasReflection)
+-            { source = null; bridge.Anxiety.PresentReflection(this); return; }
++            { if (flood != null) flood.Hide(); source = null; bridge.Anxiety.PresentReflection(this); return; }
++            if (applicationPaused || bridge.IsModal || bridge.IsMinigameActive || !view.CanDisplay)
++            { if (flood != null) flood.Hide(); view.Hide(); source = null; return; }
++            if (ShowScreenThoughts()) return;
+             GymVeteranNPC nearest = bridge.NearestAnxietySource;
+-            if (bridge.IsModal || bridge.IsMinigameActive || nearest == null)
++            if (nearest == null)
+             { view.Hide(); source = null; return; }
+             if (view.IsVisible)
+             {
+@@ -42,15 +53,34 @@
+             if (session.TryThought(nearest.GetInstanceID(), Time.timeAsDouble, globalCooldown, sameNpcCooldown, thoughts, out string line))
+             { source = nearest; view.Show(line); }
+         }
+-        public void ResetRound() { session.Reset(); session.ActivateStone(false); source = null; if (view != null) view.Hide(); }
++        private bool ShowScreenThoughts()
++        {
++            if (screenThoughts == null || !screenThoughts.enabled || bridge.Anxiety == null || bridge.UI == null)
++            { if (flood != null) flood.Hide(); return false; }
++            // The model owns threshold/content validation; no NPC proximity is needed for high anxiety.
++            if (flood == null) flood = AnxietyThoughtFloodView.Create(bridge.UI);
++            flood.Tick(bridge.Anxiety.Value, Time.deltaTime, thoughts, screenThoughts);
++            if (!flood.IsVisible) { flood.Hide(); return false; }
++            view.Hide(); source = null;
++            flood.MaintainHeartbeat();
++            return true;
++        }
++        public void ResetRound()
++        {
++            session.Reset(); session.ActivateStone(false); source = null;
++            if (view != null) view.Hide(); if (flood != null) flood.Hide();
++        }
+         public void RestoreReflectionPresenter()
+         { if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
+         private void OnDisable()
+         {
++            if (flood != null) flood.Hide();
+             if (bridge != null && bridge.Anxiety != null) bridge.Anxiety.UnbindReflectionPresenter(this);
+             if (view != null) view.Hide(); source = null;
+         }
+         private void OnEnable()
+         { if (Application.isPlaying && bridge != null && bridge.Anxiety != null) bridge.Anxiety.BindReflectionPresenter(this, view); }
++        private void OnApplicationPause(bool value) { applicationPaused = value; if (value && flood != null) flood.Hide(); }
++        private void OnDestroy() { if (flood != null) Destroy(flood.gameObject); }
+     }
+ }
+--- a/Assets/Editor/GymCoreMenu.cs
++++ b/Assets/Editor/GymCoreMenu.cs
+@@ -20,6 +20,17 @@
+     private static bool CanCreate() => !Application.isPlaying && PrefabStageUtility.GetCurrentPrefabStage() == null;
+ }
+ 
++[CustomEditor(typeof(GymInnerThoughts))]
++public sealed class GymInnerThoughtsEditor : Editor
++{
++    public override void OnInspectorGUI()
++    {
++        DrawDefaultInspector();
++        EditorGUILayout.Space();
++        EditorGUILayout.HelpBox("內心話由你填寫：展開 Thoughts，每個元素輸入一句。高焦慮文字沿用同一份清單；空白與重複句子會略過，句子不足時會輪替重用。\nScreen Thoughts：Start Anxiety 預設 50（必須超過），Full Anxiety 預設 90，Maximum Visible 預設 30。超過門檻後不需要 NPC 在旁邊。\n對話、反思、小遊戲、暫停與結算時隱藏，避免遮住閱讀和操作。Play 中可在 GymGameManager 的 Anxiety Manager 按 50／51／70／90 驗證；文字請在停止 Play 後編輯並儲存 Scene。", MessageType.Info);
++    }
++}
++
+ [CustomEditor(typeof(AnxietyManager))]
+ public sealed class AnxietyManagerEditor : Editor
+ {
+@@ -36,7 +47,7 @@
+         EditorGUILayout.LabelField("目標震動強度", anxiety.ShakeIntensity.ToString("F2"));
+         anxiety.HoldValueForEditorTesting = EditorGUILayout.Toggle("暫時固定焦慮（測試）", anxiety.HoldValueForEditorTesting);
+         EditorGUILayout.BeginHorizontal();
+-        foreach (int value in new[] { 0, 40, 70, 100 })
++        foreach (int value in new[] { 0, 50, 51, 70, 90, 100 })
+             if (GUILayout.Button(value.ToString())) { anxiety.HoldValueForEditorTesting = true; anxiety.SetValue(value); }
+         EditorGUILayout.EndHorizontal();
+         EditorGUILayout.HelpBox("只供 Play 模式驗收。固定只暫停環境焦慮增減，反思後的漸降仍會運作。下方切換沿用現有 Scene，不修改 Build Settings 或器材入口。", MessageType.Info);
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFloodModel.cs
+@@ -0,0 +1,193 @@
++using System;
++using System.Collections.Generic;
++
++namespace FinalProject.Gym.Core
++{
++    [Serializable]
++    public sealed class AnxietyThoughtFloodSettings
++    {
++        public bool enabled = true;
++        public float startAnxiety = 50f;
++        public float fullAnxiety = 90f;
++        public int maximumVisible = 30;
++        public float slowInterval = 1.2f;
++        public float fastInterval = 0.12f;
++        public float lifetime = 7f;
++        public float fontSize = 28f;
++    }
++
++    public readonly struct AnxietyThoughtCell
++    {
++        public readonly float MinX, MinY, MaxX, MaxY;
++        public AnxietyThoughtCell(float minX, float minY, float maxX, float maxY)
++        { MinX = minX; MinY = minY; MaxX = maxX; MaxY = maxY; }
++    }
++
++    public static class AnxietyThoughtFloodLayout
++    {
++        // Complete normalized rows, including a shorter last row: no overlap or empty corner at 90.
++        public static AnxietyThoughtCell Cell(int index, int count, float width, float height)
++        {
++            if (count < 1 || index < 0 || index >= count) throw new ArgumentOutOfRangeException(nameof(index));
++            float aspect = Math.Max(0.25f, Math.Max(1f, width) / Math.Max(1f, height));
++            int columns = Math.Max(1, Math.Min(count, (int)Math.Floor(Math.Sqrt(count * aspect / 1.5f) + 0.5)));
++            int rows = (count + columns - 1) / columns;
++            int row = index / columns, column = index % columns;
++            int rowColumns = Math.Min(columns, count - row * columns);
++            return new AnxietyThoughtCell((float)column / rowColumns, 1f - (float)(row + 1) / rows,
++                (float)(column + 1) / rowColumns, 1f - (float)row / rows);
++        }
++    }
++
++    // No NPC, dialogue, anxiety mutations or Unity objects: presentation only.
++    public sealed class AnxietyThoughtFloodModel
++    {
++        public sealed class Slot
++        {
++            public string Text { get; internal set; }
++            public float Age { get; internal set; }
++            public float Duration { get; internal set; }
++            public int Revision { get; internal set; }
++            public bool Visible => Text != null;
++        }
++
++        private readonly Random random;
++        private readonly List<Slot> slots = new List<Slot>();
++        private readonly List<string> lines = new List<string>();
++        private readonly List<int> bag = new List<int>();
++        private string[] suppliedLines = Array.Empty<string>();
++        private int bagPosition, revision;
++        private float untilSpawn;
++        private string lastLine;
++
++        public AnxietyThoughtFloodModel(int? seed = null)
++        { random = seed.HasValue ? new Random(seed.Value) : new Random(); }
++        public IReadOnlyList<Slot> Slots => slots;
++        public int ActiveCount { get; private set; }
++        public int TargetCount { get; private set; }
++        public int UniqueLineCount => lines.Count;
++        public float Intensity { get; private set; }
++        public float SpawnInterval { get; private set; }
++
++        public void Tick(float anxiety, float deltaTime, string[] content, AnxietyThoughtFloodSettings settings, bool suspended = false)
++        {
++            SynchronizeLines(content);
++            int capacity = Math.Max(1, Math.Min(60, settings.maximumVisible));
++            if (capacity != slots.Count)
++            {
++                Clear(); slots.Clear();
++                for (int i = 0; i < capacity; i++) slots.Add(new Slot());
++            }
++            float start = Clamp(Finite(settings.startAnxiety, 50f), 0f, 99f);
++            float full = Clamp(Finite(settings.fullAnxiety, 90f), start + 1f, 100f);
++            if (!settings.enabled || suspended || lines.Count == 0 || !IsFinite(anxiety) || anxiety <= start)
++            { Clear(); return; }
++
++            Intensity = Clamp((anxiety - start) / (full - start), 0f, 1f);
++            TargetCount = 1 + (int)Math.Floor(Intensity * (capacity - 1));
++            float slow = Math.Max(0.05f, Finite(settings.slowInterval, 1.2f));
++            float fast = Clamp(Finite(settings.fastInterval, 0.12f), 0.05f, slow);
++            SpawnInterval = slow + (fast - slow) * Intensity;
++            float lifetime = Math.Max(1f, Finite(settings.lifetime, 7f));
++            float delta = Clamp(Finite(deltaTime, 0f), 0f, 1f);
++
++            // A decreasing value also clears excess thoughts; they never remain stuck at full density.
++            while (ActiveCount > TargetCount)
++            {
++                Slot oldest = null;
++                foreach (Slot slot in slots)
++                    if (slot.Visible && (oldest == null || slot.Age > oldest.Age)) oldest = slot;
++                oldest.Text = null; ActiveCount--;
++            }
++            foreach (Slot slot in slots)
++            {
++                if (!slot.Visible) continue;
++                slot.Age += delta;
++                if (slot.Age >= slot.Duration) Reveal(slot, lifetime);
++            }
++
++            untilSpawn = Math.Min(untilSpawn, SpawnInterval) - delta;
++            // At 90 (or a configured full threshold), fill every slot without a catch-up delay.
++            if (Intensity >= 1f && ActiveCount < TargetCount)
++            {
++                while (ActiveCount < TargetCount) Spawn(lifetime);
++                untilSpawn = SpawnInterval;
++            }
++            while (untilSpawn <= 0f)
++            {
++                if (ActiveCount >= TargetCount)
++                {
++                    Slot oldest = null;
++                    foreach (Slot slot in slots)
++                        if (slot.Visible && (oldest == null || slot.Age > oldest.Age)) oldest = slot;
++                    oldest.Text = null; ActiveCount--;
++                }
++                Spawn(lifetime);
++                untilSpawn += SpawnInterval;
++            }
++        }
++
++        public void Clear()
++        {
++            foreach (Slot slot in slots) { slot.Text = null; slot.Age = 0f; }
++            ActiveCount = TargetCount = 0; Intensity = 0f; untilSpawn = 0f;
++        }
++
++        private void Spawn(float lifetime)
++        {
++            int freeIndex = random.Next(slots.Count - ActiveCount);
++            foreach (Slot slot in slots)
++            {
++                if (slot.Visible || freeIndex-- != 0) continue;
++                Reveal(slot, lifetime); ActiveCount++; return;
++            }
++        }
++
++        private void Reveal(Slot slot, float lifetime)
++        {
++            string previous = slot.Text;
++            if (bagPosition >= bag.Count) Shuffle();
++            // Avoid repeating either the previous popup or the same slot when alternatives exist.
++            for (int i = bagPosition; i < bag.Count; i++)
++            {
++                string candidate = lines[bag[i]];
++                if (lines.Count > 1 && (candidate == lastLine || candidate == previous)) continue;
++                int swap = bag[bagPosition]; bag[bagPosition] = bag[i]; bag[i] = swap; break;
++            }
++            slot.Text = lastLine = lines[bag[bagPosition++]];
++            slot.Age = 0f;
++            // Stagger renewal even when all thirty thoughts appear in the same frame at 90.
++            slot.Duration = lifetime * (0.8f + (float)random.NextDouble() * 0.4f);
++            slot.Revision = ++revision;
++        }
++
++        private void SynchronizeLines(string[] content)
++        {
++            int count = content == null ? 0 : content.Length;
++            bool changed = count != suppliedLines.Length;
++            for (int i = 0; !changed && i < count; i++) changed = content[i] != suppliedLines[i];
++            if (!changed) return;
++            suppliedLines = content == null ? Array.Empty<string>() : (string[])content.Clone();
++            lines.Clear();
++            var seen = new HashSet<string>(StringComparer.Ordinal);
++            foreach (string value in suppliedLines)
++            {
++                if (string.IsNullOrWhiteSpace(value)) continue;
++                string line = value.Trim();
++                if (seen.Add(line)) lines.Add(line);
++            }
++            bag.Clear(); bagPosition = 0; lastLine = null; Clear();
++        }
++        private void Shuffle()
++        {
++            bag.Clear();
++            for (int i = 0; i < lines.Count; i++) bag.Add(i);
++            for (int i = bag.Count - 1; i > 0; i--)
++            { int j = random.Next(i + 1); int swap = bag[i]; bag[i] = bag[j]; bag[j] = swap; }
++            bagPosition = 0;
++        }
++        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
++        private static float Finite(float value, float fallback) => IsFinite(value) ? value : fallback;
++        private static float Clamp(float value, float min, float max) => Math.Max(min, Math.Min(max, value));
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFloodModel.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 3c1be36319434c949efb8841d085b251
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFloodView.cs
+@@ -0,0 +1,123 @@
++using System.Collections.Generic;
++using TMPro;
++using UnityEngine;
++
++namespace FinalProject.Gym.Core
++{
++    // A pooled text layer on the existing GymCoreCanvas. Never creates a Canvas or input handler.
++    [DisallowMultipleComponent]
++    public sealed class AnxietyThoughtFloodView : MonoBehaviour
++    {
++        private readonly AnxietyThoughtFloodModel model = new AnxietyThoughtFloodModel();
++        private readonly List<TextMeshProUGUI> labels = new List<TextMeshProUGUI>();
++        private readonly List<int> revisions = new List<int>();
++        private RectTransform root;
++        private CanvasGroup group;
++        private TMP_FontAsset font;
++        private Vector2 lastSize;
++        private int lastCapacity;
++        private GymAudioManager audioOwner;
++        public bool IsVisible => isActiveAndEnabled && model.ActiveCount > 0;
++
++        public static AnxietyThoughtFloodView Create(GymCoreUI ui)
++        {
++            var obj = new GameObject("AnxietyThoughtFlood", typeof(RectTransform), typeof(CanvasGroup));
++            obj.hideFlags = HideFlags.DontSave;
++            obj.layer = ui.gameObject.layer;
++            RectTransform rect = (RectTransform)obj.transform;
++            rect.SetParent(ui.transform, false);
++            rect.SetAsFirstSibling(); // Keep the anxiety HUD and E/Q invitation controls above the thoughts.
++            rect.anchorMin = new Vector2(0.015f, 0.02f);
++            rect.anchorMax = new Vector2(0.985f, 0.98f);
++            rect.offsetMin = rect.offsetMax = Vector2.zero;
++            var view = obj.AddComponent<AnxietyThoughtFloodView>();
++            view.root = rect;
++            view.group = obj.GetComponent<CanvasGroup>();
++            view.group.interactable = view.group.blocksRaycasts = false;
++            view.font = ChineseFontProvider.Resolve(ui.chineseFont);
++            view.Hide();
++            return view;
++        }
++
++        public void Tick(float anxiety, float deltaTime, string[] thoughts, AnxietyThoughtFloodSettings settings)
++        {
++            model.Tick(anxiety, deltaTime, thoughts, settings);
++            EnsurePool();
++            if (lastCapacity != model.Slots.Count || lastSize != root.rect.size) Layout();
++            float fontSize = float.IsNaN(settings.fontSize) || float.IsInfinity(settings.fontSize)
++                ? 28f : Mathf.Clamp(settings.fontSize, 14f, 60f);
++            for (int i = 0; i < labels.Count; i++)
++            {
++                TextMeshProUGUI label = labels[i];
++                bool visible = i < model.Slots.Count && model.Slots[i].Visible;
++                if (label.gameObject.activeSelf != visible) label.gameObject.SetActive(visible);
++                if (!visible) continue;
++                AnxietyThoughtFloodModel.Slot slot = model.Slots[i];
++                if (revisions[i] != slot.Revision) { label.text = slot.Text; revisions[i] = slot.Revision; }
++                label.fontSizeMax = fontSize * (0.9f + i % 5 * 0.05f);
++                label.fontSizeMin = Mathf.Min(14f, label.fontSizeMax);
++                float fade = Mathf.Min(Mathf.Clamp01(slot.Age / 0.15f), Mathf.Clamp01((slot.Duration - slot.Age) / 0.3f));
++                label.color = new Color(1f, 0.93f, 0.89f, Mathf.Lerp(0.65f, 1f, model.Intensity) * fade);
++            }
++            group.alpha = model.ActiveCount > 0 ? 1f : 0f;
++        }
++
++        public void MaintainHeartbeat()
++        {
++            GymAudioManager current = GymAudioManager.Instance;
++            if (!IsVisible || current == null || !current.IsReady) return;
++            if (audioOwner != current)
++            {
++                ReleaseHeartbeat(); audioOwner = current; audioOwner.PlayHeartbeat(this);
++            }
++            else if (audioOwner.HeartbeatSource != null && !audioOwner.HeartbeatSource.isPlaying)
++                audioOwner.PlayHeartbeat(this); // Let each clip finish; never restart on every word popup.
++        }
++
++        public void Hide()
++        {
++            model.Clear();
++            foreach (TextMeshProUGUI label in labels) if (label != null) label.gameObject.SetActive(false);
++            if (group != null) group.alpha = 0f;
++            ReleaseHeartbeat();
++        }
++        private void ReleaseHeartbeat()
++        { if (audioOwner != null) audioOwner.StopHeartbeat(this); audioOwner = null; }
++        private void OnDisable() { Hide(); }
++
++        private void EnsurePool()
++        {
++            while (labels.Count < model.Slots.Count)
++            {
++                var obj = new GameObject("Thought_" + (labels.Count + 1).ToString("00"), typeof(RectTransform));
++                obj.layer = gameObject.layer;
++                obj.transform.SetParent(transform, false);
++                TextMeshProUGUI label = obj.AddComponent<TextMeshProUGUI>();
++                if (font != null) { label.font = font; label.fontSharedMaterial = font.material; }
++                label.richText = false;
++                label.raycastTarget = false;
++                label.alignment = TextAlignmentOptions.Center;
++                label.textWrappingMode = TextWrappingModes.Normal;
++                label.enableAutoSizing = true;
++                label.overflowMode = TextOverflowModes.Ellipsis;
++                label.margin = new Vector4(4f, 3f, 4f, 3f);
++                label.outlineColor = new Color32(32, 15, 20, 230);
++                label.outlineWidth = 0.16f;
++                labels.Add(label); revisions.Add(-1);
++                obj.SetActive(false);
++            }
++        }
++        private void Layout()
++        {
++            lastSize = root.rect.size; lastCapacity = model.Slots.Count;
++            for (int i = 0; i < lastCapacity; i++)
++            {
++                AnxietyThoughtCell cell = AnxietyThoughtFloodLayout.Cell(i, lastCapacity, lastSize.x, lastSize.y);
++                RectTransform rect = labels[i].rectTransform;
++                rect.anchorMin = new Vector2(cell.MinX, cell.MinY);
++                rect.anchorMax = new Vector2(cell.MaxX, cell.MaxY);
++                rect.offsetMin = new Vector2(5f, 4f); rect.offsetMax = new Vector2(-5f, -4f);
++            }
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AnxietyThoughtFloodView.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 4e4527dbe0fd468f8b341fd99738a65c
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Tests/AnxietyThoughtFloodTests.cs
+@@ -0,0 +1,164 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using FinalProject.Gym.Core;
++
++public static class AnxietyThoughtFloodTests
++{
++    private static int checks;
++    private static readonly string[] Lines = Enumerable.Range(1, 40).Select(i => "自填內容 " + i).ToArray();
++    public static int Main()
++    {
++        try
++        {
++            BoundariesAndDensity();
++            ContinuousPopupsAndContent();
++            SuspensionAndRecovery();
++            SafeConfigurationAndPool();
++            LayoutCoverage();
++            Console.WriteLine($"PASS: {checks} assertions for anxiety thought thresholds, ongoing popups, authored content, suspension, pooling and screen coverage.");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++
++    private static void BoundariesAndDensity()
++    {
++        var settings = new AnxietyThoughtFloodSettings();
++        var model = new AnxietyThoughtFloodModel(17);
++        foreach (float value in new[] { 0f, 49f, 50f })
++        { model.Tick(value, 0f, Lines, settings); Check(model.ActiveCount == 0, "At or below 50, the flood stays hidden"); }
++        model.Tick(50.01f, 0f, Lines, settings);
++        Check(model.ActiveCount == 1, "Crossing 50 immediately reveals the first authored thought");
++        float previousInterval = model.SpawnInterval;
++        int previousTarget = 0;
++        for (int value = 51; value <= 90; value++)
++        {
++            model.Tick(value, 0f, Lines, settings);
++            Check(model.TargetCount >= previousTarget, "Rising anxiety never lowers target density");
++            Check(model.SpawnInterval <= previousInterval, "Rising anxiety never slows the popup rate");
++            if (value < 90) Check(model.TargetCount < settings.maximumVisible, "Full density is reserved for 90");
++            previousTarget = model.TargetCount; previousInterval = model.SpawnInterval;
++        }
++        Check(model.ActiveCount == 30, "90 fills all thirty screen cells without waiting for a spawn backlog");
++        Check(model.Slots.Where(s => s.Visible).Select(s => s.Text).Distinct().Count() == 30,
++            "Enough authored lines populate the first full screen with distinct text");
++        model.Tick(100f, 0f, Lines, settings);
++        Check(model.ActiveCount == 30, "Values above 90 retain the bounded full-screen count");
++        model.Tick(70f, 0f, Lines, settings);
++        Check(model.ActiveCount == 15 && model.TargetCount == 15, "Falling anxiety reduces visual density immediately");
++        model.Tick(50f, 0f, Lines, settings);
++        Check(model.ActiveCount == 0, "Dropping to 50 clears every flood thought");
++
++        var gradual = new AnxietyThoughtFloodModel(5);
++        gradual.Tick(70f, 0f, Lines, settings);
++        Check(gradual.ActiveCount == 1 && gradual.TargetCount == 15, "Anxiety 70 gradually builds density instead of dumping fifteen words at once");
++        for (int i = 0; i < 600; i++) gradual.Tick(70f, 1f / 60f, Lines, settings);
++        Check(gradual.ActiveCount == 15, "The middle range reaches its requested density over time");
++    }
++
++    private static void ContinuousPopupsAndContent()
++    {
++        var settings = new AnxietyThoughtFloodSettings();
++        var model = new AnxietyThoughtFloodModel(9);
++        string[] content = { null, "", "  ", " 自填甲 ", "自填甲", "自填乙", "自填丙" };
++        model.Tick(51f, 0f, content, settings);
++        Check(model.UniqueLineCount == 3, "Nulls, whitespace and duplicate sentences do not consume choices");
++        string previous = model.Slots.First(s => s.Visible).Text;
++        int changes = 0;
++        for (int i = 0; i < 1800; i++)
++        {
++            model.Tick(51f, 1f / 60f, content, settings);
++            var active = model.Slots.Where(s => s.Visible).ToArray();
++            Check(active.Length == 1, "Continuous low-intensity popups never accumulate beyond the target");
++            Check(new[] { "自填甲", "自填乙", "自填丙" }.Contains(active[0].Text), "Only trimmed user-authored content appears");
++            if (active[0].Text != previous) { changes++; previous = active[0].Text; }
++        }
++        Check(changes >= 20, "Different thoughts continue popping even while anxiety stays at 51");
++        model.Tick(90f, 0f, content, settings);
++        Check(model.ActiveCount == 30, "A short list cycles to fill the screen instead of requiring thirty authored lines");
++        int revision = model.Slots.Sum(s => s.Revision);
++        for (int i = 0; i < 120; i++) model.Tick(90f, 1f / 60f, content, settings);
++        Check(model.ActiveCount == 30 && model.Slots.Sum(s => s.Revision) > revision, "A full screen keeps renewing its thoughts");
++        content[3] = "新的自填內容";
++        model.Tick(90f, 0f, content, settings);
++        Check(model.Slots.Any(s => s.Text == "新的自填內容"), "Editing a string in the same Inspector array refreshes the content");
++        model.Tick(90f, 0f, new[] { "", "   ", (string)null }, settings);
++        Check(model.ActiveCount == 0 && model.UniqueLineCount == 0, "An empty list clears stale text and never invents fallback thoughts");
++        model.Tick(90f, 0f, new[] { "唯一自填句" }, settings);
++        Check(model.ActiveCount == 30 && model.Slots.All(s => s.Text == "唯一自填句"), "One authored sentence remains a valid, safe configuration");
++    }
++
++    private static void SuspensionAndRecovery()
++    {
++        var model = new AnxietyThoughtFloodModel(22);
++        var settings = new AnxietyThoughtFloodSettings();
++        model.Tick(90f, 0f, Lines, settings);
++        model.Tick(90f, 60f, Lines, settings, suspended: true);
++        Check(model.ActiveCount == 0, "A dialogue, reflection or pause clears the overlay");
++        model.Tick(70f, 0f, Lines, settings);
++        Check(model.ActiveCount == 1, "Resuming has no queued popup burst from the suspended time");
++        settings.enabled = false;
++        model.Tick(90f, 1f, Lines, settings);
++        Check(model.ActiveCount == 0, "The Inspector enable switch clears the overlay");
++        settings.enabled = true;
++        model.Tick(90f, 0f, Lines, settings);
++        model.Clear();
++        Check(model.ActiveCount == 0 && model.Slots.All(s => !s.Visible), "Round reset releases all visible slots");
++    }
++
++    private static void SafeConfigurationAndPool()
++    {
++        var settings = new AnxietyThoughtFloodSettings();
++        var model = new AnxietyThoughtFloodModel(7);
++        model.Tick(90f, 0f, Lines, settings);
++        var slotObjects = model.Slots.ToArray();
++        for (int frame = 0; frame < 10000; frame++)
++        {
++            model.Tick(90f, 1f / 60f, Lines, settings);
++            Check(model.ActiveCount == 30 && model.Slots.Count == 30, "Long sessions do not leak additional screen thoughts");
++        }
++        Check(model.Slots.SequenceEqual(slotObjects), "Popup renewal reuses the same slot objects");
++        foreach (float value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
++        { model.Tick(value, 0f, Lines, settings); Check(model.ActiveCount == 0, "Non-finite anxiety cannot poison the renderer"); }
++        settings.maximumVisible = int.MaxValue;
++        settings.startAnxiety = float.NaN; settings.fullAnxiety = float.NegativeInfinity;
++        settings.slowInterval = -1f; settings.fastInterval = float.NaN; settings.lifetime = 0f;
++        model.Tick(90f, float.PositiveInfinity, Lines, settings);
++        Check(model.ActiveCount == 60 && model.SpawnInterval >= 0.05f, "Invalid Inspector values normalize to finite bounded rendering");
++        settings.maximumVisible = 1;
++        model.Tick(90f, 10000f, Lines, settings);
++        Check(model.ActiveCount == 1 && model.Slots.Count == 1, "Shrinking the configured capacity removes excess slots safely");
++        settings.startAnxiety = 1000f; settings.fullAnxiety = -10f;
++        model.Tick(99f, 0f, Lines, settings);
++        Check(model.ActiveCount == 0, "Reversed thresholds remain strictly ordered");
++        model.Tick(100f, 0f, Lines, settings);
++        Check(model.ActiveCount == 1, "Clamped high thresholds still have a reachable full state");
++    }
++
++    private static void LayoutCoverage()
++    {
++        foreach (var size in new[] { (1280f, 720f), (1920f, 1080f), (2560f, 1080f), (720f, 1280f) })
++        foreach (int count in new[] { 1, 5, 17, 30, 31, 60 })
++        {
++            float area = 0f;
++            for (int i = 0; i < count; i++)
++            {
++                var cell = AnxietyThoughtFloodLayout.Cell(i, count, size.Item1, size.Item2);
++                Check(cell.MinX >= 0f && cell.MinY >= 0f && cell.MaxX <= 1f && cell.MaxY <= 1f,
++                    "Every thought stays inside the screen on landscape and portrait displays");
++                area += (cell.MaxX - cell.MinX) * (cell.MaxY - cell.MinY);
++                for (int j = i + 1; j < count; j++)
++                {
++                    var other = AnxietyThoughtFloodLayout.Cell(j, count, size.Item1, size.Item2);
++                    bool overlaps = cell.MinX < other.MaxX - 0.0001f && cell.MaxX > other.MinX + 0.0001f
++                        && cell.MinY < other.MaxY - 0.0001f && cell.MaxY > other.MinY + 0.0001f;
++                    Check(!overlaps, "Screen thought cells never overlap each other");
++                }
++            }
++            Check(Math.Abs(area - 1f) < 0.0001f, "The full state covers every screen region, including incomplete last rows");
++        }
++    }
++    private static void Check(bool condition, string message)
++    { checks++; if (!condition) throw new Exception(message); }
++}
+--- /dev/null
++++ b/Tests/run_anxiety_thought_flood_tests.py
+@@ -0,0 +1,26 @@
++"""Run pure C# threshold/content/layout checks. Does not simulate native Unity rendering."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents")
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="anxiety-thought-flood-tests-"))
++assembly = output / "AnxietyThoughtFloodTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / path) for path in [
++    "Assets/script/GymCore/AnxietyThoughtFloodModel.cs", "Tests/AnxietyThoughtFloodTests.cs"]]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "AnxietyThoughtFloodTests.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
++    "tfm": "net6.0", "framework": {"name": "Microsoft.NETCore.App", "version": runtime.name}}}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)
+--- /dev/null
++++ b/Docs/AnxietyThoughtFloodSetup.md
+@@ -0,0 +1,72 @@
++# 高焦慮滿版內心話
++
++已沿用 `gym` Scene 的 `GymAnxietyCore` → `Gym Inner Thoughts (Script)`，以及現有 `GymCoreCanvas`。不用建立或掛載另一個 Canvas、NPC 或對話管理器。此次沒有修改 Scene、NPC／器材設定、玩家控制、對話資料或音樂管理器。
++
++## 自行填寫內容
++
++1. 停止 Play，開啟 `Assets/Scenes/gym.unity`。
++2. Hierarchy 選取 `GymAnxietyCore`，Inspector 找到 **Gym Inner Thoughts (Script)**。
++3. 展開 **Thoughts**，調整清單大小，每個 Element 輸入一句內心話。可以直接覆寫目前保留的舊句子，或用 `+` 增加句子。內容完全來自這份清單。
++4. 每句以短句為佳。文字會自動換行與縮小，過長仍超出格子時顯示省略號；`<...>` 視為一般文字，不解析富文字標籤。
++5. 儲存 Scene。Play 中可預覽修改，但停止 Play 後通常會還原，正式內容請在停止 Play 時編輯。
++
++清單內的空白與重複句子會略過。若有效句子少於畫面格子數，會隨機洗牌輪替重用；若想在滿版時看到更多不同句子，可自行填寫至少 30 句。清空清單就不顯示這項效果，也不會自動補上新的預設句子。
++
++這份 `Thoughts` 同時供原本「NPC 附近的內心話」使用。對話完成的反思內容仍由 `Gym Game Bridge` 的 `Reflection Settings` 管理，保留既有先顯示反思、再逐漸降低焦慮的流程。
++
++## Screen Thoughts 設定
++
++在同一個 **Gym Inner Thoughts** 展開 **Screen Thoughts**：
++
++| 欄位 | 預設 | 功能 |
++| --- | --- | --- |
++| Enabled | 開啟 | 啟用高焦慮滿版文字 |
++| Start Anxiety | 50 | **必須大於**此值才開始；剛超過時出現少量文字 |
++| Full Anxiety | 90 | 到達此值立即補滿全部格子，90～100 保持滿版且持續換句 |
++| Maximum Visible | 30 | 滿版時的文字數，程式限制最多 60 個 |
++| Slow Interval | 1.2 | 剛超過門檻時的跳字間隔，單位秒 |
++| Fast Interval | 0.12 | 接近滿版時的跳字間隔，單位秒 |
++| Lifetime | 7 | 單句最長停留時間的基準，實際略為錯開；也會依跳字間隔提早換句 |
++| Font Size | 28 | 字級基準，依格子自動縮放 |
++
++焦慮越高，顯示目標數量越多、換句越快；焦慮固定在 51 或 90 仍會持續跳出不同句子，不必等新的 NPC 事件。下降時立即減少多餘文字，到 50 以下清空滿版效果。上方舊的 `Anxiety Threshold`／`Global Cooldown`／`Same Npc Cooldown` 仍只控制原本 NPC 附近的單則內心話，不是滿版門檻。
++
++執行時在 `GymAnxietyCore/GymCoreCanvas` 自動建立一個 `AnxietyThoughtFlood` 文字層，重複使用文字格子，按螢幕比例分散排列；文字彼此不重疊，HUD 和 E/Q 選擇保持在上層，文字不攔截滑鼠。停止 Play 不會把此執行時物件寫回 Scene。
++
++進入對話、反思（含降焦慮階段）、器材小遊戲、暫停及結算時會隱藏滿版文字，返回主場景正常遊玩後依當下焦慮重新顯示。此效果本身不增減焦慮、不影響器材計分或 NPC FSM。
++
++有文字顯示時沿用既有 `GymAudioManager` 的 `heartbeats.mp3` 與 BGM 降音量方法，音檔自然播完後才重播，不會每跳一句就重新從頭播放；隱藏時釋放這個音量需求，其他對話／焦慮上升的降音量需求繼續由原管理器處理。
++
++## Unity Play 驗證
++
++1. 先填入幾句自己的 `Thoughts`，按 Play。
++2. 找到執行時的 `GymGameManager`（可能在 `DontDestroyOnLoad` 底下），選取 **Anxiety Manager (Script)**。
++3. 按 **50**：不顯示滿版文字。原本 NPC 偵測時的單則內心話仍可能出現。
++4. 按 **51**：立即出現少量文字，持續輪替。這些按鈕會自動勾選「暫時固定焦慮（測試）」，方便觀察，不會立刻被環境回復蓋掉。
++5. 按 **70**：稍等數秒，文字逐漸變多、換句變快。
++6. 按 **90**：畫面各區域立即出現文字，保持滿版並繼續更新；聽心跳並確認 BGM 變小。
++7. 由 **90 → 70 → 50**：數量應依序減少並清空。確認 BGM 會在其他降音量原因也結束後回復。
++8. 再設 90，完成一項器材後讓 NPC 靠近，按 E 進入既有 `DialogueScene`：滿版文字應隱藏；NPC／玩家回覆沿用正常逐字音效；反思先顯示，再降低焦慮。返回 gym 後依降低的焦慮量顯示相應密度。
++9. 開啟既有小遊戲、暫停或完成所有器材，確認滿版文字隱藏。返回一般遊玩時再恢復。結束測試可取消「暫時固定焦慮（測試）」；停止 Play 後正常測試值不會儲存到 Scene。
++
++## 備份與程式驗證
++
++修改前的 Scene 與原腳本備份：`Backups/AnxietyThoughtFlood-20261207-222033-Taipei/`。`sha256-before.json` 保留原資產雜湊供確認 Scene、音效及其他既有程式沒有遭此次改寫。
++
++程式變更：`GymInnerThoughts.cs` 接入高焦慮顯示與原流程的優先順序；新增 `AnxietyThoughtFloodModel.cs` 處理密度與文字輪替、`AnxietyThoughtFloodView.cs` 處理既有 Canvas 內的文字池；`GymCoreMenu.cs` 增加 Inspector 說明及 50／51／90 測試按鈕。
++
++可執行：
++
++```sh
++python3 Tests/run_anxiety_thought_flood_tests.py
++python3 Tests/run_gym_audio_tests.py
++python3 Tests/run_anxiety_phase2_tests.py
++python3 Tests/run_visual_novel_tests.py
++python3 Tests/compile_unity_scripts.py
++```
++
++測試涵蓋門檻、密度、持續輪替、自填內容、空清單、暫停／恢復、長時間數量上限，以及多種螢幕比例下的格子分布。編譯使用本機 Unity 參考組件。這些自動檢查不代表已在 Unity Game View 目視或實際聆聽驗收；畫面與聲音請依上方 Play 步驟確認。
++
++本次驗證：新增功能測試 25,613 項、音效流程 107 項、反思流程 584 項、視覺小說流程 1,737 項通過；Runtime／Editor／Player 三種編譯通過。與備份雜湊比對後，38 個既有 Scene 均未改變。
++
++額外執行舊的 `audit_gym_audio_scene.py` 時，全專案檢查因本來就存在的 `Assets/Scenes/gym origin.unity` 副本也含音樂管理器而未通過；這是「所有保存場景合計只能有一個管理器」的靜態限制，不能據此判定執行時有重複實例。該副本不在目前啟用的全域 Build Settings 內。限定目前啟用的 `gym`、`DialogueScene` 和所有 Prefab 後，音效接線檢查通過。本次保留這份副本，沒有更改原檢查工具或任何音樂設定。
