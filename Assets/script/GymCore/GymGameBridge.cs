@@ -51,8 +51,11 @@ namespace FinalProject.Gym.Core
         public bool IsDialogueOpen => (Dialogue != null && Dialogue.IsDialogueOpen)
             || (VisualNovelDialogueCoordinator.Current != null && VisualNovelDialogueCoordinator.Current.OwnsContext(this));
         public bool IsPaused => paused || Time.timeScale <= 0f;
-        public bool IsModal => IsPaused || IsDialogueOpen || (Progress != null && Progress.AllCompleted);
-        public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen;
+        public bool IsTransforming => AdamGrowthSession.ExistingOn(Game)?.IsPresenting == true;
+        public bool HasPendingTransformation => AdamGrowthSession.ExistingOn(Game)?.ShouldDelayVictory == true;
+        public bool IsModal => IsPaused || IsDialogueOpen || IsTransforming || (Progress != null && Progress.AllCompleted);
+        public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen
+            && !HasPendingTransformation;
         public bool ShouldFreezeVeterans => IsModal || (freezeVeteransDuringMinigames && IsMinigameActive);
         public GymVeteranNPC NearestAnxietySource => Nearest(false);
         public GymVeteranNPC NearestWaitingVeteran => Nearest(true);
@@ -205,7 +208,8 @@ namespace FinalProject.Gym.Core
         public bool TryReserveEncounter(GymVeteranNPC requester)
         {
             // Minigames never start new visits even when movement freezing is disabled.
-            if (requester == null || IsModal || IsMinigameActive || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
+            if (requester == null || IsModal || IsMinigameActive || HasPendingTransformation
+                || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
             GymVeteranNPC nearest = requester;
             foreach (GymVeteranNPC other in veterans)
                 if (other != null && other != requester && other.CanDiscoverPlayer

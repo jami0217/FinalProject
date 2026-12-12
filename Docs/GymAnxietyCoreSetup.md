@@ -281,3 +281,15 @@ python3 Tests/run_overthinking_tests.py
 - OverthinkingManager：加入有擁有者的抑制接口，避免兩套內心話疊加，解除時不覆寫其他系統的開關。
 
 仍待後續：Bike／LegPress 的專屬真實小遊戲、jami 跑步機與主健身流程的成功／返回銜接、各遊戲讀取焦慮後的獨特難度、可選魚眼。這次只完成共通核心與可測試接口，不偽稱已完成五種新玩法。
+
+## 15. 自行設定結局文字（新增 Inspector 編輯入口）
+
+1. 停止 Play，開啟 `Assets/Scenes/gym.unity`。
+2. Hierarchy 選取 `GymAnxietyCore/GymCoreCanvas`。
+3. 在 **Gym Core UI (Script)** 最上方的 **結局文字（自行填寫）**，編輯 **結局標題**、**結局內容**、**重新開始按鈕文字**。內文可直接按 Enter 換行，亦可清空。
+4. 儲存 Scene。這些欄位直接修改既有的 `VictoryPanel/Title`、`VictoryPanel/Message`、`VictoryPanel/RestartButton/Label`，沒有另一份字串設定覆蓋內容，也不必執行建立核心或 UI 的工具。
+5. Play 後，使用既有 `GymGameManager → Gym Progress Manager` 的模擬完成按鈕完成五項不同器材，等待反思與尚未播放的變身結束，再確認結局顯示自己填寫的文字，重新開始按鈕仍正常。
+
+也可直接選取上述三個子物件，在 TextMeshPro 的 **Text Input** 修改同一份內容。Play 中的修改只供預覽，停止後通常會還原；正式內容請在停止 Play 時編輯並儲存。
+
+此功能只新增 `Assets/Editor/GymCoreUIEditor.cs` 的 Inspector 編輯入口，沒有修改五項完成判定、變身、反思、NPC、音樂或重新開始流程。新增入口前的 Scene 與本說明已備份至 `Backups/EndingTextEditor-…-Taipei/`。

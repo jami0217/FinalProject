@@ -4,7 +4,7 @@ using UnityEngine;
 namespace FinalProject.Gym.Core
 {
     [DefaultExecutionOrder(50)]
-    public sealed class GymInnerThoughts : MonoBehaviour
+    public sealed class GymInnerThoughts : MonoBehaviour, IAnxietyReflectionPresenter
     {
         [SerializeField, Range(0f, 100f)] private float anxietyThreshold = 30f;
         [SerializeField, Min(0f)] private float globalCooldown = 6f;
@@ -25,6 +25,9 @@ namespace FinalProject.Gym.Core
         private GymVeteranNPC source;
         private AnxietyThoughtFloodView flood;
         private bool applicationPaused;
+        // Finishing the last station must not pause a reflection that the queued growth effect waits for.
+        public bool AllowModalReflection => bridge != null
+            && AdamGrowthSession.ExistingOn(bridge.Game)?.AllowReflectionBeforeVictory == true;
         public void Bind(GymGameBridge context, ThoughtBubbleUI ui)
         {
             if (flood != null) { flood.Hide(); Destroy(flood.gameObject); flood = null; }

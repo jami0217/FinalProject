@@ -1,0 +1,90 @@
+--- a/Docs/GymAnxietyCoreSetup.md
++++ b/Docs/GymAnxietyCoreSetup.md
+@@ -281,3 +281,15 @@
+ - OverthinkingManager：加入有擁有者的抑制接口，避免兩套內心話疊加，解除時不覆寫其他系統的開關。
+ 
+ 仍待後續：Bike／LegPress 的專屬真實小遊戲、jami 跑步機與主健身流程的成功／返回銜接、各遊戲讀取焦慮後的獨特難度、可選魚眼。這次只完成共通核心與可測試接口，不偽稱已完成五種新玩法。
++
++## 15. 自行設定結局文字（新增 Inspector 編輯入口）
++
++1. 停止 Play，開啟 `Assets/Scenes/gym.unity`。
++2. Hierarchy 選取 `GymAnxietyCore/GymCoreCanvas`。
++3. 在 **Gym Core UI (Script)** 最上方的 **結局文字（自行填寫）**，編輯 **結局標題**、**結局內容**、**重新開始按鈕文字**。內文可直接按 Enter 換行，亦可清空。
++4. 儲存 Scene。這些欄位直接修改既有的 `VictoryPanel/Title`、`VictoryPanel/Message`、`VictoryPanel/RestartButton/Label`，沒有另一份字串設定覆蓋內容，也不必執行建立核心或 UI 的工具。
++5. Play 後，使用既有 `GymGameManager → Gym Progress Manager` 的模擬完成按鈕完成五項不同器材，等待反思與尚未播放的變身結束，再確認結局顯示自己填寫的文字，重新開始按鈕仍正常。
++
++也可直接選取上述三個子物件，在 TextMeshPro 的 **Text Input** 修改同一份內容。Play 中的修改只供預覽，停止後通常會還原；正式內容請在停止 Play 時編輯並儲存。
++
++此功能只新增 `Assets/Editor/GymCoreUIEditor.cs` 的 Inspector 編輯入口，沒有修改五項完成判定、變身、反思、NPC、音樂或重新開始流程。新增入口前的 Scene 與本說明已備份至 `Backups/EndingTextEditor-…-Taipei/`。
+--- /dev/null
++++ b/Assets/Editor/GymCoreUIEditor.cs
+@@ -0,0 +1,55 @@
++using FinalProject.Gym.Core;
++using TMPro;
++using UnityEditor;
++using UnityEngine;
++
++// Edits the existing TMP text directly: no duplicate ending settings or runtime replacement strings.
++[CustomEditor(typeof(GymCoreUI))]
++public sealed class GymCoreUIEditor : Editor
++{
++    public override void OnInspectorGUI()
++    {
++        GymCoreUI ui = (GymCoreUI)target;
++        EditorGUILayout.LabelField("結局文字（自行填寫）", EditorStyles.boldLabel);
++        DrawText(FindText(ui, "Title"), "結局標題", 1, 2);
++        DrawText(FindText(ui, "Message"), "結局內容", 4, 10);
++        TMP_Text restart = ui.restartButton != null ? ui.restartButton.GetComponentInChildren<TMP_Text>(true) : null;
++        if (restart == null) restart = FindText(ui, "RestartButton/Label");
++        DrawText(restart, "重新開始按鈕文字", 1, 2);
++        EditorGUILayout.HelpBox("直接修改既有 VictoryPanel 的文字；可按 Enter 換行，也能清空。請在停止 Play 時編輯並儲存 Scene，之後通關會顯示你填寫的內容。按鈕文字不影響原本重新開始功能。", MessageType.Info);
++        if (Application.isPlaying)
++            EditorGUILayout.HelpBox("目前為 Play 模式，修改只供預覽。請停止 Play 後重新填寫並儲存，才能保留設定。", MessageType.Warning);
++        EditorGUILayout.Space();
++        DrawDefaultInspector();
++    }
++
++    private static TMP_Text FindText(GymCoreUI ui, string path)
++    {
++        Transform child = ui.victoryPanel != null ? ui.victoryPanel.transform.Find(path) : null;
++        return child != null ? child.GetComponent<TMP_Text>() : null;
++    }
++
++    private static void DrawText(TMP_Text text, string label, int minLines, int maxLines)
++    {
++        if (text == null)
++        {
++            EditorGUILayout.HelpBox(label + "：找不到既有文字物件。請檢查下方 Victory Panel／Restart Button 的引用；不會另建 UI。", MessageType.Warning);
++            return;
++        }
++        var owner = new SerializedObject(text);
++        owner.UpdateIfRequiredOrScript();
++        SerializedProperty content = owner.FindProperty("m_text");
++        EditorGUILayout.LabelField(label);
++        EditorGUI.BeginChangeCheck();
++        string next = EditorGUILayout.TextArea(content.stringValue,
++            GUILayout.MinHeight(EditorGUIUtility.singleLineHeight * minLines),
++            GUILayout.MaxHeight(EditorGUIUtility.singleLineHeight * maxLines));
++        if (!EditorGUI.EndChangeCheck()) return;
++        content.stringValue = next;
++        owner.ApplyModifiedProperties(); // Retains Undo, Scene dirty tracking and Prefab instance overrides.
++        text.havePropertiesChanged = true;
++        text.SetAllDirty();
++        EditorApplication.QueuePlayerLoopUpdate();
++        SceneView.RepaintAll();
++    }
++}
+--- /dev/null
++++ b/Assets/Editor/GymCoreUIEditor.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 15dd595707e2497f81241cdce086273b
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 

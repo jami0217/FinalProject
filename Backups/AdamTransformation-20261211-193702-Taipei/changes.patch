@@ -1,0 +1,1628 @@
+--- a/Assets/script/GymCore/GymProgressManager.cs
++++ b/Assets/script/GymCore/GymProgressManager.cs
+@@ -4,17 +4,22 @@
+ 
+ namespace FinalProject.Gym.Core
+ {
++    public enum GymStationCompletionSource { Workout, Skipped }
++
+     [DisallowMultipleComponent]
+     public sealed class GymProgressManager : MonoBehaviour
+     {
+         [SerializeField] private GymStationDefinition[] stations = GymStationDefinition.Defaults();
+         private GymProgressModel model;
++        // Provenance only; the existing model remains the sole authority for completion and 5/5.
++        private readonly Dictionary<string, GymStationCompletionSource> completionSources = new Dictionary<string, GymStationCompletionSource>();
+         public event Action ProgressChanged;
+         public event Action AllStationsCompleted;
+         public event Action RoundReset;
+         public int CompletedCount => Model.CompletedCount;
+         public int TotalCount => Model.TotalCount;
+         public bool AllCompleted => Model.AllCompleted;
++        public int RoundVersion { get; private set; }
+         public IReadOnlyList<GymStationDefinition> Stations => Model.Stations;
+         private GymProgressModel Model { get { if (model == null) Initialize(stations); return model; } }
+ 
+@@ -46,18 +51,44 @@
+             return true;
+         }
+ 
+-        public GymStationState GetState(string id) => Model.GetState(id);
+-        public bool IsCompleted(string id) => Model.Contains(id) && Model.GetState(id) == GymStationState.Completed;
++        // The saved gym uses these two legacy IDs. Resolve at the existing boundary; never rewrite Scene fields.
++        private string ResolveStationId(string id)
++        {
++            if (Model.Contains(id)) return id;
++            if (string.Equals(id, "spinning bike", StringComparison.OrdinalIgnoreCase) && Model.Contains("Bike")) return "Bike";
++            if (string.Equals(id, "leg press machine", StringComparison.OrdinalIgnoreCase) && Model.Contains("LegPress")) return "LegPress";
++            return id;
++        }
++        public GymStationState GetState(string id) => Model.GetState(ResolveStationId(id));
++        public bool IsCompleted(string id) => Model.GetState(ResolveStationId(id)) == GymStationState.Completed;
++        public GymStationCompletionSource GetCompletionSource(string id)
++        {
++            id = ResolveStationId(id);
++            return id != null && completionSources.TryGetValue(id, out GymStationCompletionSource source) ? source : GymStationCompletionSource.Workout;
++        }
++        public int GetCompletedCount(bool includeSkipped)
++        {
++            if (includeSkipped) return CompletedCount;
++            int count = 0;
++            foreach (GymStationDefinition station in Stations)
++                if (IsCompleted(station.id) && GetCompletionSource(station.id) != GymStationCompletionSource.Skipped) count++;
++            return count;
++        }
+         public bool StartStation(string id)
+         {
++            id = ResolveStationId(id);
+             GymStationState previous = Model.GetState(id);
+             if (!Model.StartStation(id)) { Debug.LogWarning("Unregistered station ID: " + (id ?? "<null>"), this); return false; }
+             if (previous != Model.GetState(id)) ProgressChanged?.Invoke();
+             return true;
+         }
+-        public bool CompleteStation(string id)
++        public bool CompleteStation(string id) => CompleteStation(id, GymStationCompletionSource.Workout);
++        public bool SkipStation(string id) => CompleteStation(id, GymStationCompletionSource.Skipped);
++        public bool CompleteStation(string id, GymStationCompletionSource source)
+         {
++            id = ResolveStationId(id);
+             if (!Model.CompleteStation(id)) return false;
++            completionSources[id] = source;
+             ProgressChanged?.Invoke();
+             if (AllCompleted) AllStationsCompleted?.Invoke();
+             return true;
+@@ -65,6 +96,8 @@
+         public void ResetRound()
+         {
+             Model.Reset();
++            completionSources.Clear();
++            RoundVersion++;
+             RoundReset?.Invoke();
+             ProgressChanged?.Invoke();
+         }
+--- a/Assets/script/GymCore/GymGameBridge.cs
++++ b/Assets/script/GymCore/GymGameBridge.cs
+@@ -51,8 +51,11 @@
+         public bool IsDialogueOpen => (Dialogue != null && Dialogue.IsDialogueOpen)
+             || (VisualNovelDialogueCoordinator.Current != null && VisualNovelDialogueCoordinator.Current.OwnsContext(this));
+         public bool IsPaused => paused || Time.timeScale <= 0f;
+-        public bool IsModal => IsPaused || IsDialogueOpen || (Progress != null && Progress.AllCompleted);
+-        public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen;
++        public bool IsTransforming => AdamGrowthSession.ExistingOn(Game)?.IsPresenting == true;
++        public bool HasPendingTransformation => AdamGrowthSession.ExistingOn(Game)?.ShouldDelayVictory == true;
++        public bool IsModal => IsPaused || IsDialogueOpen || IsTransforming || (Progress != null && Progress.AllCompleted);
++        public bool IsVictoryVisible => Progress != null && Progress.AllCompleted && !IsMinigameActive && !IsDialogueOpen
++            && !HasPendingTransformation;
+         public bool ShouldFreezeVeterans => IsModal || (freezeVeteransDuringMinigames && IsMinigameActive);
+         public GymVeteranNPC NearestAnxietySource => Nearest(false);
+         public GymVeteranNPC NearestWaitingVeteran => Nearest(true);
+@@ -205,7 +208,8 @@
+         public bool TryReserveEncounter(GymVeteranNPC requester)
+         {
+             // Minigames never start new visits even when movement freezing is disabled.
+-            if (requester == null || IsModal || IsMinigameActive || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
++            if (requester == null || IsModal || IsMinigameActive || HasPendingTransformation
++                || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
+             GymVeteranNPC nearest = requester;
+             foreach (GymVeteranNPC other in veterans)
+                 if (other != null && other != requester && other.CanDiscoverPlayer
+--- a/Assets/script/GymCore/GymInnerThoughts.cs
++++ b/Assets/script/GymCore/GymInnerThoughts.cs
+@@ -4,7 +4,7 @@
+ namespace FinalProject.Gym.Core
+ {
+     [DefaultExecutionOrder(50)]
+-    public sealed class GymInnerThoughts : MonoBehaviour
++    public sealed class GymInnerThoughts : MonoBehaviour, IAnxietyReflectionPresenter
+     {
+         [SerializeField, Range(0f, 100f)] private float anxietyThreshold = 30f;
+         [SerializeField, Min(0f)] private float globalCooldown = 6f;
+@@ -25,6 +25,9 @@
+         private GymVeteranNPC source;
+         private AnxietyThoughtFloodView flood;
+         private bool applicationPaused;
++        // Finishing the last station must not pause a reflection that the queued growth effect waits for.
++        public bool AllowModalReflection => bridge != null
++            && AdamGrowthSession.ExistingOn(bridge.Game)?.AllowReflectionBeforeVictory == true;
+         public void Bind(GymGameBridge context, ThoughtBubbleUI ui)
+         {
+             if (flood != null) { flood.Hide(); Destroy(flood.gameObject); flood = null; }
+--- a/Assets/script/TreadmillGame.cs
++++ b/Assets/script/TreadmillGame.cs
+@@ -10,6 +10,8 @@
+     public TMP_Text resultText;
+     public GameObject startPanel;
+     public GameObject retryButton;
++    [SerializeField, Tooltip("沿用 GymProgressManager 的既有器材 ID，成功時只回報一次；不改變小遊戲操作與分數。")]
++    private string progressStationId = "Treadmill";
+ 
+     string lastKey = "";
+     bool isPlaying = false;
+@@ -35,6 +37,7 @@
+     // 給 START 按鈕用
+     public void StartGame()
+     {
++        GymGameManager.Instance?.Progress.StartStation(progressStationId);
+         startPanel.SetActive(false);
+         isPlaying = true;
+     }
+@@ -70,6 +73,7 @@
+         if (progressBar.value >= 1f)
+         {
+             if (anxiety != null) anxiety.ReportGameplaySuccess();
++            GymGameManager.Instance?.Progress.CompleteStation(progressStationId);
+             EndGame("SUCCESS!");
+         }
+         else if (staminaBar.value <= 0f)
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationModel.cs
+@@ -0,0 +1,48 @@
++using System.Collections.Generic;
++
++namespace FinalProject.Gym.Core
++{
++    // Stores presentation milestones only. Equipment IDs/counts remain owned by GymProgressManager.
++    public sealed class AdamTransformationModel
++    {
++        private readonly Queue<int> pending = new Queue<int>();
++        public bool Initialized { get; private set; }
++        public int AchievedStage { get; private set; }
++        public int PresentedStage { get; private set; }
++        public int PendingCount => pending.Count;
++        public bool HasPending => pending.Count > 0;
++        public static int StageForCount(int completed) => completed >= 4 ? 2 : completed >= 2 ? 1 : 0;
++
++        public void RestoreFromProgressSilently(int completed)
++        {
++            Initialized = true;
++            AchievedStage = PresentedStage = StageForCount(completed);
++            pending.Clear();
++        }
++
++        public void ObserveProgress(int completed)
++        {
++            if (!Initialized) { RestoreFromProgressSilently(completed); return; }
++            int next = StageForCount(completed);
++            // A gained appearance lasts for this round, even if an Inspector counting option changes.
++            while (AchievedStage < next) pending.Enqueue(++AchievedStage);
++        }
++
++        public bool TryBeginTransformation(out int stage)
++        {
++            stage = PresentedStage;
++            if (pending.Count == 0) return false;
++            stage = pending.Dequeue();
++            // Commit at the start: an interrupted presentation restores silently, never replays.
++            PresentedStage = stage;
++            return true;
++        }
++
++        public void Reset()
++        {
++            Initialized = true;
++            AchievedStage = PresentedStage = 0;
++            pending.Clear();
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AdamGrowthSession.cs
+@@ -0,0 +1,105 @@
++using System;
++using UnityEngine;
++
++namespace FinalProject.Gym.Core
++{
++    // Lives on the EXISTING persistent GymGameManager; never stores a second equipment completion list.
++    [DisallowMultipleComponent]
++    public sealed class AdamGrowthSession : MonoBehaviour
++    {
++        private readonly AdamTransformationModel model = new AdamTransformationModel();
++        private GymProgressManager progress;
++        private MonoBehaviour presenter, presentingOwner;
++        private bool countSkippedAsCompleted = true;
++        private int boundRound = -1;
++        public event Action SessionReset;
++        public int AchievedStage => model.AchievedStage;
++        public int PresentedStage => model.PresentedStage;
++        public int PendingCount => model.PendingCount;
++        public bool HasPending => model.HasPending;
++        public bool IsPresenting => isActiveAndEnabled && presentingOwner != null && presentingOwner.isActiveAndEnabled;
++        public bool HasPresenter => isActiveAndEnabled && presenter != null && presenter.isActiveAndEnabled;
++        public bool ShouldDelayVictory => HasPresenter && (HasPending || IsPresenting);
++        public bool AllowReflectionBeforeVictory => progress != null && progress.AllCompleted && ShouldDelayVictory && !IsPresenting;
++        public int EligibleCompletedCount => progress != null ? progress.GetCompletedCount(countSkippedAsCompleted) : 0;
++
++        public static AdamGrowthSession ExistingOn(GymGameManager game)
++        { return game != null ? game.GetComponent<AdamGrowthSession>() : null; }
++
++        public static AdamGrowthSession EnsureOn(GymGameManager game)
++        {
++            if (game == null) return null;
++            AdamGrowthSession session = ExistingOn(game);
++            if (session == null) session = game.gameObject.AddComponent<AdamGrowthSession>();
++            session.Bind(game.Progress);
++            return session;
++        }
++
++        private void OnEnable()
++        {
++            GymGameManager game = GetComponent<GymGameManager>();
++            if (game != null) Bind(game.Progress);
++        }
++
++        private void Bind(GymProgressManager existing)
++        {
++            if (progress == existing) return;
++            Unsubscribe(); progress = existing;
++            if (progress == null) return;
++            progress.ProgressChanged += OnProgressChanged;
++            progress.RoundReset += OnRoundReset;
++            if (model.Initialized)
++            {
++                if (boundRound >= 0 && boundRound != progress.RoundVersion) model.RestoreFromProgressSilently(EligibleCompletedCount);
++                else model.ObserveProgress(EligibleCompletedCount);
++            }
++            boundRound = progress.RoundVersion;
++        }
++
++        public bool RegisterPresenter(MonoBehaviour owner, bool includeSkipped)
++        {
++            if (owner == null || (HasPresenter && presenter != owner)) return false;
++            presenter = owner;
++            SetCountingPolicy(owner, includeSkipped);
++            return true;
++        }
++
++        public void SetCountingPolicy(MonoBehaviour owner, bool includeSkipped)
++        {
++            if (presenter != owner) return;
++            bool changed = countSkippedAsCompleted != includeSkipped;
++            countSkippedAsCompleted = includeSkipped;
++            if (!model.Initialized) model.RestoreFromProgressSilently(EligibleCompletedCount);
++            else if (changed) model.ObserveProgress(EligibleCompletedCount);
++        }
++
++        public bool TryBeginTransformation(MonoBehaviour owner, out int stage)
++        {
++            stage = PresentedStage;
++            if (presenter != owner || IsPresenting || !model.TryBeginTransformation(out stage)) return false;
++            presentingOwner = owner;
++            return true;
++        }
++
++        public bool TryBeginPreview(MonoBehaviour owner)
++        {
++            if (presenter != owner || IsPresenting || HasPending) return false;
++            presentingOwner = owner;
++            return true;
++        }
++
++        public void ReleasePresentation(MonoBehaviour owner)
++        { if (presentingOwner == owner) presentingOwner = null; }
++        public void UnregisterPresenter(MonoBehaviour owner)
++        { ReleasePresentation(owner); if (presenter == owner) presenter = null; }
++        private void OnProgressChanged() { if (model.Initialized) model.ObserveProgress(EligibleCompletedCount); }
++        private void OnRoundReset()
++        { boundRound = progress.RoundVersion; model.Reset(); presentingOwner = null; SessionReset?.Invoke(); }
++        private void Unsubscribe()
++        {
++            if (progress == null) return;
++            progress.ProgressChanged -= OnProgressChanged; progress.RoundReset -= OnRoundReset;
++        }
++        private void OnDisable() { Unsubscribe(); progress = null; presentingOwner = null; presenter = null; }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AdamVisualAppearance.cs
+@@ -0,0 +1,243 @@
++using System;
++using System.Collections.Generic;
++using UnityEngine;
++using Object = UnityEngine.Object;
++
++namespace FinalProject.Gym.Core
++{
++    [Serializable]
++    public sealed class AdamTransformationStage
++    {
++        public string stageName;
++        public Sprite appearanceSprite;
++        public RuntimeAnimatorController animatorController;
++        [Tooltip("選填，僅限美術 Prefab，不可包含玩家控制、碰撞、音樂管理器或另一個 Canvas。")]
++        public GameObject visualOnlyPrefab;
++        public GameObject transformationVfxPrefab;
++        public AudioClip transformationSfx;
++        [Min(0.1f)] public float effectDuration = 1.2f;
++        [Min(0f)] public float flashDuration = 0.18f;
++        [TextArea(1, 3)] public string message = "Adam 變得更強壯了！";
++        public AdamTransformationStage(string name) { stageName = name; }
++    }
++
++    // Applies artwork and animation only. Never moves/scales the Player root or changes physics.
++    internal sealed class AdamVisualAppearance
++    {
++        private readonly Player player;
++        private readonly SpriteRenderer artwork;
++        private readonly Transform visualRoot;
++        private Animator baseAnimator;
++        private readonly Sprite originalSprite;
++        private readonly RuntimeAnimatorController originalController;
++        private readonly bool originalAnimatorEnabled, originalRendererEnabled;
++        private readonly Color originalColor;
++        private readonly AdamTransformationStage[] stages;
++        private GameObject instance;
++        private SpriteRenderer activeRenderer;
++        private SpriteRenderer[] renderers;
++        private Color[] colors;
++        private Animator animator;
++        private AnimatorControllerParameter[] parameters = Array.Empty<AnimatorControllerParameter>();
++        private string direction = "Down";
++        private Vector2 facingDirection = Vector2.down;
++        private float movingUntil;
++        private Vector3 lastPosition;
++        public Transform Root => visualRoot;
++        public SpriteRenderer Renderer => activeRenderer;
++        public bool CanPulse => visualRoot != null && visualRoot != player.transform
++            && visualRoot.IsChildOf(player.transform)
++            && visualRoot.GetComponentInChildren<Collider2D>(true) == null
++            && visualRoot.GetComponentInChildren<Collider>(true) == null
++            && visualRoot.GetComponentInChildren<Rigidbody2D>(true) == null
++            && visualRoot.GetComponentInChildren<Rigidbody>(true) == null;
++
++        public AdamVisualAppearance(Player owner, SpriteRenderer renderer, Animator visualAnimator,
++            Transform root, AdamTransformationStage[] definitions)
++        {
++            player = owner; artwork = activeRenderer = renderer; baseAnimator = visualAnimator;
++            visualRoot = root != null ? root : renderer.transform;
++            originalSprite = renderer.sprite; originalColor = renderer.color;
++            originalRendererEnabled = renderer.enabled;
++            originalController = visualAnimator != null ? visualAnimator.runtimeAnimatorController : null;
++            originalAnimatorEnabled = visualAnimator != null && visualAnimator.enabled;
++            stages = definitions; lastPosition = player.transform.position;
++            CacheRenderers();
++        }
++
++        public void Apply(int stageIndex)
++        {
++            if (player == null || artwork == null) return; // A scene may unload between committing a stage and its visual swap.
++            RestoreColors();
++            bool facingX = activeRenderer != null && activeRenderer.flipX;
++            bool facingY = activeRenderer != null && activeRenderer.flipY;
++            if (instance != null) { instance.SetActive(false); Object.Destroy(instance); instance = null; }
++            artwork.enabled = originalRendererEnabled;
++            activeRenderer = artwork; animator = baseAnimator;
++            AdamTransformationStage chosen = null;
++            for (int i = Mathf.Clamp(stageIndex, 0, 2); i >= 0; i--)
++            {
++                AdamTransformationStage candidate = stages[i];
++                if (candidate == null) continue;
++                if (candidate.visualOnlyPrefab != null && !IsVisualOnly(candidate.visualOnlyPrefab, out string problem))
++                    Debug.LogWarning("[AdamGrowth] 忽略不安全的角色 Prefab：" + problem, player);
++                else if (candidate.visualOnlyPrefab != null)
++                { chosen = candidate; break; }
++                if (candidate.appearanceSprite != null || candidate.animatorController != null)
++                { chosen = candidate; break; }
++            }
++
++            if (chosen != null && chosen.visualOnlyPrefab != null && IsVisualOnly(chosen.visualOnlyPrefab, out _))
++            {
++                if (baseAnimator != null && baseAnimator.transform != player.transform) baseAnimator.enabled = false;
++                instance = Object.Instantiate(chosen.visualOnlyPrefab, visualRoot, false);
++                instance.name = "StageVisual (" + chosen.stageName + ")";
++                activeRenderer = instance.GetComponentInChildren<SpriteRenderer>(true);
++                animator = instance.GetComponentInChildren<Animator>(true);
++                if (activeRenderer != null)
++                {
++                    int referenceOrder = activeRenderer.sortingOrder;
++                    bool flipDeltaX = activeRenderer.flipX ^ facingX, flipDeltaY = activeRenderer.flipY ^ facingY;
++                    foreach (SpriteRenderer sprite in instance.GetComponentsInChildren<SpriteRenderer>(true))
++                    {
++                        sprite.sortingLayerID = artwork.sortingLayerID;
++                        sprite.sortingOrder = artwork.sortingOrder + sprite.sortingOrder - referenceOrder;
++                        sprite.flipX ^= flipDeltaX; sprite.flipY ^= flipDeltaY;
++                    }
++                    artwork.enabled = false;
++                }
++                if (animator == null && chosen.animatorController != null && activeRenderer != null)
++                    animator = activeRenderer.gameObject.AddComponent<Animator>();
++                if (chosen.animatorController != null) SetController(animator, chosen.animatorController);
++            }
++            else
++            {
++                artwork.color = originalColor; artwork.flipX = facingX; artwork.flipY = facingY;
++                artwork.sprite = chosen != null && chosen.appearanceSprite != null ? chosen.appearanceSprite : originalSprite;
++                RuntimeAnimatorController controller = chosen != null ? chosen.animatorController : originalController;
++                if (controller != null)
++                {
++                    if (animator == null && artwork.transform != player.transform)
++                        animator = baseAnimator = artwork.gameObject.AddComponent<Animator>();
++                    if (animator != null && animator.transform != player.transform) SetController(animator, controller);
++                    else Debug.LogWarning("[AdamGrowth] 動畫必須放在玩家的美術子物件。請執行 Initialize Adam Transformation。", player);
++                }
++                else if (animator != null && animator.transform != player.transform)
++                {
++                    animator.enabled = chosen == null && originalAnimatorEnabled;
++                    animator.runtimeAnimatorController = chosen == null ? originalController : null;
++                }
++            }
++            parameters = animator != null && animator.runtimeAnimatorController != null
++                ? animator.parameters : Array.Empty<AnimatorControllerParameter>();
++            CacheRenderers(); lastPosition = player.transform.position;
++        }
++
++        private static void SetController(Animator target, RuntimeAnimatorController controller)
++        {
++            if (target == null) return;
++            var floats = new Dictionary<string, float>();
++            var ints = new Dictionary<string, int>();
++            var bools = new Dictionary<string, bool>();
++            int previousState = 0; float previousTime = 0f;
++            if (target.runtimeAnimatorController != null && target.isInitialized)
++            {
++                foreach (AnimatorControllerParameter parameter in target.parameters)
++                {
++                    if (parameter.type == AnimatorControllerParameterType.Float) floats[parameter.name] = target.GetFloat(parameter.nameHash);
++                    else if (parameter.type == AnimatorControllerParameterType.Int) ints[parameter.name] = target.GetInteger(parameter.nameHash);
++                    else if (parameter.type == AnimatorControllerParameterType.Bool) bools[parameter.name] = target.GetBool(parameter.nameHash);
++                }
++                AnimatorStateInfo state = target.GetCurrentAnimatorStateInfo(0);
++                previousState = state.fullPathHash; previousTime = state.normalizedTime;
++            }
++            target.runtimeAnimatorController = controller; target.enabled = true; target.applyRootMotion = false;
++            target.Rebind(); target.Update(0f);
++            foreach (AnimatorControllerParameter parameter in target.parameters)
++            {
++                if (parameter.type == AnimatorControllerParameterType.Float && floats.TryGetValue(parameter.name, out float f)) target.SetFloat(parameter.nameHash, f);
++                else if (parameter.type == AnimatorControllerParameterType.Int && ints.TryGetValue(parameter.name, out int i)) target.SetInteger(parameter.nameHash, i);
++                else if (parameter.type == AnimatorControllerParameterType.Bool && bools.TryGetValue(parameter.name, out bool b)) target.SetBool(parameter.nameHash, b);
++            }
++            if (previousState != 0 && target.HasState(0, previousState)) { target.Play(previousState, 0, previousTime); target.Update(0f); }
++        }
++
++        public void DriveAnimation(bool enabled, float deltaTime)
++        {
++            if (player == null) return;
++            Vector3 displacement = player.transform.position - lastPosition;
++            lastPosition = player.transform.position;
++            bool moving = displacement.sqrMagnitude > 0.00000025f;
++            if (moving)
++            {
++                movingUntil = Time.unscaledTime + 0.1f;
++                facingDirection = new Vector2(displacement.x, displacement.y).normalized;
++                direction = Mathf.Abs(displacement.x) > Mathf.Abs(displacement.y)
++                    ? displacement.x > 0f ? "Right" : "Left" : displacement.y > 0f ? "Up" : "Down";
++            }
++            if (!enabled || animator == null || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null) return;
++            bool walking = Time.unscaledTime < movingUntil;
++            foreach (AnimatorControllerParameter parameter in parameters)
++            {
++                if (parameter.type == AnimatorControllerParameterType.Float)
++                {
++                    if (parameter.name == "Speed") animator.SetFloat(parameter.nameHash, moving ? displacement.magnitude / Mathf.Max(0.0001f, deltaTime) : 0f);
++                    else if (parameter.name == "MoveX") animator.SetFloat(parameter.nameHash, facingDirection.x);
++                    else if (parameter.name == "MoveY") animator.SetFloat(parameter.nameHash, facingDirection.y);
++                }
++                else if (parameter.type == AnimatorControllerParameterType.Bool && parameter.name == "IsWalking") animator.SetBool(parameter.nameHash, walking);
++            }
++            string prefix = walking ? "Run_" : "Idle_";
++            int hash = Animator.StringToHash(prefix + direction);
++            if (!animator.HasState(0, hash)) hash = Animator.StringToHash(prefix + "Down");
++            if (!animator.HasState(0, hash)) hash = Animator.StringToHash(walking ? "Walking" : "Idle");
++            if (animator.HasState(0, hash) && animator.GetCurrentAnimatorStateInfo(0).shortNameHash != hash) animator.Play(hash);
++        }
++
++        private void CacheRenderers()
++        {
++            renderers = instance != null ? instance.GetComponentsInChildren<SpriteRenderer>(true) : new[] { artwork };
++            colors = new Color[renderers.Length];
++            for (int i = 0; i < colors.Length; i++) colors[i] = renderers[i].color;
++        }
++        public void Flash(float amount)
++        { for (int i = 0; i < renderers.Length; i++) if (renderers[i] != null) renderers[i].color = Color.Lerp(colors[i], Color.white, amount); }
++        public void RestoreColors()
++        { if (renderers != null) for (int i = 0; i < renderers.Length; i++) if (renderers[i] != null) renderers[i].color = colors[i]; }
++        public void Dispose()
++        {
++            RestoreColors();
++            if (instance != null) { instance.SetActive(false); Object.Destroy(instance); }
++            if (artwork != null) { artwork.enabled = originalRendererEnabled; artwork.sprite = originalSprite; artwork.color = originalColor; }
++            if (baseAnimator != null && player != null && baseAnimator.transform != player.transform)
++            { baseAnimator.runtimeAnimatorController = originalController; baseAnimator.enabled = originalAnimatorEnabled; }
++        }
++
++        public static bool IsVisualOnly(GameObject prefab, out string problem)
++        {
++            foreach (Component component in prefab.GetComponentsInChildren<Component>(true))
++            {
++                if (component == null) { problem = prefab.name + " 含 Missing Script"; return false; }
++                if (component is Player || component is PlayerGymInteractor || component is GymGameManager
++                    || component is GymProgressManager || component is GymGameBridge || component is GymAudioManager || component is AudioController
++                    || component is AnxietyManager || component is GymVeteranNPC || component is NPCDialogueController || component is GymEquipmentInteractable
++                    || component is AdamTransformationController || component is AdamGrowthSession
++                    || component is Collider2D || component is Rigidbody2D || component is Collider || component is Rigidbody
++                    || component is Camera || component is AudioListener || component is AudioSource || component is Canvas)
++                { problem = prefab.name + " 含 " + component.GetType().Name + "；只接受純美術／粒子 Prefab"; return false; }
++            }
++            problem = null; return true;
++        }
++
++        public static void CopyRenderer(SpriteRenderer source, SpriteRenderer target)
++        {
++            target.sprite = source.sprite; target.color = source.color;
++            target.sharedMaterials = source.sharedMaterials;
++            target.sortingLayerID = source.sortingLayerID; target.sortingOrder = source.sortingOrder;
++            target.flipX = source.flipX; target.flipY = source.flipY;
++            target.drawMode = source.drawMode; target.size = source.size;
++            target.maskInteraction = source.maskInteraction; target.spriteSortPoint = source.spriteSortPoint;
++            target.enabled = source.enabled;
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationPresentation.cs
+@@ -0,0 +1,114 @@
++using TMPro;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using UnityEngine.UI;
++using Object = UnityEngine.Object;
++
++namespace FinalProject.Gym.Core
++{
++    internal sealed class AdamTransformationPresentation
++    {
++        private readonly Player player;
++        private readonly AdamVisualAppearance visual;
++        private readonly AudioSource assignedSource;
++        private readonly float volume;
++        private readonly Vector3 offset;
++        private readonly float pulsePeak;
++        private AudioSource source;
++        private bool ownsSource;
++        private GameObject effect;
++        private RectTransform notice;
++        private CanvasGroup group;
++        private TMP_Text title, message;
++        private Vector3 originalScale;
++        private bool pulsing;
++
++        public AdamTransformationPresentation(Player owner, AdamVisualAppearance artwork, AudioSource optionalSfxSource,
++            float sfxVolume, Vector3 effectOffset, float scalePeak)
++        { player = owner; visual = artwork; assignedSource = optionalSfxSource; volume = sfxVolume; offset = effectOffset; pulsePeak = scalePeak; }
++
++        public void Begin(AdamTransformationStage stage, GymCoreUI ui)
++        {
++            End();
++            pulsing = visual.CanPulse;
++            if (pulsing) originalScale = visual.Root.localScale;
++            if (stage.transformationVfxPrefab != null)
++            {
++                if (AdamVisualAppearance.IsVisualOnly(stage.transformationVfxPrefab, out string problem))
++                {
++                    effect = Object.Instantiate(stage.transformationVfxPrefab, player.transform.position + offset, Quaternion.identity);
++                    SceneManager.MoveGameObjectToScene(effect, player.gameObject.scene);
++                    foreach (ParticleSystem particles in effect.GetComponentsInChildren<ParticleSystem>(true))
++                    { ParticleSystem.MainModule main = particles.main; main.useUnscaledTime = true; particles.Play(true); }
++                    foreach (Animator animator in effect.GetComponentsInChildren<Animator>(true)) animator.updateMode = AnimatorUpdateMode.UnscaledTime;
++                }
++                else Debug.LogWarning("[AdamGrowth] 忽略不安全的變身特效：" + problem, player);
++            }
++            if (stage.transformationSfx != null)
++            { EnsureSfxSource(); source.PlayOneShot(stage.transformationSfx, Mathf.Clamp01(volume)); }
++            EnsureNotice(ui);
++            if (notice != null)
++            {
++                title.text = stage.stageName ?? string.Empty; message.text = stage.message ?? string.Empty;
++                notice.gameObject.SetActive(!string.IsNullOrWhiteSpace(title.text) || !string.IsNullOrWhiteSpace(message.text));
++                notice.SetAsLastSibling(); group.alpha = 0f;
++            }
++        }
++
++        public void Tick(float elapsed, float duration, float flashDuration)
++        {
++            if (effect != null) effect.transform.position = player.transform.position + offset;
++            if (pulsing && visual.Root != null)
++                visual.Root.localScale = originalScale * (1f + (pulsePeak - 1f) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(elapsed / duration)));
++            visual.Flash(flashDuration > 0f ? Mathf.Clamp01(1f - elapsed / flashDuration) : 0f);
++            if (group != null) group.alpha = Mathf.Min(Mathf.Clamp01(elapsed / 0.1f), Mathf.Clamp01((duration - elapsed) / 0.2f));
++        }
++
++        public void End()
++        {
++            if (pulsing && visual.Root != null) visual.Root.localScale = originalScale;
++            pulsing = false; visual.RestoreColors();
++            if (effect != null) { effect.SetActive(false); Object.Destroy(effect); effect = null; }
++            if (notice != null) notice.gameObject.SetActive(false);
++            // Only the dedicated transformation source may be stopped here.
++            if (source != null) source.Stop();
++        }
++
++        private void EnsureSfxSource()
++        {
++            if (source != null) return;
++            GymAudioManager audio = GymAudioManager.Instance;
++            bool reserved = assignedSource != null && (assignedSource == audio?.BgmSource
++                || assignedSource == audio?.VoiceSource || assignedSource == audio?.HeartbeatSource);
++            if (assignedSource != null && !reserved && assignedSource.transform.IsChildOf(player.transform)) source = assignedSource;
++            else
++            {
++                if (assignedSource != null) Debug.LogWarning("[AdamGrowth] SFX Source 必須是玩家底下的獨立音源；已改用專用音源，保留 BGM。", player);
++                source = player.gameObject.AddComponent<AudioSource>(); ownsSource = true;
++            }
++            source.playOnAwake = false; source.loop = false; source.spatialBlend = 0f; source.volume = 1f;
++        }
++
++        private void EnsureNotice(GymCoreUI ui)
++        {
++            if (notice != null || ui == null) return;
++            notice = GymCoreFactory.Panel("AdamTransformationNotice", ui.transform,
++                new Vector2(0.27f, 0.38f), new Vector2(0.73f, 0.6f), new Color32(20, 26, 39, 235));
++            group = notice.gameObject.AddComponent<CanvasGroup>();
++            group.interactable = group.blocksRaycasts = false;
++            title = GymCoreFactory.Label("StageName", notice, string.Empty, new Vector2(0.04f, 0.55f), new Vector2(0.96f, 0.95f), 30f);
++            message = GymCoreFactory.Label("Message", notice, string.Empty, new Vector2(0.05f, 0.08f), new Vector2(0.95f, 0.53f), 24f);
++            title.richText = message.richText = false;
++            ChineseFontProvider.ApplyToChildren(notice, ui.chineseFont);
++            foreach (Graphic graphic in notice.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
++        }
++
++        public void Dispose()
++        {
++            End();
++            if (notice != null) Object.Destroy(notice.gameObject);
++            if (ownsSource && source != null) Object.Destroy(source);
++            source = null;
++        }
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationController.cs
+@@ -0,0 +1,217 @@
++using System;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++
++namespace FinalProject.Gym.Core
++{
++    [DefaultExecutionOrder(-125), DisallowMultipleComponent]
++    public sealed class AdamTransformationController : MonoBehaviour
++    {
++        [Header("Existing Player / Visual References")]
++        [SerializeField] private Player player;
++        [SerializeField] private Transform playerVisualRoot;
++        [SerializeField] private SpriteRenderer playerVisualSpriteRenderer;
++        [SerializeField] private Animator playerVisualAnimator;
++        [Header("Adam Stages (0 / 2 / 4 Different Stations)")]
++        [SerializeField] private AdamTransformationStage stage0 = new AdamTransformationStage("初始 Adam") { message = string.Empty };
++        [SerializeField] private AdamTransformationStage stage1 = new AdamTransformationStage("初階增肌 Adam");
++        [SerializeField] private AdamTransformationStage stage2 = new AdamTransformationStage("進階增肌 Adam") { message = "Adam 又變得更強壯了！" };
++        [Header("Presentation")]
++        [SerializeField, Tooltip("跳過的器材仍算正式進度。關閉時，只排除使用 SkipStation / Skipped 來源標記的器材。")]
++        private bool countSkippedAsCompleted = true;
++        [SerializeField, Tooltip("用玩家位置變化驅動 Idle_Down/Run_Down 等方向動畫，並更新存在的 Speed/MoveX/MoveY/IsWalking 參數。有自己的動畫驅動器時可關閉。")]
++        private bool driveAnimationFromMovement = true;
++        [SerializeField, Min(0f)] private float quietSecondsBeforeEffect = 0.6f;
++        [SerializeField, Min(0f)] private float quietSecondsAfterEffect = 0.6f;
++        [SerializeField, Range(1f, 1.5f)] private float visualPulseScale = 1.12f;
++        [SerializeField] private Vector3 vfxOffset = new Vector3(0f, 0.15f, 0f);
++        [SerializeField, Tooltip("選填。必須是玩家底下的專用 AudioSource；留空會在需要音效時建立專用音源。")]
++        private AudioSource transformationSfxSource;
++        [SerializeField, Range(0f, 1f)] private float transformationSfxVolume = 0.8f;
++        [SerializeField] private bool logTransformations = true;
++#if UNITY_EDITOR
++        [SerializeField] private bool enableEditorPreview = true;
++#endif
++        private GymGameBridge bridge;
++        private AdamGrowthSession session;
++        private AdamVisualAppearance visual;
++        private AdamTransformationPresentation presentation;
++        private bool started, bound, playing, previewing, switched;
++        private int playingStage;
++        private float quietSince = -1f, nextAllowedTime, elapsed, duration, flashDuration;
++        public bool IsPlaying => playing;
++        public int CurrentStage => session != null ? session.PresentedStage : 0;
++        public int PendingCount => session != null ? session.PendingCount : 0;
++        public int EligibleCompletedCount => session != null ? session.EligibleCompletedCount : 0;
++        public bool CountSkippedAsCompleted => countSkippedAsCompleted;
++
++        private void Start() { started = true; Bind(); }
++        private void OnEnable() { if (Application.isPlaying && started) Bind(); }
++        private void Bind()
++        {
++            if (player == null) player = GetComponentInParent<Player>();
++            if (playerVisualSpriteRenderer == null && player != null) playerVisualSpriteRenderer = player.GetComponentInChildren<SpriteRenderer>(true);
++            if (player == null || playerVisualSpriteRenderer == null
++                || !playerVisualSpriteRenderer.transform.IsChildOf(player.transform))
++            {
++                Debug.LogWarning("[AdamGrowth] 請指定既有 Player 與其美術 SpriteRenderer，或執行 Tools/Gym/Initialize Adam Transformation (Reuse Existing Player)。", this);
++                return;
++            }
++            if (playerVisualAnimator != null && (playerVisualAnimator.transform == player.transform
++                || !playerVisualAnimator.transform.IsChildOf(player.transform)))
++            { Debug.LogWarning("[AdamGrowth] Animator 必須位於玩家的純美術子物件；不會停用或修改 Player 根物件的 Animator。", this); return; }
++            if (playerVisualRoot == null) playerVisualRoot = playerVisualSpriteRenderer.transform;
++            if (!playerVisualRoot.IsChildOf(player.transform))
++            { Debug.LogWarning("[AdamGrowth] Visual Root 必須位於既有玩家底下。", this); return; }
++            stage0 = stage0 ?? new AdamTransformationStage("初始 Adam");
++            stage1 = stage1 ?? new AdamTransformationStage("初階增肌 Adam");
++            stage2 = stage2 ?? new AdamTransformationStage("進階增肌 Adam");
++            if (visual == null) visual = new AdamVisualAppearance(player, playerVisualSpriteRenderer, playerVisualAnimator,
++                playerVisualRoot, new[] { stage0, stage1, stage2 });
++            session = AdamGrowthSession.EnsureOn(GymGameManager.EnsureInstance());
++            if (!session.RegisterPresenter(this, countSkippedAsCompleted))
++            { Debug.LogWarning("[AdamGrowth] 已有另一位玩家負責變身，忽略重複的顯示器。", this); return; }
++            session.SessionReset -= OnRoundReset; session.SessionReset += OnRoundReset;
++            presentation?.Dispose();
++            presentation = new AdamTransformationPresentation(player, visual, transformationSfxSource,
++                Mathf.Clamp01(Finite(transformationSfxVolume, 0.8f)), vfxOffset, Mathf.Clamp(Finite(visualPulseScale, 1.12f), 1f, 1.5f));
++            bound = true; quietSince = -1f;
++            RestoreAppearanceSilently();
++        }
++
++        private void Update()
++        {
++            if (!bound || session == null || player == null)
++            { if (playing) EndPresentation(); return; }
++            bridge = FindBridge();
++            if (!session.isActiveAndEnabled)
++            { if (playing) EndPresentation(); return; }
++            if (!session.HasPresenter)
++            { session.RegisterPresenter(this, countSkippedAsCompleted); RestoreAppearanceSilently(); }
++            session.SetCountingPolicy(this, countSkippedAsCompleted);
++            if (playing)
++            {
++                // External scene changes may interrupt the effect, but the committed stage survives.
++                if (bridge == null || bridge.IsDialogueOpen || bridge.IsMinigameActive
++                    || SceneManager.GetActiveScene() != player.gameObject.scene)
++                { EndPresentation(); return; }
++                elapsed += Time.unscaledDeltaTime;
++                try
++                {
++                    if (!switched && elapsed >= flashDuration) { visual.Apply(playingStage); switched = true; }
++                    presentation.Tick(elapsed, duration, flashDuration);
++                    if (elapsed >= duration) EndPresentation();
++                }
++                catch (Exception error) { Debug.LogException(error, this); EndPresentation(); }
++                return;
++            }
++            if (!session.HasPending || !CanPresent() || Time.unscaledTime < nextAllowedTime)
++            { quietSince = -1f; return; }
++            if (quietSince < 0f) quietSince = Time.unscaledTime;
++            if (Time.unscaledTime - quietSince >= Mathf.Max(0f, Finite(quietSecondsBeforeEffect, 0.6f))) PlayTransformationOnce();
++        }
++
++        private void LateUpdate() { if (bound && visual != null) visual.DriveAnimation(driveAnimationFromMovement, Time.deltaTime); }
++        private GymGameBridge FindBridge()
++        {
++            GymGameBridge core = GymGameBridge.Instance;
++            return core != null && core.gameObject.scene == player.gameObject.scene && core.Player == player ? core : null;
++        }
++        private bool CanPresent()
++        {
++            bridge = FindBridge();
++            if (playing || bridge == null || !bridge.isActiveAndEnabled || bridge.IsPaused || bridge.IsDialogueOpen
++                || bridge.IsMinigameActive || (bridge.Anxiety != null && bridge.Anxiety.HasReflection)
++                || bridge.UI == null || !bridge.UI.isActiveAndEnabled || !player.gameObject.activeInHierarchy
++                || SceneManager.GetActiveScene() != player.gameObject.scene) return false;
++            Canvas canvas = bridge.UI.GetComponent<Canvas>();
++            if (canvas == null || !canvas.isActiveAndEnabled) return false;
++            GymVeteranNPC visitor = bridge.EncounterOwner;
++            if (!bridge.Progress.AllCompleted && visitor != null && visitor.State != VeteranState.Leaving
++                && visitor.State != VeteranState.Cooldown && visitor.State != VeteranState.Wandering) return false;
++            return true;
++        }
++
++        public void RestoreAppearanceSilently()
++        { if (visual != null && !playing) visual.Apply(CurrentStage); }
++        public bool PlayTransformationOnce()
++        {
++            if (!bound || !CanPresent() || !session.TryBeginTransformation(this, out int stage)) return false;
++            BeginPresentation(stage, false); return true;
++        }
++
++        private void BeginPresentation(int stage, bool preview)
++        {
++            playing = true; previewing = preview; playingStage = stage; switched = false; elapsed = 0f; quietSince = -1f;
++            AdamTransformationStage definition = stage == 1 ? stage1 : stage2;
++            duration = Mathf.Clamp(Finite(definition.effectDuration, 1.2f), 0.1f, 30f);
++            flashDuration = Mathf.Clamp(Finite(definition.flashDuration, 0.18f), 0f, duration * 0.5f);
++            bridge.RefreshInteractionLock();
++            try
++            {
++                presentation.Begin(definition, bridge.UI);
++                if (flashDuration <= 0f) { visual.Apply(stage); switched = true; }
++                if (logTransformations) Debug.Log($"[AdamGrowth] {(preview ? "Preview" : "Transform")} Stage {stage}, official={bridge.Progress.CompletedCount}/5, eligible={EligibleCompletedCount}, effect={duration:F2}s", this);
++            }
++            catch (Exception error) { Debug.LogException(error, this); EndPresentation(); }
++        }
++
++        private void EndPresentation()
++        {
++            if (!playing) return;
++            // Clear the lock in finally even if a user-supplied animation asset fails during application.
++            try
++            {
++                presentation?.End();
++                if (previewing || !switched) visual?.Apply(previewing ? CurrentStage : playingStage);
++            }
++            finally
++            {
++                playing = false; previewing = false; switched = false;
++                session?.ReleasePresentation(this);
++                nextAllowedTime = Time.unscaledTime + Mathf.Max(0f, Finite(quietSecondsAfterEffect, 0.6f));
++                quietSince = -1f;
++                if (bridge != null && bridge.isActiveAndEnabled) bridge.RefreshInteractionLock();
++            }
++        }
++        private void OnRoundReset()
++        {
++            presentation?.End(); playing = previewing = false; quietSince = -1f;
++            session?.ReleasePresentation(this); nextAllowedTime = 0f;
++            RestoreAppearanceSilently();
++            if (bridge != null && bridge.isActiveAndEnabled) bridge.RefreshInteractionLock();
++        }
++        private void OnDisable()
++        {
++            try { EndPresentation(); }
++            finally
++            {
++                presentation?.Dispose(); presentation = null;
++                if (session != null) { session.SessionReset -= OnRoundReset; session.UnregisterPresenter(this); }
++                bound = false;
++                if (bridge != null && bridge.isActiveAndEnabled) bridge.RefreshInteractionLock();
++            }
++        }
++        private void OnDestroy() { visual?.Dispose(); }
++        private static float Finite(float value, float fallback)
++        { return float.IsNaN(value) || float.IsInfinity(value) ? fallback : value; }
++
++#if UNITY_EDITOR
++        public bool PreviewTransformation(int stage)
++        {
++            if (!Application.isPlaying || !enableEditorPreview || stage < 1 || stage > 2 || !bound || !CanPresent()
++                || !session.TryBeginPreview(this)) return false;
++            BeginPresentation(stage, true); return true;
++        }
++        public void ConfigureEditorReferences(Player existingPlayer, Transform root, SpriteRenderer renderer, Animator animator)
++        {
++            player = existingPlayer; playerVisualRoot = root; playerVisualSpriteRenderer = renderer; playerVisualAnimator = animator;
++            if (stage0 == null) stage0 = new AdamTransformationStage("初始 Adam");
++            if (stage0.appearanceSprite == null && stage0.animatorController == null && stage0.visualOnlyPrefab == null)
++            { stage0.appearanceSprite = renderer.sprite; stage0.animatorController = animator != null ? animator.runtimeAnimatorController : null; }
++        }
++        public static void CopyRendererForEditor(SpriteRenderer source, SpriteRenderer target) => AdamVisualAppearance.CopyRenderer(source, target);
++        public static bool ValidateVisualPrefab(GameObject prefab, out string problem) => AdamVisualAppearance.IsVisualOnly(prefab, out problem);
++#endif
++    }
++}
+--- /dev/null
++++ b/Assets/Editor/AdamTransformationSetup.cs
+@@ -0,0 +1,136 @@
++using System;
++using System.IO;
++using System.Linq;
++using FinalProject.Gym.Core;
++using UnityEditor;
++using UnityEditor.SceneManagement;
++using UnityEngine;
++using UnityEngine.SceneManagement;
++using Object = UnityEngine.Object;
++
++public static class AdamTransformationSetup
++{
++    public const string MenuPath = "Tools/Gym/Initialize Adam Transformation (Reuse Existing Player)";
++
++    [MenuItem(MenuPath)]
++    public static void InitializeSelectedScene()
++    {
++        try
++        {
++            Scene scene = Selection.activeGameObject != null ? Selection.activeGameObject.scene : SceneManager.GetActiveScene();
++            Require(CanInitialize() && scene.IsValid() && scene.isLoaded, "請停止 Play，開啟 gym Scene 後再執行。");
++            Player[] players = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Player>(true)).ToArray();
++            GymGameBridge[] cores = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<GymGameBridge>(true)).ToArray();
++            Require(cores.Length == 1, "請開啟含一個既有 GymGameBridge 的 gym Scene；工具不會建立新核心。");
++            Player player = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponentInParent<Player>() : null;
++            if (player == null) { Require(players.Length == 1, "Scene 必須只有一個 Player，或先選取要設定的既有玩家。"); player = players[0]; }
++            Player corePlayer = new SerializedObject(cores[0]).FindProperty("player").objectReferenceValue as Player;
++            Require(corePlayer == null || corePlayer == player, "選取的 Player 與現有 GymGameBridge.Player 不同，未修改任何物件。");
++            AdamTransformationController controller = player.GetComponent<AdamTransformationController>();
++            SerializedObject existing = controller != null ? new SerializedObject(controller) : null;
++            SpriteRenderer renderer = existing?.FindProperty("playerVisualSpriteRenderer").objectReferenceValue as SpriteRenderer;
++            Animator animator = existing?.FindProperty("playerVisualAnimator").objectReferenceValue as Animator;
++            Transform root = existing?.FindProperty("playerVisualRoot").objectReferenceValue as Transform;
++            if (renderer == null) renderer = player.GetComponentInChildren<SpriteRenderer>(true);
++            Require(renderer != null && renderer.transform.IsChildOf(player.transform), "找不到玩家底下的 SpriteRenderer。");
++            bool createVisual = renderer.transform == player.transform;
++            if (createVisual)
++            {
++                Require(player.GetComponent<Animator>() == null, "玩家根物件含 Animator，需先確認動畫綁定。請使用純美術子物件，工具不會改寫根物件 Animator。");
++                Require(player.transform.Find("AdamVisual") == null, "已存在 AdamVisual，但引用未連接；請先將其 Artwork SpriteRenderer 拖進控制器再重試。");
++            }
++            else
++            {
++                if (root == null) root = renderer.transform;
++                if (animator == null) animator = renderer.GetComponent<Animator>();
++                Require(root != player.transform && root.IsChildOf(player.transform), "Visual Root 必須是玩家的美術子物件。");
++                Require(root.GetComponentInChildren<Collider2D>(true) == null && root.GetComponentInChildren<Rigidbody2D>(true) == null
++                    && root.GetComponentInChildren<Collider>(true) == null && root.GetComponentInChildren<Rigidbody>(true) == null,
++                    "Visual Root 含物理元件，請指定純美術子物件；工具不會移動或刪除碰撞設定。");
++                Require(animator == null || (animator.transform != player.transform && animator.transform.IsChildOf(player.transform)), "Animator 不可指向玩家根物件或其他角色。");
++            }
++            string backup = BackupScene(scene);
++            Undo.IncrementCurrentGroup(); int undo = Undo.GetCurrentGroup();
++            Undo.SetCurrentGroupName("Initialize Adam Transformation");
++            try
++            {
++                if (controller == null) controller = Undo.AddComponent<AdamTransformationController>(player.gameObject);
++                if (createVisual)
++                {
++                    SpriteRenderer original = renderer;
++                    root = CreateChild("AdamVisual", player.transform, original.gameObject.layer).transform;
++                    GameObject artwork = CreateChild("Artwork", root, original.gameObject.layer);
++                    renderer = Undo.AddComponent<SpriteRenderer>(artwork);
++                    AdamTransformationController.CopyRendererForEditor(original, renderer);
++                    animator = Undo.AddComponent<Animator>(artwork);
++                    animator.enabled = false; animator.applyRootMotion = false;
++                    Undo.RecordObject(original, "Keep original renderer as backup"); original.enabled = false;
++                }
++                Undo.RecordObject(controller, "Connect Adam visual references");
++                controller.ConfigureEditorReferences(player, root, renderer, animator);
++                EditorUtility.SetDirty(controller); EditorSceneManager.MarkSceneDirty(scene);
++                Selection.activeGameObject = player.gameObject;
++                Undo.CollapseUndoOperations(undo);
++                Debug.Log("Adam 變身系統已連接到既有 " + player.name + "。可重複執行，沒有新增玩家、進度管理器或 Canvas。\n"
++                    + "請在 Stage 0 / 1 / 2 拖入自己的素材，再儲存 Scene。原 Scene 未自動覆寫；可 Undo。\n備份：" + backup, player);
++            }
++            catch { Undo.RevertAllDownToGroup(undo); throw; }
++        }
++        catch (Exception error) { Debug.LogError("Adam 變身初始化未完成：" + error.Message); }
++    }
++
++    [MenuItem(MenuPath, true)]
++    private static bool CanInitialize() => !EditorApplication.isPlayingOrWillChangePlaymode
++        && PrefabStageUtility.GetCurrentPrefabStage() == null;
++
++    private static GameObject CreateChild(string name, Transform parent, int layer)
++    {
++        GameObject child = new GameObject(name); child.layer = layer;
++        Undo.RegisterCreatedObjectUndo(child, "Create Adam artwork");
++        Undo.SetTransformParent(child.transform, parent, "Parent Adam artwork");
++        child.transform.localPosition = Vector3.zero; child.transform.localRotation = Quaternion.identity; child.transform.localScale = Vector3.one;
++        return child;
++    }
++
++    private static string BackupScene(Scene scene)
++    {
++        string project = Path.GetDirectoryName(Application.dataPath);
++        string original = Path.Combine(project, scene.path);
++        Require(!string.IsNullOrEmpty(scene.path) && File.Exists(original), "請先將目前 Scene 儲存為 .unity，才能備份。未修改任何物件。");
++        string folder = "Backups/AdamTransformationEditor-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + "-UTC";
++        string absolute = Path.Combine(project, folder), filename = Path.GetFileName(scene.path);
++        Directory.CreateDirectory(absolute + "/OnDisk"); Directory.CreateDirectory(absolute + "/InEditor");
++        File.Copy(original, absolute + "/OnDisk/" + filename, false);
++        if (File.Exists(original + ".meta")) File.Copy(original + ".meta", absolute + "/OnDisk/" + filename + ".meta", false);
++        Require(EditorSceneManager.SaveScene(scene, folder + "/InEditor/" + filename, true), "編輯中的 Scene 備份失敗，已停止初始化。");
++        File.WriteAllText(absolute + "/README.txt", "Before Adam transformation setup. OnDisk retains the saved file; InEditor retains unsaved Inspector edits. Original scene not automatically saved.\n");
++        return absolute;
++    }
++    private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
++}
++
++[CustomEditor(typeof(AdamTransformationController))]
++public sealed class AdamTransformationControllerEditor : Editor
++{
++    public override void OnInspectorGUI()
++    {
++        DrawDefaultInspector();
++        EditorGUILayout.HelpBox("Stage 0：0～1 項；Stage 1：2～3 項；Stage 2：4～5 項。Sprite、Controller、純美術 Prefab、VFX、SFX 均可替換或留空。只有 Sprite 時會停用美術 Animator，保留 Player 移動。\n沒有蛋白粉跳過功能；未來請以 GymProgressManager.SkipStation(id) 標記，Count Skipped As Completed 才能辨識來源。", MessageType.Info);
++        AdamTransformationController controller = (AdamTransformationController)target;
++        if (!Application.isPlaying) return;
++        EditorGUILayout.LabelField("目前階段／待播數", controller.CurrentStage + " / " + controller.PendingCount);
++        EditorGUILayout.LabelField("納入變身的已完成器材", controller.EligibleCompletedCount.ToString());
++        EditorGUILayout.HelpBox("以下僅預覽外觀與演出，不修改正式器材進度或已播放階段。演出結束恢復目前階段。真正 2/5、4/5 可使用既有 GymProgressManager 的模擬完成按鈕。", MessageType.Info);
++        using (new EditorGUI.DisabledScope(controller.IsPlaying))
++        {
++            if (GUILayout.Button("預覽 2/5 變身（不修改進度）")) Preview(controller, 1);
++            if (GUILayout.Button("預覽 4/5 變身（不修改進度）")) Preview(controller, 2);
++            if (GUILayout.Button("靜默重套目前外觀（不播放特效）")) controller.RestoreAppearanceSilently();
++        }
++    }
++    private static void Preview(AdamTransformationController controller, int stage)
++    {
++        if (!controller.PreviewTransformation(stage))
++            Debug.LogWarning("[AdamGrowth] 請開啟 Enable Editor Preview，回到 gym，並等待小遊戲、對話、反思、NPC 搭話與待播變身結束後再預覽。", controller);
++    }
++}
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationModel.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 98e447631c65404e9e7c48297a4aacc9
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/AdamGrowthSession.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 7634ff89f4b1406484194e9b81ba1e9a
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/AdamVisualAppearance.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 1b5af7ea7af04057a3393c5e45c57ac0
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationPresentation.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 7897045304c84a5bafd1b715a0fa529b
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/script/GymCore/AdamTransformationController.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 68fcbbffcaae4c13a0fb39a7bf3503c5
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Assets/Editor/AdamTransformationSetup.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: b44b241dbf49484596b8917f56646afc
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+--- /dev/null
++++ b/Tests/AdamTransformationTests.cs
+@@ -0,0 +1,265 @@
++using System;
++using System.Collections.Generic;
++using System.Linq;
++using System.Reflection;
++using FinalProject.Gym.Core;
++using UnityEngine;
++
++public static class AdamTransformationTests
++{
++    private static int checks;
++    public static int Main()
++    {
++        try
++        {
++            AllEquipmentOrders(); PendingAndSceneReturns(); PreviewAndReset(); SkippedPolicy(); RepeatedEnable(); ReflectionBeforeVictory(); TreadmillCompletionAdapter(); LegacyStationIds();
++            Console.WriteLine($"PASS: {checks} Adam growth assertions using real progress/session/model/treadmill scripts (120 equipment orders, legacy IDs, repeats, deferred milestones, scene presenters, interruption, preview, skip metadata, reset, reflection-before-victory and subscription lifetime; no native Unity rendering).");
++            return 0;
++        }
++        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
++    }
++
++    private static (GymGameManager game, GymProgressManager progress, AdamGrowthSession session, MonoBehaviour owner) Create(bool includeSkipped = true)
++    {
++        var game = new GameObject().AddComponent<GymGameManager>();
++        var session = AdamGrowthSession.EnsureOn(game);
++        var owner = new GameObject().AddComponent<MonoBehaviour>();
++        Check(session.RegisterPresenter(owner, includeSkipped), "One presenter binds to the existing game session");
++        return (game, game.Progress, session, owner);
++    }
++    private static IEnumerable<string[]> Permutations(string[] values, int start = 0)
++    {
++        if (start == values.Length) { yield return (string[])values.Clone(); yield break; }
++        for (int i = start; i < values.Length; i++)
++        {
++            (values[start], values[i]) = (values[i], values[start]);
++            foreach (string[] next in Permutations(values, start + 1)) yield return next;
++            (values[start], values[i]) = (values[i], values[start]);
++        }
++    }
++    private static void AllEquipmentOrders()
++    {
++        int orders = 0;
++        foreach (string[] order in Permutations(GymStationDefinition.Defaults().Select(s => s.id).ToArray()))
++        {
++            orders++; var f = Create(); int wins = 0, transforms = 0;
++            f.progress.AllStationsCompleted += () => wins++;
++            for (int i = 0; i < order.Length; i++)
++            {
++                f.progress.StartStation(order[i]);
++                Check(f.progress.CompleteStation(order[i]), "Each different station completes once");
++                Check(!f.progress.CompleteStation(order[i]), "Replaying a completed station cannot advance a second time");
++                Check(f.progress.CompletedCount == i + 1, "The official unique count remains the only completion authority");
++                int expected = AdamTransformationModel.StageForCount(i + 1);
++                Check(f.session.AchievedStage == expected, "Stage thresholds are independent of equipment order");
++                if (i == 1 || i == 3)
++                {
++                    Check(f.session.TryBeginTransformation(f.owner, out int stage) && stage == expected, "Exactly the second and fourth stations trigger their respective stage");
++                    Check(f.session.ShouldDelayVictory && f.session.IsPresenting, "The presentation owns its modal interval");
++                    f.session.ReleasePresentation(f.owner); transforms++;
++                }
++                Check(!f.session.TryBeginTransformation(f.owner, out _), "A handled stage never plays again on another event/frame");
++            }
++            Check(transforms == 2 && f.session.PresentedStage == 2, "Five stations retain stage two, with no third transformation");
++            Check(wins == 1 && f.progress.AllCompleted && !f.session.ShouldDelayVictory, "Existing 5/5 victory remains available after the effects");
++        }
++        Check(orders == 120, "All five-equipment completion orders were exercised");
++    }
++    private static void PendingAndSceneReturns()
++    {
++        var f = Create();
++        f.session.UnregisterPresenter(f.owner); // Original player unloads for a Single-mode minigame.
++        foreach (var station in f.progress.Stations.Take(4)) f.progress.CompleteStation(station.id);
++        Check(f.session.PendingCount == 2 && f.session.PresentedStage == 0, "Milestones reached without a gym player stay queued in the existing persistent manager");
++        Check(!f.session.ShouldDelayVictory, "An absent/disabled presenter cannot hide another scene's UI indefinitely");
++        var returned = new GameObject().AddComponent<MonoBehaviour>();
++        Check(AdamGrowthSession.EnsureOn(f.game) == f.session, "Returning to gym reuses the exact session component");
++        Check(f.session.RegisterPresenter(returned, true), "The new scene player can present the queued effects");
++        Check(f.session.TryBeginTransformation(returned, out int stage) && stage == 1, "Queued stages keep their order");
++        f.session.UnregisterPresenter(returned); // Scene changes during the first effect, before it finishes.
++        Check(f.session.PresentedStage == 1 && f.session.PendingCount == 1, "An interrupted stage is committed once; future stages remain queued");
++        Check(f.session.RegisterPresenter(f.owner, true), "The restored player can bind again");
++        Check(f.session.TryBeginTransformation(f.owner, out stage) && stage == 2, "Only the remaining fourth-station effect plays after interruption");
++        f.session.ReleasePresentation(f.owner);
++        for (int i = 0; i < 5; i++)
++        { f.session.UnregisterPresenter(f.owner); f.session.RegisterPresenter(f.owner, true); Check(f.session.PresentedStage == 2 && !f.session.HasPending, "Repeated dialogue/gym presenter returns preserve the final appearance silently"); }
++    }
++    private static void PreviewAndReset()
++    {
++        var f = Create();
++        Check(f.session.TryBeginPreview(f.owner), "An idle session allows an Editor-only visual preview");
++        Check(f.progress.CompletedCount == 0 && f.session.AchievedStage == 0 && f.session.PresentedStage == 0, "Preview never changes task or milestone progress");
++        Check(!f.session.TryBeginPreview(f.owner), "Only one presentation may claim the player");
++        f.session.ReleasePresentation(f.owner);
++        foreach (var station in f.progress.Stations) f.progress.CompleteStation(station.id);
++        Check(f.session.PendingCount == 2 && f.session.ShouldDelayVictory, "If several stations complete before returning, the original victory waits for the two pending effects");
++        Check(!f.session.TryBeginPreview(f.owner), "Preview cannot consume or bypass pending real milestones");
++        int resetEvents = 0; f.session.SessionReset += () => resetEvents++;
++        int previousRound = f.progress.RoundVersion;
++        f.progress.ResetRound();
++        Check(f.progress.RoundVersion == previousRound + 1 && f.progress.CompletedCount == 0, "Existing new-round API resets its own progress");
++        Check(resetEvents == 1 && f.session.PresentedStage == 0 && f.session.PendingCount == 0 && !f.session.IsPresenting,
++            "The same reset clears the appearance, queue and modal owner");
++        f.progress.CompleteStation("Dumbbell"); f.progress.CompleteStation("Treadmill");
++        Check(f.session.TryBeginTransformation(f.owner, out int stage) && stage == 1, "The new round can transform at two stations again");
++    }
++    private static void SkippedPolicy()
++    {
++        var included = Create();
++        included.progress.CompleteStation("Dumbbell"); included.progress.SkipStation("Treadmill");
++        Check(included.session.AchievedStage == 1, "Default counting includes skipped equipment in official progress");
++        Check(included.progress.GetCompletionSource("Treadmill") == GymStationCompletionSource.Skipped, "Provenance is available without a second completion list");
++        Check(!included.progress.CompleteStation("Treadmill") && included.progress.GetCompletionSource("Treadmill") == GymStationCompletionSource.Skipped,
++            "A replay cannot rewrite a completed station's skip origin");
++        included.session.TryBeginTransformation(included.owner, out _); included.session.ReleasePresentation(included.owner);
++        included.session.SetCountingPolicy(included.owner, false);
++        Check(included.session.PresentedStage == 1 && !included.session.HasPending && included.session.EligibleCompletedCount == 1,
++            "Changing counting policy never removes a body stage already earned in this round");
++        var excluded = Create(false);
++        excluded.progress.CompleteStation("Dumbbell"); excluded.progress.SkipStation("Treadmill");
++        Check(excluded.progress.CompletedCount == 2 && excluded.session.EligibleCompletedCount == 1 && !excluded.session.HasPending,
++            "Excluding skipped equipment affects only transformation eligibility, never official 5/5");
++        excluded.progress.CompleteStation("Squat");
++        Check(excluded.session.HasPending && excluded.session.AchievedStage == 1, "Two actual workouts still unlock stage one");
++        excluded.progress.ResetRound();
++        Check(excluded.progress.GetCompletedCount(false) == 0, "New-round reset clears provenance together with completion");
++        Check(!excluded.progress.SkipStation("unregistered"), "Unknown IDs never count as skipped/completed equipment");
++
++        var game = new GameObject().AddComponent<GymGameManager>();
++        game.Progress.CompleteStation("Dumbbell"); game.Progress.SkipStation("Treadmill");
++        var session = AdamGrowthSession.EnsureOn(game);
++        var owner = new GameObject().AddComponent<MonoBehaviour>();
++        session.RegisterPresenter(owner, false);
++        Check(session.PresentedStage == 0 && !session.HasPending, "Initial silent restore respects the configured skip policy before choosing an appearance");
++        game.Progress.CompleteStation("Squat");
++        Check(session.HasPending, "A later genuine threshold still queues after a silent initialization");
++    }
++    private static void RepeatedEnable()
++    {
++        var f = Create(); int resetCalls = 0;
++        f.session.SessionReset += () => resetCalls++;
++        for (int i = 0; i < 12; i++)
++        {
++            f.session.enabled = false; Invoke(f.session, "OnDisable");
++            f.session.enabled = true; Invoke(f.session, "OnEnable");
++            f.session.RegisterPresenter(f.owner, true);
++        }
++        f.progress.CompleteStation("Dumbbell"); f.progress.CompleteStation("Treadmill");
++        Check(f.session.PendingCount == 1, "Repeated enables do not add repeated threshold presentations");
++        Check(!f.session.RegisterPresenter(new GameObject().AddComponent<MonoBehaviour>(), true), "A second live presenter cannot steal the player");
++        f.progress.ResetRound();
++        Check(resetCalls == 1, "Repeated enables retain only one live reset subscription");
++        f.progress.CompleteStation("Dumbbell"); f.progress.CompleteStation("Treadmill");
++        f.session.TryBeginTransformation(f.owner, out _); f.session.ReleasePresentation(f.owner);
++        f.session.enabled = false; Invoke(f.session, "OnDisable");
++        f.progress.ResetRound(); // Reset happens while this optional service is disabled.
++        f.session.enabled = true; Invoke(f.session, "OnEnable"); f.session.RegisterPresenter(f.owner, true);
++        Check(f.session.PresentedStage == 0 && !f.session.HasPending, "Round generation catches a reset missed while the service was disabled");
++    }
++    private static void ReflectionBeforeVictory()
++    {
++        var f = Create();
++        Check(!f.session.AllowReflectionBeforeVictory, "Normal gym reflection behavior stays unchanged");
++        foreach (var station in f.progress.Stations) f.progress.CompleteStation(station.id);
++        Check(f.session.AllowReflectionBeforeVictory, "A last-station reflection may finish before pending growth effects and victory");
++        var reflection = new AnxietyReflectionModel(new AnxietyReflectionSettings());
++        Check(reflection.CompleteDialogue(41), "Friendly dialogue produces the existing reflection sequence");
++        float relief = 0f;
++        for (int i = 0; i < 1000 && reflection.IsBusy; i++)
++        {
++            bool reading = reflection.Phase == AnxietyReflectionPhase.Reflecting;
++            float amount = reflection.Tick(0.05f, f.progress.AllCompleted && !f.session.AllowReflectionBeforeVictory, true);
++            if (reading) Check(amount == 0f, "Anxiety is never reduced before the reflection has been read");
++            relief += amount;
++        }
++        Check(!reflection.IsBusy && Math.Abs(relief - 25f) < 0.001f, "5/5 plus pending growth cannot deadlock the original reflection/reduction sequence");
++        Check(f.session.TryBeginTransformation(f.owner, out _), "Growth can start after the reflection finishes");
++        Check(!f.session.AllowReflectionBeforeVictory, "The growth presentation itself never permits overlapping reflection UI");
++    }
++    private static void TreadmillCompletionAdapter()
++    {
++        var f = Create(); f.progress.CompleteStation("Dumbbell"); f.session.UnregisterPresenter(f.owner);
++        GymGameManager.Instance = f.game;
++        TreadmillGame game = TreadmillFixture();
++        game.StartGame(); game.progressBar.value = 1f; Invoke(game, "Update");
++        Check(game.resultText.text == "SUCCESS!" && f.progress.IsCompleted("Treadmill"), "The real standalone treadmill success branch reports the existing Treadmill ID");
++        Check(f.progress.CompletedCount == 2 && f.session.PendingCount == 1 && f.session.PresentedStage == 0,
++            "A threshold completed in the real minigame stays pending until a gym presenter returns");
++        game.RetryGame(); game.progressBar.value = 1f; Invoke(game, "Update");
++        Check(f.progress.CompletedCount == 2 && f.session.PendingCount == 1, "Repeated treadmill success preserves the same unique completion and pending effect");
++        var failed = Create(); GymGameManager.Instance = failed.game;
++        TreadmillGame failure = TreadmillFixture(); failure.StartGame(); failure.staminaBar.value = 0f; Invoke(failure, "Update");
++        Check(failure.resultText.text == "FAIL..." && failed.progress.CompletedCount == 0 && !failed.session.HasPending,
++            "Treadmill failure never completes an equipment item or queues a transformation");
++    }
++    private static void LegacyStationIds()
++    {
++        var f = Create();
++        Check(f.progress.StartStation("spinning bike"), "The actual saved BikeInteraction ID starts the canonical Bike station");
++        Check(f.progress.CompleteStation("spinning bike") && f.progress.IsCompleted("Bike") && f.progress.IsCompleted("spinning bike"),
++            "Bike completion and world labels share the same official state through the legacy alias");
++        Check(!f.progress.CompleteStation("Bike") && f.progress.CompletedCount == 1, "Legacy and canonical IDs cannot count as two different stations");
++        Check(f.progress.SkipStation("leg press machine") && f.progress.IsCompleted("LegPress"), "The actual saved LegPressInteraction ID reaches the fifth-station registry");
++        Check(f.progress.GetCompletionSource("leg press machine") == GymStationCompletionSource.Skipped && f.progress.GetCompletedCount(false) == 1,
++            "Canonical provenance preserves the skip option for legacy IDs");
++        Check(f.session.PendingCount == 1 && f.progress.CompletedCount == 2, "Saved legacy interactables can trigger the real two-station milestone");
++    }
++    private static TreadmillGame TreadmillFixture()
++    {
++        var game = new GameObject().AddComponent<TreadmillGame>();
++        game.progressBar = new UnityEngine.UI.Slider(); game.staminaBar = new UnityEngine.UI.Slider();
++        game.resultText = new TMPro.TMP_Text(); game.startPanel = new GameObject(); game.retryButton = new GameObject();
++        Invoke(game, "Start"); return game;
++    }
++    private static void Invoke(object target, string method) => target.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(target, null);
++    private static void Check(bool condition, string message) { checks++; if (!condition) throw new Exception(message); }
++}
++
++// Minimal lifetime/component doubles; actual progress/session/model implementations are compiled above.
++namespace UnityEngine
++{
++    public class Object { }
++    public class Component : Object
++    {
++        public GameObject gameObject;
++        public T GetComponent<T>() where T : Component => gameObject.GetComponent<T>();
++    }
++    public class MonoBehaviour : Component
++    { public bool enabled = true; public bool isActiveAndEnabled => enabled && gameObject != null && gameObject.activeSelf; }
++    public class GameObject : Object
++    {
++        private readonly List<Component> components = new List<Component>();
++        public bool activeSelf = true;
++        public void SetActive(bool value) { activeSelf = value; }
++        public T AddComponent<T>() where T : Component, new()
++        { var result = new T { gameObject = this }; components.Add(result); return result; }
++        public T GetComponent<T>() where T : Component => components.OfType<T>().FirstOrDefault();
++    }
++    public sealed class SerializeField : Attribute { }
++    public sealed class DisallowMultipleComponent : Attribute { }
++    public sealed class Tooltip : Attribute { public Tooltip(string value) { } }
++    public enum KeyCode { A, D }
++    public static class Input { public static bool GetKeyDown(KeyCode key) => false; }
++    public static class Time { public static float timeScale = 1f, deltaTime = 1f / 60f; }
++    public static class Debug { public static void LogWarning(object message, Object context) { } }
++}
++public sealed class GymGameManager : MonoBehaviour
++{
++    public static GymGameManager Instance;
++    public static GymGameManager EnsureInstance() => Instance ?? (Instance = new GameObject().AddComponent<GymGameManager>());
++    public GymProgressManager Progress => GetComponent<GymProgressManager>() ?? gameObject.AddComponent<GymProgressManager>();
++}
++namespace UnityEngine.UI { public sealed class Slider { public float value; } }
++namespace TMPro { public sealed class TMP_Text { public string text; } }
++namespace FinalProject.Gym.Core
++{
++    public sealed class GymGameBridge { public static GymGameBridge Instance; public bool IsPaused; }
++    public sealed class AnxietyManager : MonoBehaviour
++    {
++        public static AnxietyManager Current => null;
++        public AnxietyGameplayModifiers GameplayModifiers => new AnxietyGameplayModifiers(0f, new AnxietySettings());
++        public void ReportGameplaySuccess() { }
++        public void ReportGameplayMistake() { }
++    }
++    public static class AnxietyEffectsController { public static void EnsureInstance(GymGameManager manager) { } }
++}
+--- /dev/null
++++ b/Tests/run_adam_transformation_tests.py
+@@ -0,0 +1,28 @@
++"""Compile real growth session/progress/model with component lifetime doubles; no native rendering."""
++from pathlib import Path
++import json
++import os
++import subprocess
++import sys
++import tempfile
++
++project = Path(__file__).resolve().parents[1]
++unity = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(
++    "/Applications/Unity/Hub/Editor/6000.0.43f1/Unity.app/Contents")
++dotnet = unity / "NetCoreRuntime" / ("dotnet.exe" if os.name == "nt" else "dotnet")
++runtime = sorted((unity / "NetCoreRuntime/shared/Microsoft.NETCore.App").iterdir())[-1]
++output = Path(tempfile.mkdtemp(prefix="adam-transformation-tests-"))
++assembly = output / "AdamTransformationTests.dll"
++arguments = [str(dotnet), str(unity / "DotNetSdkRoslyn/csc.dll"), "-nologo", "-target:exe", "-out:" + str(assembly)]
++arguments += ["-r:" + str(path) for path in sorted(runtime.glob("*.dll"))]
++arguments += [str(project / path) for path in [
++    "Assets/script/GymCore/GymCoreModels.cs", "Assets/script/GymCore/AnxietyPhase2Models.cs", "Assets/script/GymCore/GymProgressManager.cs",
++    "Assets/script/GymCore/AdamTransformationModel.cs", "Assets/script/GymCore/AdamGrowthSession.cs", "Assets/script/TreadmillGame.cs",
++    "Tests/AdamTransformationTests.cs"]]
++environment = os.environ.copy()
++environment["DOTNET_CLI_HOME"] = str(output / "dotnet-home")
++environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
++subprocess.run(arguments, check=True, env=environment)
++(output / "AdamTransformationTests.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {
++    "tfm": "net6.0", "framework": {"name": "Microsoft.NETCore.App", "version": runtime.name}}}))
++subprocess.run([str(dotnet), str(assembly)], check=True, env=environment)
+--- /dev/null
++++ b/Docs/AdamTransformationSetup.md
+@@ -0,0 +1,205 @@
++# Adam 角色成長變身系統
++
++已讀取根目錄 `GymJueNeiHao_Transformation_Codex.cmd`。功能使用現有五項健身進度：完成 0～1 項為 Stage 0、2～3 項為 Stage 1、4～5 項為 Stage 2。每一階段的正式變身只播放一次，完成第五項沿用原本通關流程。
++
++程式與初始化工具已加入。本次保留所有 Scene 的磁碟原檔；請先執行下方工具，再拖入自己的三階段素材並儲存 Scene。沒有製作或猜選你的增肌角色素材。
++
++## 實際專案資料流
++
++| 項目 | 現有元件與物件 |
++| --- | --- |
++| 正式主場景 | `Assets/Scenes/gym.unity` |
++| 玩家 | `Circle`，掛載 `Player`（`Assets/script/player.cs`）及根物件 `SpriteRenderer`；目前這個玩家沒有 Animator |
++| 玩家初始化 | `GymStageBootstrap` 沿用原本的 Tag、Rigidbody2D、Collider2D 與 `PlayerGymInteractor` 初始化 |
++| 五項進度 | 現有持續存在的 `GymGameManager` 上的 `GymProgressManager`；`ProgressChanged`、`RoundReset`、`AllStationsCompleted` 事件 |
++| 完成入口 | `GymProgressManager.CompleteStation(id)`，同一器材重複完成回傳 false |
++| gym 內器材 | `GymGameManager.CompleteActivePlaceholder()` 及真正深蹲小遊戲的完成回呼 |
++| 獨立跑步機 | `TreadmillGame` 的成功分支現在也呼叫同一個完成 API；失敗、重試的操作與計分規則保留 |
++| NPC 對話 | `VisualNovelDialogueCoordinator` 附加載入／卸載 `DialogueScene`，保留 gym 的玩家；沒有另建對話系統 |
++| 新一輪 | 既有 `GymGameBridge.RestartRound()` → `GymGameManager.ResetForNewRound()` → `GymProgressManager.ResetRound()` |
++| 新的外觀狀態 | `AdamGrowthSession` 掛在同一個既有 `GymGameManager`；只記錄變身階段及待播演出，不存第二份器材完成表 |
++
++正式五個 ID 仍為 `Dumbbell`、`Treadmill`、`Squat`、`Bike`、`LegPress`。讀取到的 `BikeInteraction` 使用舊 ID `spinning bike`，`LegPressInteraction` 使用 `leg press machine`；現在由既有進度入口轉為 `Bike`／`LegPress`，Scene 欄位保持原樣。舊 ID 與正式 ID 共用同一個完成狀態，不能重複計數。
++
++目前沒有實作蛋白粉跳過功能，也沒有 `StartScene`／`IntroScene` 場景。未來開始新遊戲請沿用上述 Reset API，不會因任意切換 Scene 自動清掉外觀。外觀保存於這次 Play／遊玩工作階段，沒有新增 PlayerPrefs 存檔。
++
++`Assets/JamiUI/PixelAnimDriver.cs` 與 `visual.controller` 存在於另一份 `gym jami ui` 場景，不是正式 gym 的 Circle 動畫。新系統將動畫放在玩家的美術子物件上，不修改原本 Player 移動腳本。
++
++## 第一步：初始化既有玩家
++
++1. 等 Unity 編譯完成，停止 Play，開啟 **`Assets/Scenes/gym.unity`**。
++2. Hierarchy 選取 **`Circle`**。
++3. 上方選單執行 **Tools → Gym → Initialize Adam Transformation (Reuse Existing Player)**。
++4. 工具先備份磁碟上的 Scene 及目前編輯中尚未儲存的版本，再加入下列純美術結構；可 Undo、可重複執行。
++
++```text
++Circle [Player、AdamTransformationController]
++  AdamVisual                   ← 僅供美術縮放與特效，不放碰撞
++    Artwork [SpriteRenderer、Animator]
++```
++
++5. Circle 原本的 `SpriteRenderer` 會保留在原處並關閉顯示，外觀資料複製到 `Artwork`。沒有刪除舊 Renderer，也沒有重建玩家、NPC、進度管理器或 Canvas。
++6. Inspector 的 **Adam Transformation Controller (Script)** 應自動連接：
++
++| 欄位 | 指向 |
++| --- | --- |
++| Player | `Circle` 的 `Player` |
++| Player Visual Root | `Circle/AdamVisual` |
++| Player Visual Sprite Renderer | `Circle/AdamVisual/Artwork` 的 `SpriteRenderer` |
++| Player Visual Animator | `Circle/AdamVisual/Artwork` 的 `Animator` |
++
++7. 儲存 Scene。初始化工具不會替你自動覆寫原 Scene。若之後重複執行，會沿用這些引用並保留已填的階段素材；不要再另建 Circle 或另一個成長顯示器。
++
++如果玩家原本已經有正確的美術子物件，工具會沿用。若根物件有 Animator，工具會先停止初始化並要求確認動畫綁定，避免移動或停用可能影響玩法的根 Animator。
++
++## 第二步：拖入三個階段的 Adam 素材
++
++選取 **Circle → Inspector → Adam Transformation Controller**，依序展開 **Stage 0**、**Stage 1**、**Stage 2**：
++
++| 欄位 | 填寫方式 | 必填情況 |
++| --- | --- | --- |
++| Stage Name | 例如「初始 Adam」、「初階增肌 Adam」、「進階增肌 Adam」 | 可自訂；可留空 |
++| Appearance Sprite | 從 Project 拖入該階段的 Adam Sprite | 使用單張靜態外觀時填入 |
++| Animator Controller | 拖入該階段的 `.controller` 或 Animator Override Controller | 使用動畫外觀時填入；單張圖可留空 |
++| Visual Only Prefab | 選填，各階段不同的純美術 Prefab | 使用 Prefab 外觀時填入 |
++| Transformation Vfx Prefab | 拖入粒子、閃光或光圈 Prefab | Stage 1／2 選填；不會自動播放 Stage 0 的變身 |
++| Transformation Sfx | 拖入該次變身的短音效 Clip | 選填 |
++| Effect Duration | 演出總長，預設 1.2 秒；有效範圍 0.1～30 秒 | 可調 |
++| Flash Duration | 閃白後換造型的等待時間，預設 0.18 秒；最多為總長一半 | 可調，0 為立即切換 |
++| Message | 演出提示文字 | 可自訂或清空 |
++
++例如：
++
++1. **Stage 0 → Appearance Sprite**：拖入原始 Adam。
++2. **Stage 1 → Appearance Sprite**：拖入稍微強壯的 Adam；在同一階段填入第一個 VFX／SFX。
++3. **Stage 2 → Appearance Sprite**：拖入更強壯的 Adam；可使用另一個 VFX／SFX。
++4. 自己的單張 PNG 請先在圖片 Import Settings 選 **Texture Type → Sprite (2D and UI)**，再拖入 Sprite 欄位。若為切好的 Sprite Sheet，展開圖片拖入其中一張 Sprite。
++5. 若想保留 PNG 原色，可在 `Artwork → SpriteRenderer → Color` 自行設為白色；工具原先會保留 Circle 的材質、顏色與排序。
++6. 儲存 Scene。替換素材只需重拖欄位，不必改程式或圖片路徑。
++
++### 靜態圖、動畫與 Prefab 的選擇
++
++- **單張 Sprite**：填 `Appearance Sprite`，該階段 `Animator Controller` 留空。系統停用純美術 Animator，避免動畫每幀把新圖片蓋掉；Circle 的 Player 移動仍照常。
++- **動畫**：拖入 `Animator Controller`。每階段可使用不同 Controller／Override Controller。只有動畫時 Sprite 可以留空，Controller 的動畫會設定 Sprite。
++- **純美術 Prefab**：填 `Visual Only Prefab`，會在 `AdamVisual` 下建立該階段的美術，優先使用這個 Prefab。若也填 Controller，會套用到其 Animator。
++- 某階段三種外觀欄位全部留空時，沿用最近一個有設定的較低階段；全部沒填則維持原始外觀，不會報 NullReference。
++- VFX／SFX 沒填時仍可使用內建的美術閃白、輕微回彈與畫面提示。想完全關閉回彈，可將 `Visual Pulse Scale` 設為 1。
++
++Prefab 請只保留 SpriteRenderer、Animator、粒子或其他美術元件。不要包含 Player、器材／NPC 控制、進度或音樂管理器、Rigidbody／Collider、Camera、AudioSource 或 Canvas；檢查發現這些元件時會略過該 Prefab 並提供 Log。音效請填 `Transformation Sfx`，不需要將 BGM 放進 VFX。
++
++### 動畫相容設定
++
++**Drive Animation From Movement** 預設開啟，讀取 Circle 的位置變化：
++
++- 支援 `Idle_Down`／`Idle_Up`／`Idle_Left`／`Idle_Right`、`Run_Down`／`Run_Up`／`Run_Left`／`Run_Right`。
++- 缺少某方向時嘗試 Down，再嘗試通用 `Idle`／`Walking`；不會呼叫不存在的 State。
++- 若 Controller 有 `Speed`、`MoveX`、`MoveY`（Float）、`IsWalking`（Bool），會更新這些參數。MoveX／MoveY 保留最後移動方向，停止後不會強制轉回正面。
++- 若 Prefab 已有 `PixelAnimDriver` 或自己的動畫驅動器，關閉 **Drive Animation From Movement**，沿用該驅動器。
++- 既有 `visual.controller` 有八個 State，但部分 Idle State 使用 `right_down` 等名稱；如需四向待機，可在自己的 Controller 副本設定相容名稱。系統不改寫原動畫資產。
++
++Player Visual Animator 請指向 **Artwork**，不能拖 Circle 根物件的 Animator。回彈只縮放純美術根物件，保留玩家根 Transform、朝向、互動碰撞與既有移動邏輯。
++
++## 第三步：一般演出及跳過設定
++
++- **Count Skipped As Completed** 預設勾選：與正式五項完成進度一致。
++- 現在沒有蛋白粉 NPC；未來若加入，請呼叫 `progress.SkipStation(id)`，或 `CompleteStation(id, GymStationCompletionSource.Skipped)`。
++- 關閉開關時，只有上述明確標記的跳過器材不納入變身門檻，正式 5/5 仍照原本規則。舊的普通 `CompleteStation(id)` 無法判斷是否為跳過，會當作正常完成。
++- 同一輪已得到的外觀不會因事後取消這個開關而退階。新一輪由既有 Reset API 一起重置。
++- **Quiet Seconds Before Effect／After Effect**：對話、反思、小遊戲或前一段演出結束後的緩衝，預設各 0.6 秒。
++- **Vfx Offset**：世界中的變身特效相對於玩家的位置。
++- **Transformation Sfx Source**：可留空，系統只在需要音效時建立專用音源。若自行拖入，請使用 Circle 底下的獨立 AudioSource。不能使用 BGMmanager 的 BGM／NPCVoice／Heartbeats 音源。
++- **Transformation Sfx Volume**：變身音效音量。
++- **Log Transformations**：輸出 `[AdamGrowth]` 的階段、正式進度與有效完成數，方便驗證。
++
++提示 UI 沿用 `GymAnxietyCore/GymCoreCanvas`，不受世界攝影機震動影響。變身期間使用既有橋接器鎖定／恢復玩家和 NPC，音效使用獨立音源；BGM 不會被停止或重播。
++
++## 第四步：先預覽，再測真正的 2/5、4/5
++
++### 只預覽外觀，不改進度
++
++1. 按 Play，在 gym 選取 **Circle → Adam Transformation Controller**。
++2. 確認 **Enable Editor Preview** 開啟。
++3. 按 **預覽 2/5 變身（不修改進度）**，確認 Stage 1 的特效、音效、圖片或動畫。
++4. 演出結束會恢復目前正式階段；HUD 仍維持原完成數。
++5. 按 **預覽 4/5 變身（不修改進度）** 驗證 Stage 2。
++6. 可按 **靜默重套目前外觀（不播放特效）**。Preview 按鈕只存在 Editor，正式 Player 不包含這些預覽入口。
++
++預覽會等待對話、反思、器材小遊戲及 NPC 搭話結束；有真正待播的變身時，先讓真正演出完成再預覽。
++
++### 驗證正式進度
++
++1. 停止再按 Play，從 0/5 開始。也可在遊戲原有通關 UI 按重新開始。
++2. 完成任意一項：1/5、Stage 0，不播放變身。
++3. 完成不同的第二項：2/5，只播放一次 Stage 1。
++4. 重玩同一項：完成數保持不變，也不重播變身。
++5. 完成不同的第三項：3/5，維持 Stage 1。
++6. 完成不同的第四項：4/5，只播放一次 Stage 2。
++7. 完成第五項：5/5、Stage 2，原有通關畫面照常；若有先前尚未播放的變身，先播完才顯示通關。
++8. 各階段測試上下左右移動、器材 E 互動、NPC E/Q、焦慮、內心話、BGM。變身只暫時使用既有互動鎖，結束後應恢復控制。
++
++想加快測試，可在 Play 找到 **DontDestroyOnLoad → GymGameManager → Gym Progress Manager**，使用原本的 **模擬完成：啞鈴／跑步機／深蹲／健身車／腿推機** 按鈕，依序完成不同 ID。這些按鈕會改當次 Play 的真實進度，停止 Play 後不會寫入存檔；新增加的「預覽」按鈕連當次進度也不改。
++
++## 第五步：跨場景、反思和重置驗證
++
++1. 正式達到 Stage 1 後，完成原有 NPC 對話並返回 gym，應保留 Stage 1，沒有第二次變身特效。
++2. 同樣在 Stage 2 往返 `DialogueScene`，確認依然保持 Stage 2。先反思、再逐漸降低焦慮的順序保留。
++3. 在 1/5 時切到獨立 `Treadmill` 小遊戲並成功，完成數會達 2/5；此時記錄待播 Stage 1，返回 gym、玩家與美術載入後才播放。
++4. Editor 可使用原本 **GymGameManager → Anxiety Manager → 測試切換：現有 Treadmill Scene／測試返回：現有 gym Scene**。目前全域 Build Settings 只啟用 gym、DialogueScene；獨立 Treadmill 的正式進出場景路由及 Build 設定保持原樣，本次沒有新增切場景按鈕。
++5. 已完成跑步機後再 Retry 成功，不能再增加器材數。失敗也不能增加。
++6. 在變身演出途中用上述測試工具切場景，再回 gym：已開始的那個階段直接恢復外觀，不重播；尚未開始的下一階段繼續待播。
++7. 若最後一項完成時還有反思與待播變身，會先完成反思及焦慮漸降，再演出，最後顯示通關，避免彼此等待或疊在一起。
++8. 演出途中暫停／改 Time.timeScale 後再恢復，演出使用 unscaled time，不應卡住控制。外部暫停仍保有自己的控制鎖。
++9. 按既有「重新開始」：完成數、外觀階段及待播演出一併重設為 Stage 0。停止 Play 也會結束這次遊玩狀態。
++
++## 變更與備份
++
++修改前備份：`Backups/AdamTransformation-20261211-193702-Taipei/`，包含原 Scene、原腳本、需求檔及所有相關資產雜湊。Editor 初始化工具另會產生 `Backups/AdamTransformationEditor-…-UTC/OnDisk` 與 `InEditor` 備份，保留執行工具前尚未儲存的 Inspector 設定。
++
++新增：
++
++- `Assets/script/GymCore/AdamTransformationModel.cs`：0／2／4 階段、去重與待播佇列。
++- `Assets/script/GymCore/AdamGrowthSession.cs`：掛在既有持續存在的 GymGameManager，訂閱原進度與重置事件。
++- `Assets/script/GymCore/AdamTransformationController.cs`：Inspector 三階段資料、場景／反思仲裁、正式演出與 Editor 預覽。
++- `Assets/script/GymCore/AdamVisualAppearance.cs`：Sprite、Animator、純美術 Prefab 套用及動畫相容。
++- `Assets/script/GymCore/AdamTransformationPresentation.cs`：閃白、純美術回彈、VFX、獨立 SFX、既有 Canvas 上的提示。
++- `Assets/Editor/AdamTransformationSetup.cs`：備份、可 Undo／重複執行的初始化工具與 Inspector 測試按鈕。
++- `Tests/AdamTransformationTests.cs`、`Tests/run_adam_transformation_tests.py`：實際進度、變身工作階段與跑步機成功分支的隔離測試。
++
++修改：
++
++- `GymProgressManager.cs`：保留原 API，補上舊器材 ID 的相容轉換、完成來源與新一輪版本；原本五項進度模型不變。
++- `GymGameBridge.cs`：沿用原有互動鎖，避免 NPC、變身與通關疊在一起。
++- `GymInnerThoughts.cs`：僅在 5/5 且有待播變身時允許先完成反思，避免通關的模態鎖讓反思停住。
++- `TreadmillGame.cs`：成功時回報同一個 `Treadmill` 進度；開始時標記 InProgress，不改操作或勝負規則。
++
++`player.cs`、`GymGameManager.cs`、NPC FSM、音樂腳本、Animator 資產、Prefab 與所有 Scene 保留原檔。正式的 Scene 變更由你在 Editor 執行初始化工具、檢查及儲存後產生。
++
++## 自動檢查與實際驗收的界線
++
++```sh
++python3 Tests/run_adam_transformation_tests.py
++python3 Tests/compile_unity_scripts.py
++python3 Tests/run_gym_core_tests.py
++python3 Tests/run_anxiety_phase2_tests.py
++python3 Tests/run_squat_tests.py
++python3 Tests/run_visual_novel_tests.py
++python3 Tests/run_gym_audio_tests.py
++```
++
++新增測試編譯實際的 `GymProgressManager`、`AdamGrowthSession`、變身模型及 `TreadmillGame`，用模擬的 Unity 元件生命週期驗證 120 種器材順序、重複完成、場景待播、演出中斷、預覽不改進度、跳過來源、反思／通關順序和重置。完整腳本也以本機 Unity 參考組件進行 Runtime、Editor、Player 編譯。
++
++編譯及隔離測試不代表已在 Unity Game View 播放你的三階段素材。Editor 初始化的場景編輯、實際動畫、VFX／SFX 和移動互動仍請依上面的步驟驗收。
++
++本次檢查結果：
++
++| 檢查 | 結果 |
++| --- | --- |
++| Adam 變身／實際進度與跑步機分支 | 3,952 項斷言通過 |
++| 既有健身核心 | 211 項通過 |
++| 反思與焦慮第二階段 | 584 項通過 |
++| 深蹲 | 957 項通過 |
++| 視覺小說對話 | 1,737 項通過 |
++| 音效流程 | 107 項通過，使用模擬音源，不代表實際聆聽 |
++| Runtime／Editor／Player 編譯 | 通過，95／8／95 個 C# 來源檔 |
++| 中文字型與對話場景靜態引用 | 通過，字型涵蓋目前使用的 389 個中文字 |
++| 資產雜湊比對 | 38 個 Scene、14 個原 Prefab／Controller／Animation Clip 未變更；原 Player、GymGameManager、NPC 與音樂腳本未變更 |

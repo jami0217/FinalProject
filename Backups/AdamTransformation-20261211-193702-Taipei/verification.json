@@ -1,0 +1,59 @@
+{
+  "specification": "GymJueNeiHao_Transformation_Codex.cmd (read only, not executed)",
+  "modified_original_files": [
+    "Assets/script/GymCore/GymProgressManager.cs",
+    "Assets/script/GymCore/GymGameBridge.cs",
+    "Assets/script/GymCore/GymInnerThoughts.cs",
+    "Assets/script/TreadmillGame.cs"
+  ],
+  "new_files": [
+    "Assets/script/GymCore/AdamTransformationModel.cs",
+    "Assets/script/GymCore/AdamGrowthSession.cs",
+    "Assets/script/GymCore/AdamVisualAppearance.cs",
+    "Assets/script/GymCore/AdamTransformationPresentation.cs",
+    "Assets/script/GymCore/AdamTransformationController.cs",
+    "Assets/Editor/AdamTransformationSetup.cs",
+    "Assets/script/GymCore/AdamTransformationModel.cs.meta",
+    "Assets/script/GymCore/AdamGrowthSession.cs.meta",
+    "Assets/script/GymCore/AdamVisualAppearance.cs.meta",
+    "Assets/script/GymCore/AdamTransformationPresentation.cs.meta",
+    "Assets/script/GymCore/AdamTransformationController.cs.meta",
+    "Assets/Editor/AdamTransformationSetup.cs.meta",
+    "Tests/AdamTransformationTests.cs",
+    "Tests/run_adam_transformation_tests.py",
+    "Docs/AdamTransformationSetup.md"
+  ],
+  "scene_files_unchanged": 38,
+  "original_prefabs_controllers_clips_unchanged": 14,
+  "protected_original_assets_unchanged": 1619,
+  "original_player_manager_npc_audio_scripts_unchanged": true,
+  "compilation": {
+    "runtime_sources": 95,
+    "editor_sources": 8,
+    "player_sources": 95,
+    "result": "passed"
+  },
+  "assertions": {
+    "adam_growth_real_progress_and_treadmill": 3952,
+    "gym_core": 211,
+    "reflection_and_anxiety": 584,
+    "squat": 957,
+    "visual_novel": 1737,
+    "audio": 107
+  },
+  "static_checks": {
+    "font": "passed; 389 CJK characters",
+    "dialogue_scene": "passed",
+    "changed_source_whitespace": "passed",
+    "whole_git_diff_whitespace": "pre-existing whitespace in user-modified gym.unity; file kept identical to pre-task backup"
+  },
+  "native_unity_editor_setup_game_view_and_audio_verified": false,
+  "manual_setup_required": "Run Tools/Gym/Initialize Adam Transformation (Reuse Existing Player), then assign Stage 0/1/2 artwork in Inspector and save scene",
+  "manual_checks": "Docs/AdamTransformationSetup.md",
+  "preexisting_integration_findings": [
+    "Circle has no Animator; root SpriteRenderer retained, Editor tool adds pure artwork children with Undo",
+    "No protein skip implementation or StartScene/IntroScene exists",
+    "Legacy bike/leg-press IDs now map to existing canonical states at progress boundary",
+    "Standalone treadmill success originally did not report progress; adapter now reports the same Treadmill ID"
+  ]
+}
