@@ -10,6 +10,8 @@ public class TreadmillGame : MonoBehaviour
     public TMP_Text resultText;
     public GameObject startPanel;
     public GameObject retryButton;
+    [SerializeField, Tooltip("沿用 GymProgressManager 的既有器材 ID，成功時只回報一次；不改變小遊戲操作與分數。")]
+    private string progressStationId = "Treadmill";
 
     string lastKey = "";
     bool isPlaying = false;
@@ -35,6 +37,7 @@ public class TreadmillGame : MonoBehaviour
     // 給 START 按鈕用
     public void StartGame()
     {
+        GymGameManager.Instance?.Progress.StartStation(progressStationId);
         startPanel.SetActive(false);
         isPlaying = true;
     }
@@ -70,6 +73,7 @@ public class TreadmillGame : MonoBehaviour
         if (progressBar.value >= 1f)
         {
             if (anxiety != null) anxiety.ReportGameplaySuccess();
+            GymGameManager.Instance?.Progress.CompleteStation(progressStationId);
             EndGame("SUCCESS!");
         }
         else if (staminaBar.value <= 0f)

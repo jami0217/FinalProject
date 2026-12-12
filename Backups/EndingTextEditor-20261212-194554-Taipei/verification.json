@@ -1,0 +1,19 @@
+{
+  "added_files": [
+    "Assets/Editor/GymCoreUIEditor.cs",
+    "Assets/Editor/GymCoreUIEditor.cs.meta"
+  ],
+  "updated_documentation": [
+    "Docs/GymAnxietyCoreSetup.md"
+  ],
+  "preexisting_asset_files_changed": 0,
+  "scene_files_changed": 0,
+  "source_of_truth": "existing VictoryPanel Title/Message/RestartButton Label TMP m_text properties",
+  "compilation": {
+    "runtime": 95,
+    "editor": 9,
+    "player": 95,
+    "result": "passed"
+  },
+  "native_unity_inspector_interaction_verified": false
+}
