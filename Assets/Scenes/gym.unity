@@ -4274,9 +4274,9 @@ RectTransform:
   - {fileID: 418505833}
   - {fileID: 1089593690}
   - {fileID: 1506884209}
+  - {fileID: 1065597556}
   - {fileID: 838573918}
   - {fileID: 200652573}
-  - {fileID: 1065597556}
   m_Father: {fileID: 151251953}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -24663,8 +24663,8 @@ SceneRoots:
   - {fileID: 2001000012}
   - {fileID: 2001000022}
   - {fileID: 1101882895}
-  - {fileID: 602817799}
   - {fileID: 151251953}
+  - {fileID: 602817799}
   - {fileID: 1377269986}
   - {fileID: 1874452216}
   - {fileID: 540208920}
