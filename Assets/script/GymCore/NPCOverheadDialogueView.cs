@@ -87,10 +87,10 @@ namespace FinalProject.Gym.Core
             {
                 RectTransform rect = GymCoreFactory.Rect("RoundedSpeechBackground", speechPanel, Vector2.zero, Vector2.one);
                 background = rect.gameObject.AddComponent<NPCSpeechBubbleGraphic>();
-                background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
+                background.color = new Color32(38, 56, 46, 255); background.raycastTarget = false;
                 rect.SetAsFirstSibling();
             }
-            background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
+            background.color = new Color32(38, 56, 46, 255); background.raycastTarget = false;
             if (fixedControls == null)
             {
                 Transform existing = canvasRect.Find("NPCDialogueControls");
@@ -160,7 +160,7 @@ namespace FinalProject.Gym.Core
             speakerName.fontSizeMin = 15f; speakerName.fontSizeMax = 20f; speakerName.enableAutoSizing = true;
             speakerName.textWrappingMode = TextWrappingModes.NoWrap;
             speakerName.overflowMode = TextOverflowModes.Ellipsis;
-            speakerName.color = new Color32(99, 66, 17, 255); speakerName.margin = Vector4.zero; speakerName.richText = false;
+            speakerName.color = new Color32(242, 232, 201, 255); speakerName.margin = Vector4.zero; speakerName.richText = false;
             speakerName.rectTransform.anchorMin = new Vector2(0f, 1f);
             speakerName.rectTransform.anchorMax = Vector2.one;
             speakerName.rectTransform.offsetMin = new Vector2(16f, -40f);
@@ -168,7 +168,7 @@ namespace FinalProject.Gym.Core
             message.alignment = TextAlignmentOptions.TopLeft; message.enableAutoSizing = false;
             message.fontSize = bodyFontSize; message.textWrappingMode = TextWrappingModes.Normal;
             message.overflowMode = TextOverflowModes.Page; message.margin = Vector4.zero; message.richText = false;
-            message.maxVisibleLines = int.MaxValue; message.color = new Color32(37, 40, 45, 255);
+            message.maxVisibleLines = int.MaxValue; message.color = new Color32(242, 232, 201, 255);
             Stretch(message.rectTransform, Vector2.zero, Vector2.one);
             message.rectTransform.offsetMin = new Vector2(16f, 18f);
             message.rectTransform.offsetMax = new Vector2(-16f, -48f);

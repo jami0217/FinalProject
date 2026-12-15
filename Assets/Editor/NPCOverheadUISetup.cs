@@ -165,7 +165,7 @@ public static class NPCOverheadUISetup
             p.background = EnsureRect(p.background, "RoundedSpeechBackground", p.speech, Vector2.zero, Vector2.one);
             NPCSpeechBubbleGraphic background = EnsureComponent<NPCSpeechBubbleGraphic>(p.background);
             Undo.RecordObject(background, UndoName);
-            background.color = new Color32(248, 242, 218, 252); background.raycastTarget = false;
+            background.color = new Color32(38, 56, 46, 255); background.raycastTarget = false;
             Undo.RecordObject(p.background, UndoName); p.background.SetAsFirstSibling();
             Image oldBackground = p.speech.GetComponent<Image>();
             if (oldBackground != null) { Undo.RecordObject(oldBackground, UndoName); oldBackground.color = Color.clear; oldBackground.raycastTarget = false; }
