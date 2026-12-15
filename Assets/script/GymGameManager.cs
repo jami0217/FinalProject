@@ -12,8 +12,8 @@ public class GymGameManager : MonoBehaviour
     public bool UseExternalInteractionPrompt { get; set; }
     public bool UseExternalMiniGameUI { get; set; }
     public string InteractionPrompt => interactionPrompt;
-    public string ActiveEquipmentName => activeEquipment != null ? activeEquipment.displayName : string.Empty;
-    public string ActiveEquipmentDescription => activeEquipment != null ? activeEquipment.description : string.Empty;
+    public string ActiveEquipmentName => !IsIntroStoryVisible() && activeEquipment != null ? activeEquipment.displayName : string.Empty;
+    public string ActiveEquipmentDescription => !IsIntroStoryVisible() && activeEquipment != null ? activeEquipment.description : string.Empty;
     private GymProgressManager progress;
     public GymProgressManager Progress
     {
@@ -128,6 +128,8 @@ public class GymGameManager : MonoBehaviour
 
     private void OnGUI()
     {
+        if (IsIntroStoryVisible()) return;
+
         if (IsMiniGameOpen)
         {
             if (!IsSquatMiniGameOpen && !UseExternalMiniGameUI) DrawMiniGame();
@@ -146,6 +148,12 @@ public class GymGameManager : MonoBehaviour
             };
             GUI.Box(new Rect(Screen.width * 0.5f - 210f, Screen.height - 78f, 420f, 52f), interactionPrompt, promptStyle);
         }
+    }
+
+    private bool IsIntroStoryVisible()
+    {
+        GameObject introStory = GameObject.Find("IntroStory");
+        return introStory != null && introStory.activeInHierarchy;
     }
 
     private void DrawProgressHud()
