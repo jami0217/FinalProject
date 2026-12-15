@@ -12,5 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a3be5a1a75b0c41f9bc0ee0db497630a, type: 3}
   m_Name: GymChineseFont
   m_EditorClassIdentifier: 
-  sourceFont: {fileID: 12800000, guid: 43a1672e3b5a144009068f9b1096f8d3, type: 3}
+  sourceFont: {fileID: 12800000, guid: e2db59e647fe44e46abad19909453d5c, type: 3}
   fontAsset: {fileID: 11400000, guid: 0fe5c61ed20c64ce28b71d3cf201d270, type: 2}
