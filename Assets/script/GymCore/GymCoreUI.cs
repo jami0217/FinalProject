@@ -114,10 +114,12 @@ namespace FinalProject.Gym.Core
                 Transform panel = thoughtUI.transform.Find("ThoughtPanel");
                 if (panel != null) Place(panel.gameObject, new Vector2(0.26f, 0.15f), new Vector2(0.70f, 0.32f));
             }
+            Transform introStory = transform.Find("IntroStory");
             foreach (TMP_Text label in GetComponentsInChildren<TMP_Text>(true))
             {
                 label.textWrappingMode = TextWrappingModes.Normal;
-                label.enableAutoSizing = true;
+                if (introStory == null || !label.transform.IsChildOf(introStory))
+                    label.enableAutoSizing = true;
                 label.fontSizeMin = Mathf.Min(label.fontSizeMin, 14f);
                 label.margin = new Vector4(4f, 3f, 4f, 3f);
                 label.raycastTarget = false;
