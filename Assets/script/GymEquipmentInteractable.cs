@@ -8,7 +8,11 @@ public class GymEquipmentInteractable : MonoBehaviour
 
     private void OnGUI()
     {
-        if (GymGameManager.Instance != null && (GymGameManager.Instance.IsMiniGameOpen || GymGameManager.Instance.InteractionsBlocked))
+        GymGameManager manager = GymGameManager.Instance;
+        FinalProject.Gym.Core.GymGameBridge core = FinalProject.Gym.Core.GymGameBridge.Instance;
+        Transform introStory = core != null && core.UI != null ? core.UI.transform.Find("IntroStory") : null;
+        if (manager == null || core == null || manager.IsMiniGameOpen || manager.InteractionsBlocked || core.IsModal
+            || (introStory != null && introStory.gameObject.activeInHierarchy))
         {
             return;
         }
@@ -30,7 +34,6 @@ public class GymEquipmentInteractable : MonoBehaviour
         float labelWidth = Mathf.Min(200f, Mathf.Max(1f, Screen.width - 16f));
         Rect labelRect = new Rect(Mathf.Clamp(screenPosition.x - labelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - labelWidth - 8f)),
             Mathf.Clamp(Screen.height - screenPosition.y - 42f, 8f, Mathf.Max(8f, Screen.height - 36f)), labelWidth, 28f);
-        FinalProject.Gym.Core.GymGameBridge core = FinalProject.Gym.Core.GymGameBridge.Instance;
         if (core != null && core.UI != null && core.UI.OccludesScreenRect(labelRect)) return;
         GUIStyle style = new GUIStyle(GUI.skin.label)
         {
@@ -41,7 +44,7 @@ public class GymEquipmentInteractable : MonoBehaviour
             normal = { textColor = Color.white }
         };
 
-        string status = GymGameManager.Instance != null && GymGameManager.Instance.IsCompleted(equipmentId)
+        string status = manager.IsCompleted(equipmentId)
             ? " (已完成)"
             : string.Empty;
         GUI.Label(labelRect, displayName + status, style);

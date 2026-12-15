@@ -31,7 +31,6 @@ namespace FinalProject.Gym.Core
             foreach (GymStationDefinition station in bridge.Progress.Stations)
             {
                 GymStationState state = bridge.Progress.GetState(station.id);
-                lines.Append(state == GymStationState.Completed ? "✓ " : state == GymStationState.InProgress ? "… " : "○ ");
                 lines.Append(station.displayName).Append(state == GymStationState.Completed ? " 已完成" : state == GymStationState.InProgress ? " 進行中" : " 未開始").Append('\n');
             }
             ui.stationStatusText.text = lines.ToString();
