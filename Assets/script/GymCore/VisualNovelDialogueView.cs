@@ -20,6 +20,9 @@ namespace FinalProject.Gym.Core
         public Canvas dialogueCanvas;
         public RectTransform safeArea;
         public Image background, portrait, anxietyFill;
+        [SerializeField, Min(1f)] private float portraitFramesPerSecond = 8f;
+        [SerializeField] private Sprite[] ameliaIdleDownFrames = new Sprite[0];
+        [SerializeField] private Sprite[] bobIdleDownFrames = new Sprite[0];
         public VisualNovelPortraitGraphic portraitPlaceholder;
         public GameObject npcPanel, reflectionPanel, choicePanel;
         public TMP_Text speakerName, dialogueText, continueHint, anxietyText;
@@ -36,6 +39,9 @@ namespace FinalProject.Gym.Core
         private VisualNovelStage renderedStage = VisualNovelStage.Closed;
         private bool missingAudioReported;
         private char[] typingCharacters = new char[0];
+        private Sprite[] portraitFrames;
+        private int portraitFrameIndex;
+        private float portraitFrameTimer;
         private bool Paused => applicationPaused || Time.timeScale <= 0f || (request?.bridge != null && request.bridge.IsPaused);
         public bool AllowModalReflection => !hiding && coordinator != null && coordinator.IsBusy && request?.bridge != null
             && (model?.Stage == VisualNovelStage.Reflecting || model?.Stage == VisualNovelStage.Relieving);
@@ -128,6 +134,7 @@ namespace FinalProject.Gym.Core
         private void Update()
         {
             if (!initialized || hiding) return;
+            UpdatePortraitAnimation(Time.unscaledDeltaTime);
             UpdateHUD();
             if (model == null) return;
             if (request?.bridge == null || request.bridge.Anxiety == null) { coordinator?.RequestReturn(); return; }
@@ -263,6 +270,24 @@ namespace FinalProject.Gym.Core
         }
         private void SetPortrait()
         {
+            string characterId = request != null && request.npc != null ? request.npc.VisualCharacterId : string.Empty;
+            Sprite[] frames = characterId == "Amelia" ? ameliaIdleDownFrames
+                : characterId == "Bob" ? bobIdleDownFrames : null;
+            if (frames != null && frames.Length > 0)
+            {
+                if (portraitFrames != frames)
+                {
+                    portraitFrames = frames;
+                    portraitFrameIndex = 0;
+                    portraitFrameTimer = 0f;
+                }
+                portrait.sprite = portraitFrames[portraitFrameIndex];
+                portrait.enabled = portrait.sprite != null;
+                portraitPlaceholder.gameObject.SetActive(false);
+                portrait.color = Color.white;
+                return;
+            }
+            StopPortraitAnimation();
             bool playerSpeaking = model.Speaker == VisualNovelSpeaker.Player || model.Stage == VisualNovelStage.Reflecting
                 || model.Stage == VisualNovelStage.Relieving || model.Stage == VisualNovelStage.ReadyToReturn;
             Sprite sprite = playerSpeaking && request.data != null && request.data.playerPortrait != null
@@ -271,6 +296,24 @@ namespace FinalProject.Gym.Core
             portraitPlaceholder.gameObject.SetActive(sprite == null);
             portrait.color = playerSpeaking && (request.data == null || request.data.playerPortrait == null) ? new Color(0.7f, 0.7f, 0.7f) : Color.white;
             portraitPlaceholder.color = request.npc != null ? request.npc.PortraitPlaceholderColor : new Color(0.4f, 0.7f, 0.7f);
+        }
+        private void UpdatePortraitAnimation(float deltaTime)
+        {
+            if (portraitFrames == null || portraitFrames.Length < 2) return;
+            portraitFrameTimer += deltaTime;
+            float frameDuration = 1f / Mathf.Max(1f, portraitFramesPerSecond);
+            while (portraitFrameTimer >= frameDuration)
+            {
+                portraitFrameTimer -= frameDuration;
+                portraitFrameIndex = (portraitFrameIndex + 1) % portraitFrames.Length;
+                portrait.sprite = portraitFrames[portraitFrameIndex];
+            }
+        }
+        private void StopPortraitAnimation()
+        {
+            portraitFrames = null;
+            portraitFrameIndex = 0;
+            portraitFrameTimer = 0f;
         }
         private void FocusChoice(int selected)
         {
@@ -299,10 +342,11 @@ namespace FinalProject.Gym.Core
             if (gym.IsValid() && gym.isLoaded) { SceneManager.SetActiveScene(gym); SceneManager.UnloadSceneAsync(gameObject.scene); }
             else if (Application.CanStreamedLevelBeLoaded(gymScenePath)) SceneManager.LoadSceneAsync(gymScenePath, LoadSceneMode.Single);
         }
-        public void HideForReturn() { hiding = true; model?.Close(); GymAudioManager.Instance?.StopTypingBeep(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
+        public void HideForReturn() { hiding = true; StopPortraitAnimation(); model?.Close(); GymAudioManager.Instance?.StopTypingBeep(); if (dialogueCanvas != null) dialogueCanvas.enabled = false; }
         private void OnApplicationPause(bool value) { applicationPaused = value; }
         private void OnDisable()
         {
+            StopPortraitAnimation();
             Unwire();
             GymAudioManager.Instance?.StopTypingBeep();
             if (request?.bridge != null && request.bridge.Anxiety != null) request.bridge.Anxiety.UnbindReflectionPresenter(this);

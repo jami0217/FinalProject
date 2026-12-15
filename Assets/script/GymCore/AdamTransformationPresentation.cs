@@ -64,6 +64,11 @@ namespace FinalProject.Gym.Core
             if (group != null) group.alpha = Mathf.Min(Mathf.Clamp01(elapsed / 0.1f), Mathf.Clamp01((duration - elapsed) / 0.2f));
         }
 
+        public void CaptureScaleBase()
+        {
+            if (pulsing && visual.Root != null) originalScale = visual.Root.localScale;
+        }
+
         public void End()
         {
             if (pulsing && visual.Root != null) visual.Root.localScale = originalScale;

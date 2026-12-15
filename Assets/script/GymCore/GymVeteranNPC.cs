@@ -40,6 +40,7 @@ namespace FinalProject.Gym.Core
         private readonly RaycastHit2D[] hits = new RaycastHit2D[48];
         public string DisplayName => !string.IsNullOrWhiteSpace(displayName) && displayName.Trim() != "健身老手"
             ? displayName.Trim() : automaticDisplayName ?? "健身老手";
+        public string VisualCharacterId => wander != null ? wander.VisualCharacterId : string.Empty;
         public Vector3 DialogueOffset => dialogueOffset;
         public System.Collections.Generic.IReadOnlyList<string> FriendlyDialogueLines => friendlyDialogueLines;
         public VisualNovelDialogueData VisualNovelDialogue => visualNovelDialogue != null ? visualNovelDialogue : automaticAppearance?.dialogue;

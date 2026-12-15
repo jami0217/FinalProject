@@ -242,6 +242,21 @@ MonoBehaviour:
   background: {fileID: 264424180}
   portrait: {fileID: 1839067540}
   anxietyFill: {fileID: 753078183}
+  portraitFramesPerSecond: 8
+  ameliaIdleDownFrames:
+  - {fileID: 361872509, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  - {fileID: -858749027, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  - {fileID: 1542039352, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  - {fileID: -1930092095, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  - {fileID: 1084843658, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  - {fileID: 1859248862, guid: 9cf5d5d0f2dc9433a84334c84bf47b78, type: 3}
+  bobIdleDownFrames:
+  - {fileID: 99147893, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
+  - {fileID: -1103938614, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
+  - {fileID: -253876008, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
+  - {fileID: -757680478, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
+  - {fileID: 1857186131, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
+  - {fileID: 251172086, guid: 4cd41ff4b5b0c445f96dc52994bebfda, type: 3}
   portraitPlaceholder: {fileID: 1858668596}
   npcPanel: {fileID: 1504432815}
   reflectionPanel: {fileID: 2028166088}

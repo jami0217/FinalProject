@@ -98,7 +98,12 @@ namespace FinalProject.Gym.Core
                 elapsed += Time.unscaledDeltaTime;
                 try
                 {
-                    if (!switched && elapsed >= flashDuration) { visual.Apply(playingStage); switched = true; }
+                    if (!switched && elapsed >= flashDuration)
+                    {
+                        visual.Apply(playingStage);
+                        presentation.CaptureScaleBase();
+                        switched = true;
+                    }
                     presentation.Tick(elapsed, duration, flashDuration);
                     if (elapsed >= duration) EndPresentation();
                 }
@@ -150,7 +155,12 @@ namespace FinalProject.Gym.Core
             try
             {
                 presentation.Begin(definition, bridge.UI);
-                if (flashDuration <= 0f) { visual.Apply(stage); switched = true; }
+                if (flashDuration <= 0f)
+                {
+                    visual.Apply(stage);
+                    presentation.CaptureScaleBase();
+                    switched = true;
+                }
                 if (logTransformations) Debug.Log($"[AdamGrowth] {(preview ? "Preview" : "Transform")} Stage {stage}, official={bridge.Progress.CompletedCount}/5, eligible={EligibleCompletedCount}, effect={duration:F2}s", this);
             }
             catch (Exception error) { Debug.LogException(error, this); EndPresentation(); }

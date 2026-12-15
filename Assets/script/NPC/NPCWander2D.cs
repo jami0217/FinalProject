@@ -31,6 +31,11 @@ namespace FinalProject.Gym.NPC
         private bool hasSpeedParameter;
         private Rect? patrolBounds;
         private Sprite generatedSprite;
+        private GameObject[] idlePrefabs;
+        private GameObject[] runPrefabs;
+        private GameObject activeVisual;
+        private Vector2 facingDirection = Vector2.down;
+        public string VisualCharacterId { get; private set; }
         private const float Skin = 0.03f;
         private Vector2 Center => areaCenter != null ? (Vector2)areaCenter.position : origin;
         private float Radius => bodyCollider.radius * Mathf.Max(Mathf.Abs(transform.lossyScale.x), Mathf.Abs(transform.lossyScale.y));
@@ -54,6 +59,17 @@ namespace FinalProject.Gym.NPC
             wanderRadius = Mathf.Max(0.1f, radius); moveSpeed = Mathf.Max(0.05f, speed);
             if (visual != null) characterRenderer = visual;
             if (ownedPlaceholder != null) generatedSprite = ownedPlaceholder;
+        }
+
+        public void SetAnimationPrefabs(GameObject[] idle, GameObject[] run, string characterId)
+        {
+            if (idle == null || run == null || idle.Length < 4 || run.Length < 4) return;
+            for (int i = 0; i < 4; i++) if (idle[i] == null || run[i] == null) return;
+            idlePrefabs = idle;
+            runPrefabs = run;
+            VisualCharacterId = characterId;
+            if (characterRenderer != null) characterRenderer.enabled = false;
+            UpdateAnimatedVisual(false);
         }
 
         private void Awake()
@@ -104,7 +120,9 @@ namespace FinalProject.Gym.NPC
                 || !NPCPhysics2D.CanStand(next + BodyOffset, Radius, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment))
             { Pause(); return; }
             body.MovePosition(next);
-            if (characterRenderer != null && Mathf.Abs(direction.x) > 0.01f) characterRenderer.flipX = direction.x < 0f;
+            facingDirection = direction;
+            if (characterRenderer != null && idlePrefabs == null && Mathf.Abs(direction.x) > 0.01f)
+                characterRenderer.flipX = direction.x < 0f;
             Animate(moveSpeed);
         }
 
@@ -161,7 +179,30 @@ namespace FinalProject.Gym.NPC
             waitRemaining = Mathf.Max(0.05f, minimumPause + (maximumPause - minimumPause) * (float)random.NextDouble());
             Animate(0f);
         }
-        private void Animate(float speed) { if (animator != null && hasSpeedParameter) animator.SetFloat(speedParameter, speed); }
+        private void Animate(float speed)
+        {
+            if (animator != null && hasSpeedParameter) animator.SetFloat(speedParameter, speed);
+            UpdateAnimatedVisual(speed > 0f);
+        }
+
+        private void UpdateAnimatedVisual(bool running)
+        {
+            GameObject[] prefabs = running ? runPrefabs : idlePrefabs;
+            if (prefabs == null) return;
+            int directionIndex = Mathf.Abs(facingDirection.x) > Mathf.Abs(facingDirection.y)
+                ? (facingDirection.x < 0f ? 1 : 2)
+                : (facingDirection.y > 0f ? 3 : 0);
+            GameObject prefab = prefabs[directionIndex];
+            if (prefab == null || (activeVisual != null && activeVisual.name.StartsWith(prefab.name))) return;
+
+            GameObject previousVisual = activeVisual;
+            activeVisual = Instantiate(prefab, transform, false);
+            activeVisual.name = prefab.name;
+            foreach (SpriteRenderer renderer in activeVisual.GetComponentsInChildren<SpriteRenderer>(true))
+                renderer.sortingOrder = 5;
+            characterRenderer = activeVisual.GetComponentInChildren<SpriteRenderer>(true);
+            if (previousVisual != null) Destroy(previousVisual);
+        }
         private void OnDisable() { if (body != null) body.linearVelocity = Vector2.zero; Animate(0f); }
         private void OnDestroy() { if (generatedSprite != null) Destroy(generatedSprite); }
         private void OnValidate()

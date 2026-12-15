@@ -28,6 +28,11 @@ namespace FinalProject.Gym.NPC
         [SerializeField, Tooltip("Left / center / right counts. All zero: distribute NPC Count evenly. Otherwise these counts replace NPC Count (maximum total 30).")]
         private Vector3Int regionCounts = Vector3Int.zero;
         [SerializeField] private bool reuseExistingSceneNpcs = true;
+        [Header("Animated NPC visuals (array order: down, left, right, up)")]
+        [SerializeField] private GameObject[] ameliaIdlePrefabs = new GameObject[4];
+        [SerializeField] private GameObject[] ameliaRunPrefabs = new GameObject[4];
+        [SerializeField] private GameObject[] bobIdlePrefabs = new GameObject[4];
+        [SerializeField] private GameObject[] bobRunPrefabs = new GameObject[4];
         private readonly Collider2D[] overlaps = new Collider2D[64];
         private readonly List<Vector2> occupiedSpawns = new List<Vector2>();
         private readonly List<SpriteRenderer> equipmentVisuals = new List<SpriteRenderer>();
@@ -100,6 +105,9 @@ namespace FinalProject.Gym.NPC
                     if (npcPrefab == null) wander = NPCOverthinkingFactory.CreateNPC(transform, position, created, desireSprites[created % desireSprites.Length]);
                     else wander = Instantiate(npcPrefab, new Vector3(position.x, position.y, transform.position.z),
                         Quaternion.identity, transform).GetComponent<NPCWander2D>();
+                    bool useAmelia = created % 2 == 0;
+                    wander.SetAnimationPrefabs(useAmelia ? ameliaIdlePrefabs : bobIdlePrefabs,
+                        useAmelia ? ameliaRunPrefabs : bobRunPrefabs, useAmelia ? "Amelia" : "Bob");
                     wander.Configure(manager, activeArea, obstacleLayers, wanderRadius, moveSpeed);
                     wander.AvoidActorsAndEquipment = true;
                     wander.SetPatrolBounds(RegionBounds(region));
