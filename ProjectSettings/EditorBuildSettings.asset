@@ -11,6 +11,21 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/DialogueScene.unity
     guid: e69bb366e5b24af5af3fea69f6a991fa
+  - enabled: 1
+    path: Assets/Scenes/Squat.unity
+    guid: f1e65a24f58c5674994721597f1c0465
+  - enabled: 1
+    path: Assets/Scenes/Spin Bike.unity
+    guid: 5ee43fb9c65818c4cbb585641003af04
+  - enabled: 1
+    path: Assets/Scenes/Treadmill.unity
+    guid: 9e4bd5370e0e24e33ac28b35843a19cb
+  - enabled: 1
+    path: Assets/Scenes/Pull-up Balance.unity
+    guid: cf94a71b2bf20a44f813ee430851d6eb
+  - enabled: 1
+    path: Assets/Scenes/Weightlifting2.unity
+    guid: 5f21cfa6e168acb42acb25d9a6b147c0
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   m_UseUCBPForAssetBundles: 0
