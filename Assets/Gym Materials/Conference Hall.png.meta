@@ -133,7 +133,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 0
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -147,7 +147,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 100
+  spritePixelsToUnits: 16
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -171,7 +171,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -196,727 +196,727 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_0
+      name: Conference Hall_0
       rect:
         serializedVersion: 2
-        x: 15
-        y: 175
-        width: 25
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a4e8ba6a72dcda7b0800000000000000
-      internalID: -5211283623614116278
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_1
-      rect:
-        serializedVersion: 2
-        x: 48
-        y: 175
-        width: 16
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ffed0ec7b316eab60800000000000000
-      internalID: 7759246116132019967
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_2
-      rect:
-        serializedVersion: 2
-        x: 64
+        x: 16
         y: 176
-        width: 16
-        height: 11
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 75626f4b6841973c0800000000000000
-      internalID: -4361432195337410985
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_3
-      rect:
-        serializedVersion: 2
-        x: 80
-        y: 176
-        width: 16
-        height: 11
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ef5074951c5fc2600800000000000000
-      internalID: 445000673978156542
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_4
-      rect:
-        serializedVersion: 2
-        x: 96
-        y: 175
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: eea9752c9e77d7de0800000000000000
-      internalID: -1333778068760192274
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_5
-      rect:
-        serializedVersion: 2
-        x: 111
-        y: 172
-        width: 18
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f7b34285888d849f0800000000000000
-      internalID: -483898879836406913
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_6
-      rect:
-        serializedVersion: 2
-        x: 128
-        y: 169
-        width: 15
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b3a48877578dee4d0800000000000000
-      internalID: -3103305094183499205
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_7
-      rect:
-        serializedVersion: 2
-        x: 145
-        y: 169
-        width: 14
+        width: 23
         height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 9571236a16b902760800000000000000
-      internalID: 7431110228863752025
+      spriteID: 05a197d64e6ddc34d918dfaca783eed0
+      internalID: 1023517023
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_8
+      name: Conference Hall_1
       rect:
         serializedVersion: 2
-        x: 160
-        y: 175
-        width: 32
-        height: 8
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 49
+        y: 176
+        width: 14
+        height: 10
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: eb46c680aa50df980800000000000000
-      internalID: -8503634293561727810
+      spriteID: 981c08fd953efbb409ac0fa38f7053a7
+      internalID: 1790495044
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_9
+      name: Conference Hall_2
       rect:
         serializedVersion: 2
-        x: 191
-        y: 138
-        width: 34
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 65
+        y: 177
+        width: 14
+        height: 9
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ab99b9be7c71ebc60800000000000000
-      internalID: 7835726549090015674
+      spriteID: 29b7c7a0791d7c249935b66de224d8ea
+      internalID: -1358275858
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_10
+      name: Conference Hall_3
       rect:
         serializedVersion: 2
-        x: 227
-        y: 168
-        width: 11
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 81
+        y: 177
+        width: 14
+        height: 9
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 628d076324011a4a0800000000000000
-      internalID: -6583963303671703514
+      spriteID: d4b698caddde48e4591019c1d227e7a9
+      internalID: -121077936
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_11
+      name: Conference Hall_4
       rect:
         serializedVersion: 2
-        x: 10
-        y: 130
-        width: 62
-        height: 36
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 97
+        y: 176
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ace7f6abeeb9bb710800000000000000
-      internalID: 1710131933149626058
+      spriteID: 2ee503b7dfd40664c84eb112c9af4acf
+      internalID: -876585481
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_12
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 128
-        width: 21
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: eebce9a82a78894f0800000000000000
-      internalID: -821757799815001106
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_13
+      name: Conference Hall_5
       rect:
         serializedVersion: 2
         x: 112
-        y: 128
+        y: 173
         width: 16
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        height: 19
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 4f12d9e9b2e23abb0800000000000000
-      internalID: -4926042802533621260
+      spriteID: da8c04212a642324497b0af1beb158f1
+      internalID: 1237682644
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_14
+      name: Conference Hall_6
       rect:
         serializedVersion: 2
-        x: 128
-        y: 128
-        width: 16
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 129
+        y: 170
+        width: 13
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b15dd227a8655f5e0800000000000000
-      internalID: -1876498517108861669
+      spriteID: 235613f88aea7484e81b204ab87027ee
+      internalID: -1693264337
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_15
+      name: Conference Hall_7
       rect:
         serializedVersion: 2
-        x: 160
-        y: 138
+        x: 146
+        y: 170
+        width: 12
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a1b335774ea2430418879aee6c77cec4
+      internalID: -135311115
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_8
+      rect:
+        serializedVersion: 2
+        x: 161
+        y: 176
+        width: 30
+        height: 6
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d42b4308bdee501469b3a27400de99b9
+      internalID: 1670799596
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_9
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 139
         width: 32
-        height: 29
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        height: 43
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: f084498d892c1e1c0800000000000000
-      internalID: -4476082592905148401
+      spriteID: 1483af8ae88cd614c81641b50edbeccc
+      internalID: 2031417871
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_16
+      name: Conference Hall_10
       rect:
         serializedVersion: 2
-        x: 225
-        y: 136
-        width: 15
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 228
+        y: 169
+        width: 9
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 35723df7cafc14150800000000000000
-      internalID: 5855189330344224595
+      spriteID: 48e4753e76cd1474799a26033f8e9b8f
+      internalID: 1163912403
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_17
+      name: Conference Hall_11
       rect:
         serializedVersion: 2
-        x: 241
-        y: 136
-        width: 15
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 5ff9193f35ca8adc0800000000000000
-      internalID: -3627460023278264331
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_18
-      rect:
-        serializedVersion: 2
-        x: 10
-        y: 95
-        width: 71
+        x: 11
+        y: 131
+        width: 60
         height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 514b499549a77b480800000000000000
-      internalID: -8883496962388347883
+      spriteID: 5f753d3c93ddd4947bd23200f2f0d37d
+      internalID: -954129988
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_19
+      name: Conference Hall_12
       rect:
         serializedVersion: 2
         x: 80
-        y: 98
-        width: 16
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        y: 129
+        width: 19
+        height: 43
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 3c0a143d2fbdf2500800000000000000
-      internalID: 373759130067902659
+      spriteID: 9ada898185ae8784ca0e224572fbd6e6
+      internalID: -1259325786
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_20
+      name: Conference Hall_13
       rect:
         serializedVersion: 2
-        x: 96
-        y: 95
-        width: 16
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ef3a48170f39ee4e0800000000000000
-      internalID: -1950458927698893826
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_21
-      rect:
-        serializedVersion: 2
-        x: 112
-        y: 98
-        width: 16
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b510705b45ba3e8d0800000000000000
-      internalID: -2818220561501060773
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_22
-      rect:
-        serializedVersion: 2
-        x: 140
-        y: 97
-        width: 56
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0f4c584a25e59a610800000000000000
-      internalID: 1632940048939074800
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_23
-      rect:
-        serializedVersion: 2
-        x: 212
-        y: 109
-        width: 9
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f662088d5168f5490800000000000000
-      internalID: -7755332604923992465
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_24
-      rect:
-        serializedVersion: 2
-        x: 223
-        y: 115
-        width: 33
-        height: 13
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 90824b131dc63b840800000000000000
-      internalID: 5238650437299873801
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_25
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 22
-        width: 78
-        height: 75
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4c2c41f457785af70800000000000000
-      internalID: 9197906751881790148
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_26
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 47
-        width: 82
-        height: 40
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e9d6a2bd4a9ecc780800000000000000
-      internalID: -8661291089079407202
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_27
-      rect:
-        serializedVersion: 2
-        x: 171
-        y: 79
-        width: 26
-        height: 15
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0e40a21ef627886c0800000000000000
-      internalID: -4140934032522607392
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_28
-      rect:
-        serializedVersion: 2
-        x: 207
-        y: 79
-        width: 18
-        height: 15
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a44ea87b3c143ca60800000000000000
-      internalID: 7693064897332700234
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_29
-      rect:
-        serializedVersion: 2
-        x: 175
-        y: 47
-        width: 34
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d1df7995846959e70800000000000000
-      internalID: 9121361857793752349
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_30
-      rect:
-        serializedVersion: 2
-        x: 191
-        y: 68
-        width: 18
-        height: 10
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 742a50e17e7407ba0800000000000000
-      internalID: -6093291237865577913
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_31
-      rect:
-        serializedVersion: 2
-        x: 209
-        y: 57
+        x: 113
+        y: 129
         width: 14
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b8d8b1fba9a8160b0800000000000000
-      internalID: -5737152053057450613
+      spriteID: 683c4dd8c01417144986df4f1cbd0de8
+      internalID: -1361014729
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 13_Conference_Hall_Black_Shadow_16x16_32
+      name: Conference Hall_14
       rect:
         serializedVersion: 2
-        x: 223
-        y: 32
-        width: 21
-        height: 45
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 129
+        y: 129
+        width: 14
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 48e57b1306d0860a0800000000000000
-      internalID: -6888240923261051260
+      spriteID: 5ec3e8cc93d462b4992e4219bd45ec54
+      internalID: -1619016074
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_15
+      rect:
+        serializedVersion: 2
+        x: 161
+        y: 139
+        width: 30
+        height: 27
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7862fbfb9df4a4642a331864b934f001
+      internalID: 216128323
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_16
+      rect:
+        serializedVersion: 2
+        x: 226
+        y: 137
+        width: 13
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 849410bf59c6b994bbc9e7c3fb0cfb1d
+      internalID: 226641413
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_17
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 137
+        width: 13
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7ffa61c420c192546b6dadd00e662b7b
+      internalID: -898781689
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_18
+      rect:
+        serializedVersion: 2
+        x: 11
+        y: 96
+        width: 69
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 131af1f716886f1498a06763bf4dc5a6
+      internalID: -260366502
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_19
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 99
+        width: 14
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c935b0938ec127343aed6bdc4695d1e6
+      internalID: 418060111
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_20
+      rect:
+        serializedVersion: 2
+        x: 97
+        y: 96
+        width: 14
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 49e1cf77ac9af0e4b9445f3563fb99dd
+      internalID: -911247297
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_21
+      rect:
+        serializedVersion: 2
+        x: 113
+        y: 99
+        width: 14
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: dc7b666c00fbc484fb33750034919ae1
+      internalID: 1439063201
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_22
+      rect:
+        serializedVersion: 2
+        x: 141
+        y: 98
+        width: 54
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 65a09445124acfe4f9b61eb9b0ce887d
+      internalID: 1351347063
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_23
+      rect:
+        serializedVersion: 2
+        x: 213
+        y: 110
+        width: 7
+        height: 10
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d23ac1b4b0b86114d836220862b6b0da
+      internalID: 529953229
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_24
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 116
+        width: 32
+        height: 11
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e777378f5a5dfdd458f238c4f5045750
+      internalID: 636672037
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_25
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 23
+        width: 76
+        height: 73
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fe41aea9ad6708e4d9d74aaf7bb9ccd8
+      internalID: -23724177
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_26
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 48
+        width: 80
+        height: 38
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5e49f313ebdc3264c81e2da2575f9c9b
+      internalID: 460955750
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_27
+      rect:
+        serializedVersion: 2
+        x: 172
+        y: 80
+        width: 24
+        height: 13
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: dee8c184ae9ca5146a9f57e07aa22332
+      internalID: -236845686
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_28
+      rect:
+        serializedVersion: 2
+        x: 208
+        y: 80
+        width: 16
+        height: 13
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: cb4b3990e450da84a95d7c36af777564
+      internalID: -1426559558
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_29
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 48
+        width: 32
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c264ff43370f25f49b783d753c5d7b98
+      internalID: 394863921
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_30
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 69
+        width: 16
+        height: 8
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5ab21b3522551654c97eba71f4442ee4
+      internalID: -1569864848
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_31
+      rect:
+        serializedVersion: 2
+        x: 210
+        y: 58
+        width: 12
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2c529b1b305ffa348bce721d2ef30df1
+      internalID: 356068731
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Conference Hall_32
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 33
+        width: 19
+        height: 43
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c1132556cc85fc84d91b6631f4bdf623
+      internalID: 1383543126
       vertices: []
       indices: 
       edges: []
@@ -925,7 +925,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 00be42389dde15243a2c3944ed20dbef
     internalID: 0
     vertices: []
     indices: 
@@ -935,39 +935,39 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      13_Conference_Hall_Black_Shadow_16x16_0: -5211283623614116278
-      13_Conference_Hall_Black_Shadow_16x16_1: 7759246116132019967
-      13_Conference_Hall_Black_Shadow_16x16_10: -6583963303671703514
-      13_Conference_Hall_Black_Shadow_16x16_11: 1710131933149626058
-      13_Conference_Hall_Black_Shadow_16x16_12: -821757799815001106
-      13_Conference_Hall_Black_Shadow_16x16_13: -4926042802533621260
-      13_Conference_Hall_Black_Shadow_16x16_14: -1876498517108861669
-      13_Conference_Hall_Black_Shadow_16x16_15: -4476082592905148401
-      13_Conference_Hall_Black_Shadow_16x16_16: 5855189330344224595
-      13_Conference_Hall_Black_Shadow_16x16_17: -3627460023278264331
-      13_Conference_Hall_Black_Shadow_16x16_18: -8883496962388347883
-      13_Conference_Hall_Black_Shadow_16x16_19: 373759130067902659
-      13_Conference_Hall_Black_Shadow_16x16_2: -4361432195337410985
-      13_Conference_Hall_Black_Shadow_16x16_20: -1950458927698893826
-      13_Conference_Hall_Black_Shadow_16x16_21: -2818220561501060773
-      13_Conference_Hall_Black_Shadow_16x16_22: 1632940048939074800
-      13_Conference_Hall_Black_Shadow_16x16_23: -7755332604923992465
-      13_Conference_Hall_Black_Shadow_16x16_24: 5238650437299873801
-      13_Conference_Hall_Black_Shadow_16x16_25: 9197906751881790148
-      13_Conference_Hall_Black_Shadow_16x16_26: -8661291089079407202
-      13_Conference_Hall_Black_Shadow_16x16_27: -4140934032522607392
-      13_Conference_Hall_Black_Shadow_16x16_28: 7693064897332700234
-      13_Conference_Hall_Black_Shadow_16x16_29: 9121361857793752349
-      13_Conference_Hall_Black_Shadow_16x16_3: 445000673978156542
-      13_Conference_Hall_Black_Shadow_16x16_30: -6093291237865577913
-      13_Conference_Hall_Black_Shadow_16x16_31: -5737152053057450613
-      13_Conference_Hall_Black_Shadow_16x16_32: -6888240923261051260
-      13_Conference_Hall_Black_Shadow_16x16_4: -1333778068760192274
-      13_Conference_Hall_Black_Shadow_16x16_5: -483898879836406913
-      13_Conference_Hall_Black_Shadow_16x16_6: -3103305094183499205
-      13_Conference_Hall_Black_Shadow_16x16_7: 7431110228863752025
-      13_Conference_Hall_Black_Shadow_16x16_8: -8503634293561727810
-      13_Conference_Hall_Black_Shadow_16x16_9: 7835726549090015674
+      Conference Hall_0: 1023517023
+      Conference Hall_1: 1790495044
+      Conference Hall_10: 1163912403
+      Conference Hall_11: -954129988
+      Conference Hall_12: -1259325786
+      Conference Hall_13: -1361014729
+      Conference Hall_14: -1619016074
+      Conference Hall_15: 216128323
+      Conference Hall_16: 226641413
+      Conference Hall_17: -898781689
+      Conference Hall_18: -260366502
+      Conference Hall_19: 418060111
+      Conference Hall_2: -1358275858
+      Conference Hall_20: -911247297
+      Conference Hall_21: 1439063201
+      Conference Hall_22: 1351347063
+      Conference Hall_23: 529953229
+      Conference Hall_24: 636672037
+      Conference Hall_25: -23724177
+      Conference Hall_26: 460955750
+      Conference Hall_27: -236845686
+      Conference Hall_28: -1426559558
+      Conference Hall_29: 394863921
+      Conference Hall_3: -121077936
+      Conference Hall_30: -1569864848
+      Conference Hall_31: 356068731
+      Conference Hall_32: 1383543126
+      Conference Hall_4: -876585481
+      Conference Hall_5: 1237682644
+      Conference Hall_6: -1693264337
+      Conference Hall_7: -135311115
+      Conference Hall_8: 1670799596
+      Conference Hall_9: 2031417871
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

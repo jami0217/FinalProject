@@ -424,7 +424,7 @@ TextureImporter:
   maxTextureSize: 2048
   textureSettings:
     serializedVersion: 2
-    filterMode: 1
+    filterMode: 0
     aniso: 1
     mipBias: 0
     wrapU: 1
@@ -438,7 +438,7 @@ TextureImporter:
   spriteMeshType: 1
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
-  spritePixelsToUnits: 100
+  spritePixelsToUnits: 16
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
   spriteGenerateFallbackPhysicsShape: 1
   alphaUsage: 1
@@ -462,7 +462,7 @@ TextureImporter:
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -487,2861 +487,2861 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_0
+      name: Living Room_0
       rect:
         serializedVersion: 2
-        x: 2
-        y: 659
-        width: 28
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 3
+        y: 660
+        width: 26
+        height: 37
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 9e871c2c2fc5b1760800000000000000
-      internalID: 7429634207997065449
+      spriteID: 3cf537595d7cf544f8a3d76d2ed3e042
+      internalID: -421086301
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_1
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 693
-        width: 32
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 98c675fecc1c60610800000000000000
-      internalID: 1587169004627651721
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_2
-      rect:
-        serializedVersion: 2
-        x: 63
-        y: 693
-        width: 34
-        height: 27
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9e12adeb443e2acf0800000000000000
-      internalID: -242381545525337623
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_3
-      rect:
-        serializedVersion: 2
-        x: 80
-        y: 687
-        width: 32
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c24fd4152e553da70800000000000000
-      internalID: 8850512123228189740
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_4
-      rect:
-        serializedVersion: 2
-        x: 116
-        y: 656
-        width: 40
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 1f64e691139ad3450800000000000000
-      internalID: 6070193901110445809
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_5
-      rect:
-        serializedVersion: 2
-        x: 166
-        y: 679
-        width: 20
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 986ad33648c88ad80800000000000000
-      internalID: -8239181018045766007
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_6
-      rect:
-        serializedVersion: 2
-        x: 191
-        y: 680
-        width: 18
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b84aba795f3e7f580800000000000000
-      internalID: -8793309103466503029
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_7
-      rect:
-        serializedVersion: 2
-        x: 212
-        y: 688
-        width: 25
-        height: 32
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b6183c158c69eaff0800000000000000
-      internalID: -22915160980881045
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_8
-      rect:
-        serializedVersion: 2
-        x: 36
-        y: 656
-        width: 24
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 973e3bf9ba4ba1540800000000000000
-      internalID: 4979490987223278457
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_9
-      rect:
-        serializedVersion: 2
-        x: 63
-        y: 655
-        width: 18
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0894c6b5854376880800000000000000
-      internalID: -8617861807854564992
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_10
-      rect:
-        serializedVersion: 2
-        x: 80
-        y: 655
-        width: 32
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 53a20e680b0919eb0800000000000000
-      internalID: -4714828247028717003
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_11
-      rect:
-        serializedVersion: 2
-        x: 161
-        y: 655
-        width: 29
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 5ffd45e4de0bc2170800000000000000
-      internalID: 8155087558529048565
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_12
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 619
-        width: 14
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a7bf7078f0c5bf500800000000000000
-      internalID: 431039411103726458
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_13
-      rect:
-        serializedVersion: 2
-        x: 17
-        y: 607
-        width: 16
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 44fdd55c9b93ecd80800000000000000
-      internalID: -8228575999116320956
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_14
+      name: Living Room_1
       rect:
         serializedVersion: 2
         x: 33
-        y: 613
+        y: 694
         width: 30
-        height: 32
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ea8a609aeb0d8c930800000000000000
-      internalID: 4163807372802173102
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_15
-      rect:
-        serializedVersion: 2
-        x: 65
-        y: 613
-        width: 30
-        height: 32
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a2d95fc9221ed3840800000000000000
-      internalID: 5205564283088641322
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_16
-      rect:
-        serializedVersion: 2
-        x: 95
-        y: 607
-        width: 17
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e21c83032cee7da70800000000000000
-      internalID: 8851806110420091182
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_17
-      rect:
-        serializedVersion: 2
-        x: 113
-        y: 612
-        width: 29
-        height: 41
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8f4e3a191d6baa540800000000000000
-      internalID: 5020025745865696504
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_18
-      rect:
-        serializedVersion: 2
-        x: 145
-        y: 612
-        width: 29
-        height: 29
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b6702afbb439d6810800000000000000
-      internalID: 1760224982918629227
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_19
-      rect:
-        serializedVersion: 2
-        x: 178
-        y: 614
-        width: 29
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: dda671d214cd124d0800000000000000
-      internalID: -3161003290949883171
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_20
-      rect:
-        serializedVersion: 2
-        x: 210
-        y: 614
-        width: 29
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d9417abf4f9af9520800000000000000
-      internalID: 2711072370359473309
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_21
-      rect:
-        serializedVersion: 2
-        x: 2
-        y: 591
-        width: 11
         height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: a39fa1d1c729d8c80800000000000000
-      internalID: -8318831874921531078
+      spriteID: d46e32fc077097a4d9f200482f8dd0a5
+      internalID: 1871664010
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_22
-      rect:
-        serializedVersion: 2
-        x: 15
-        y: 578
-        width: 18
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ea294873f6b774c70800000000000000
-      internalID: 8955262101652542126
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_23
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 578
-        width: 32
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4279194eaffcbf1c0800000000000000
-      internalID: -4468749528751565020
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_24
+      name: Living Room_2
       rect:
         serializedVersion: 2
         x: 64
-        y: 578
+        y: 694
         width: 32
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: bfe016d7d0602a910800000000000000
-      internalID: 1847045452183179003
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_25
-      rect:
-        serializedVersion: 2
-        x: 95
-        y: 578
-        width: 18
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 41ccb37a76f1f0f60800000000000000
-      internalID: 8002649592908467220
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_26
-      rect:
-        serializedVersion: 2
-        x: 113
-        y: 564
-        width: 29
-        height: 41
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: bf3f844164f32f320800000000000000
-      internalID: 2590202305912042491
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_27
-      rect:
-        serializedVersion: 2
-        x: 143
-        y: 564
-        width: 50
-        height: 41
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 621313605d4cb2c60800000000000000
-      internalID: 7794539999305740582
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_28
-      rect:
-        serializedVersion: 2
-        x: 191
-        y: 575
-        width: 34
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ee5931e85afbea880800000000000000
-      internalID: -8597723920829540882
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_29
-      rect:
-        serializedVersion: 2
-        x: 225
-        y: 579
-        width: 14
-        height: 19
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: fce635d2dc2053170800000000000000
-      internalID: 8157429380303515343
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_30
-      rect:
-        serializedVersion: 2
-        x: 241
-        y: 579
-        width: 14
-        height: 21
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8106ebb6788b01880800000000000000
-      internalID: -8642204793156247528
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_31
-      rect:
-        serializedVersion: 2
-        x: 2
-        y: 577
-        width: 12
-        height: 12
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d9fd7529d586b4040800000000000000
-      internalID: 4632911392777166749
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_32
-      rect:
-        serializedVersion: 2
-        x: 0
-        y: 550
-        width: 17
-        height: 19
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: dc85c057dfef853e0800000000000000
-      internalID: -2064620064605447987
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_33
-      rect:
-        serializedVersion: 2
-        x: 16
-        y: 550
-        width: 16
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 19ac768db305aad00800000000000000
-      internalID: 984687686497847953
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_34
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 550
-        width: 16
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 635b5b10cb1855950800000000000000
-      internalID: 6437193886878512438
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_35
-      rect:
-        serializedVersion: 2
-        x: 51
-        y: 543
-        width: 27
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0671bbb6ec7880330800000000000000
-      internalID: 3677338416388446048
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_36
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 543
-        width: 98
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9c87844745da43850800000000000000
-      internalID: 6355895552366377161
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_37
-      rect:
-        serializedVersion: 2
-        x: 175
-        y: 543
-        width: 17
         height: 26
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 7965a6c5d26831fe0800000000000000
-      internalID: -1219483544705149289
+      spriteID: 300e5380c01b5cc409db1957b5478334
+      internalID: -1057220760
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_38
+      name: Living Room_3
       rect:
         serializedVersion: 2
-        x: 191
-        y: 534
-        width: 17
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 81
+        y: 688
+        width: 30
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: e40526a56ef6d8700800000000000000
-      internalID: 544214165131251790
+      spriteID: 5cec35cb76064014f81774225a5b8049
+      internalID: -853287800
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_39
-      rect:
-        serializedVersion: 2
-        x: 207
-        y: 534
-        width: 17
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2e48dd4176952d010800000000000000
-      internalID: 1212129548982650082
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_40
-      rect:
-        serializedVersion: 2
-        x: 225
-        y: 549
-        width: 14
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a8f3173866708f880800000000000000
-      internalID: -8577097353453813878
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_41
-      rect:
-        serializedVersion: 2
-        x: 241
-        y: 547
-        width: 14
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c733cb08e77c3dcb0800000000000000
-      internalID: -4840305828353526916
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_42
-      rect:
-        serializedVersion: 2
-        x: 0
-        y: 511
-        width: 49
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a3273535abbb5be60800000000000000
-      internalID: 7977488723892990522
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_43
-      rect:
-        serializedVersion: 2
-        x: 51
-        y: 517
-        width: 27
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: df024f83c7fd5ef50800000000000000
-      internalID: 6910174927894356221
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_44
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 517
-        width: 50
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 60b098c7419118270800000000000000
-      internalID: 8250903568098855686
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_45
-      rect:
-        serializedVersion: 2
-        x: 113
-        y: 501
-        width: 14
-        height: 27
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 6660d21505c600ed0800000000000000
-      internalID: -2449839105074461082
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_46
-      rect:
-        serializedVersion: 2
-        x: 130
-        y: 499
-        width: 29
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 265961f014746ccb0800000000000000
-      internalID: -4844106004438805150
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_47
-      rect:
-        serializedVersion: 2
-        x: 143
-        y: 527
-        width: 18
-        height: 14
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 73225d7ee0bb2cb90800000000000000
-      internalID: -7223005179655413193
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_48
-      rect:
-        serializedVersion: 2
-        x: 175
-        y: 511
-        width: 17
-        height: 27
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: be4ecca02915978d0800000000000000
-      internalID: -2848155601646852885
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_49
-      rect:
-        serializedVersion: 2
-        x: 225
-        y: 515
-        width: 14
-        height: 19
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 88776c31846a3d1a0800000000000000
-      internalID: -6785897385017575544
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_50
-      rect:
-        serializedVersion: 2
-        x: 241
-        y: 515
-        width: 14
-        height: 21
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a3a3185266e9ee490800000000000000
-      internalID: -7715054950086002118
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_51
-      rect:
-        serializedVersion: 2
-        x: 0
-        y: 486
-        width: 49
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b0bcd96816b5c17a0800000000000000
-      internalID: -6405144095599244533
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_52
-      rect:
-        serializedVersion: 2
-        x: 51
-        y: 479
-        width: 27
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3034d18341dcde4c0800000000000000
-      internalID: -4256520586070768893
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_53
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 479
-        width: 34
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 18c44f99b64e511a0800000000000000
-      internalID: -6839309308296672127
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_54
-      rect:
-        serializedVersion: 2
-        x: 118
-        y: 497
-        width: 7
-        height: 7
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: fb617ed9ea0520220800000000000000
-      internalID: 2450609858146670271
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_55
-      rect:
-        serializedVersion: 2
-        x: 161
-        y: 468
-        width: 29
-        height: 41
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: cc836c9658fffcc90800000000000000
-      internalID: -7147213135143356212
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_56
-      rect:
-        serializedVersion: 2
-        x: 192
-        y: 486
-        width: 15
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 36bb65abc0cf156e0800000000000000
-      internalID: -1850420840276509853
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_57
-      rect:
-        serializedVersion: 2
-        x: 207
-        y: 486
-        width: 17
-        height: 35
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: bcb915f07eeda2600800000000000000
-      internalID: 444412597225233355
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_58
-      rect:
-        serializedVersion: 2
-        x: 225
-        y: 485
-        width: 14
-        height: 20
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 19b602e15cc79d090800000000000000
-      internalID: -8009233276245873775
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_59
-      rect:
-        serializedVersion: 2
-        x: 241
-        y: 483
-        width: 14
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b42bbe3855faba800800000000000000
-      internalID: 624785755141288523
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_60
-      rect:
-        serializedVersion: 2
-        x: 0
-        y: 454
-        width: 17
-        height: 22
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 23d250087fd5a3030800000000000000
-      internalID: 3475193380055887154
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_61
-      rect:
-        serializedVersion: 2
-        x: 18
-        y: 451
-        width: 29
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f035de941c4f575e0800000000000000
-      internalID: -1912353355742751985
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_62
-      rect:
-        serializedVersion: 2
-        x: 51
-        y: 453
-        width: 27
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d85dc62c6901d54d0800000000000000
-      internalID: -3144338725141686899
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_63
-      rect:
-        serializedVersion: 2
-        x: 79
-        y: 453
-        width: 34
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b4eaa7779126267a0800000000000000
-      internalID: -6385433460139708853
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_64
-      rect:
-        serializedVersion: 2
-        x: 112
-        y: 466
-        width: 17
-        height: 14
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: b9ac6894f56aea3c0800000000000000
-      internalID: -4346353662180275557
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_65
-      rect:
-        serializedVersion: 2
-        x: 127
-        y: 466
-        width: 34
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a2bd92d3f3a184570800000000000000
-      internalID: 8451033559672150826
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_66
-      rect:
-        serializedVersion: 2
-        x: 194
-        y: 435
-        width: 29
-        height: 38
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7c861412164653ba0800000000000000
-      internalID: -6109866951125669689
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_67
-      rect:
-        serializedVersion: 2
-        x: 223
-        y: 439
-        width: 18
-        height: 39
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 5fb74a78cddc3dc10800000000000000
-      internalID: 2077230200200133621
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_68
-      rect:
-        serializedVersion: 2
-        x: 240
-        y: 439
-        width: 16
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4604d4e2508662e00800000000000000
-      internalID: 1019616737106935908
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_69
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 377
-        width: 56
-        height: 68
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0d73768afc178a630800000000000000
-      internalID: 3938523010833004496
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_70
-      rect:
-        serializedVersion: 2
-        x: 56
-        y: 374
-        width: 57
-        height: 68
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: a5ab78121416d18d0800000000000000
-      internalID: -2874034054829196710
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_71
-      rect:
-        serializedVersion: 2
-        x: 112
-        y: 442
-        width: 17
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d8dd1e9ab5119e800800000000000000
-      internalID: 642063507266854285
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_72
-      rect:
-        serializedVersion: 2
-        x: 129
-        y: 436
-        width: 27
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4c124c2abc77f49f0800000000000000
-      internalID: -482034918612524604
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_73
-      rect:
-        serializedVersion: 2
-        x: 159
-        y: 437
-        width: 18
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0b3dc40028f903bf0800000000000000
-      internalID: -346601790607928400
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_74
-      rect:
-        serializedVersion: 2
-        x: 175
-        y: 434
-        width: 18
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9054b77be086128d0800000000000000
-      internalID: -2872900674868525815
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_75
-      rect:
-        serializedVersion: 2
-        x: 111
-        y: 410
-        width: 22
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f474527fb1a172360800000000000000
-      internalID: 7144708041259435855
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_76
-      rect:
-        serializedVersion: 2
-        x: 144
-        y: 404
-        width: 16
-        height: 21
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 70de5962aa37835d0800000000000000
-      internalID: -3082586770306110201
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_77
-      rect:
-        serializedVersion: 2
-        x: 159
-        y: 402
-        width: 18
-        height: 28
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 233d00d6d29087c20800000000000000
-      internalID: 3204321225581056818
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_78
-      rect:
-        serializedVersion: 2
-        x: 193
-        y: 408
-        width: 14
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 72f6ded6de0b98ca0800000000000000
-      internalID: -6014081293578571993
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_79
-      rect:
-        serializedVersion: 2
-        x: 209
-        y: 408
-        width: 14
-        height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 77076abd3113b7f70800000000000000
-      internalID: 9185989826311516279
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_80
-      rect:
-        serializedVersion: 2
-        x: 228
-        y: 391
-        width: 25
-        height: 33
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8b3e8b00db8e2efc0800000000000000
-      internalID: -3466952864663280712
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_81
+      name: Living Room_4
       rect:
         serializedVersion: 2
         x: 117
-        y: 386
-        width: 22
-        height: 14
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        y: 657
+        width: 38
+        height: 37
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: cd34ad4e5a84d5060800000000000000
-      internalID: 6943786077821486044
+      spriteID: 16180e6c5dac78b42bb3d53ce774a58c
+      internalID: -1140696932
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_82
+      name: Living Room_5
+      rect:
+        serializedVersion: 2
+        x: 167
+        y: 680
+        width: 18
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 855a5ab7b8783c44aba880f62b458809
+      internalID: 424839611
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_6
       rect:
         serializedVersion: 2
         x: 192
-        y: 374
-        width: 16
-        height: 25
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 447f1fdec5cfe5f50800000000000000
-      internalID: 6872207557473204036
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_83
-      rect:
-        serializedVersion: 2
-        x: 0
-        y: 339
-        width: 17
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2783955809eec1800800000000000000
-      internalID: 584604356131240050
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_84
-      rect:
-        serializedVersion: 2
-        x: 16
-        y: 339
-        width: 17
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d6479a65f2cfe2490800000000000000
-      internalID: -7768995026919918483
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_85
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 339
-        width: 17
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 54fdf3e1b94961f40800000000000000
-      internalID: 5698905772432285509
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_86
-      rect:
-        serializedVersion: 2
-        x: 101
-        y: 311
-        width: 22
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2f53b1a51ffa36f40800000000000000
-      internalID: 5720609402824373746
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_87
-      rect:
-        serializedVersion: 2
-        x: 133
-        y: 327
-        width: 22
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2cec7c0cae02c48b0800000000000000
-      internalID: -5166718479872045374
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_88
-      rect:
-        serializedVersion: 2
-        x: 159
-        y: 339
-        width: 34
-        height: 21
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: f2bdf199d096b7210800000000000000
-      internalID: 1331773621942606639
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_89
-      rect:
-        serializedVersion: 2
-        x: 192
-        y: 345
-        width: 15
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: cd643927256776750800000000000000
-      internalID: 6298132700382578396
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_90
-      rect:
-        serializedVersion: 2
-        x: 212
-        y: 344
-        width: 24
-        height: 32
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: c3d33239e03a819e0800000000000000
-      internalID: -1650389980437856964
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_91
-      rect:
-        serializedVersion: 2
-        x: 240
-        y: 342
+        y: 681
         width: 16
         height: 31
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: a04288346d80ef290800000000000000
-      internalID: -7854830983738547190
+      spriteID: 46339e3aa64687e4b84d6deec8fca30e
+      internalID: -659149051
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_92
+      name: Living Room_7
       rect:
         serializedVersion: 2
-        x: 0
-        y: 307
-        width: 17
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 213
+        y: 689
+        width: 23
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 6a2013839b80db620800000000000000
-      internalID: 2791396935644283558
+      spriteID: 7de784c47fcf8df4f8775a26344f310a
+      internalID: 635745476
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_93
+      name: Living Room_8
+      rect:
+        serializedVersion: 2
+        x: 37
+        y: 657
+        width: 22
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: df2dc755f28e681449b5d108f06bf253
+      internalID: -1209717395
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_9
+      rect:
+        serializedVersion: 2
+        x: 64
+        y: 656
+        width: 16
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ecbdd98d10942fe4e9ce79dabab60841
+      internalID: 404293690
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_10
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 656
+        width: 30
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fc8a18d8e1b62ae49abec453cca3c3d2
+      internalID: 652877788
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_11
+      rect:
+        serializedVersion: 2
+        x: 162
+        y: 656
+        width: 27
+        height: 10
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fafc97fe503737447a4bee9df299c081
+      internalID: -250175910
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_12
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 620
+        width: 12
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 685453b1bb07eab418ce34350b40c589
+      internalID: -84222592
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_13
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 608
+        width: 14
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 4bea1dbb13cd7234db5cded6ed63f061
+      internalID: -1625355550
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_14
+      rect:
+        serializedVersion: 2
+        x: 34
+        y: 614
+        width: 28
+        height: 30
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: f40f826b2046f08428a0f4f95a25ec1b
+      internalID: -1081617562
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_15
+      rect:
+        serializedVersion: 2
+        x: 66
+        y: 614
+        width: 28
+        height: 30
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ba38fa45853d50c46a5028b2540511a1
+      internalID: -2077104244
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_16
+      rect:
+        serializedVersion: 2
+        x: 96
+        y: 608
+        width: 15
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c0134129e394d1c4d960c2ec4aaa6deb
+      internalID: -62492833
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_17
+      rect:
+        serializedVersion: 2
+        x: 114
+        y: 613
+        width: 27
+        height: 39
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5f6b4fe18ce642b43b78785b8da1e5aa
+      internalID: 663201030
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_18
+      rect:
+        serializedVersion: 2
+        x: 146
+        y: 613
+        width: 27
+        height: 27
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 45f6fe1aa6707994ca6c6aa0dcf2cf34
+      internalID: -1715687041
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_19
+      rect:
+        serializedVersion: 2
+        x: 179
+        y: 615
+        width: 27
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 79aab92614b9c3648b79760c9fa06dee
+      internalID: -1175306005
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_20
+      rect:
+        serializedVersion: 2
+        x: 211
+        y: 615
+        width: 27
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2ea7f0ae54397184cb25169572b23729
+      internalID: 1167491684
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_21
+      rect:
+        serializedVersion: 2
+        x: 3
+        y: 592
+        width: 9
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 90238a68935f7d24f895024235f78e0e
+      internalID: -1890839196
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_22
       rect:
         serializedVersion: 2
         x: 16
-        y: 307
-        width: 17
-        height: 18
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4f90d06375e6bfed0800000000000000
-      internalID: -2379186657287140876
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_94
-      rect:
-        serializedVersion: 2
-        x: 32
-        y: 274
-        width: 81
-        height: 63
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 3c4892fa82cf2e7f0800000000000000
-      internalID: -584627749937118013
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_95
-      rect:
-        serializedVersion: 2
-        x: 133
-        y: 279
-        width: 22
-        height: 34
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: d7ee4186502677450800000000000000
-      internalID: 6086441196775075453
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_96
-      rect:
-        serializedVersion: 2
-        x: 159
-        y: 295
-        width: 97
-        height: 36
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 2992e438aed478a00800000000000000
-      internalID: 758660731855841682
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_97
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 278
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 762e35c799ce5ab80800000000000000
-      internalID: -8384034987320286617
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_98
-      rect:
-        serializedVersion: 2
-        x: 15
-        y: 207
-        width: 241
-        height: 76
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: e635345d574739fb0800000000000000
-      internalID: -4642238741450894482
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_99
-      rect:
-        serializedVersion: 2
-        x: 17
-        y: 278
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 8f4ccd67088127670800000000000000
-      internalID: 8534911183849571576
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_100
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 246
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 0bcdaebad298bc460800000000000000
-      internalID: 7263049653315886256
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_101
-      rect:
-        serializedVersion: 2
-        x: 1
-        y: 214
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: ba344bff32323ea80800000000000000
-      internalID: -8438862639241346133
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_102
-      rect:
-        serializedVersion: 2
-        x: 176
-        y: 199
+        y: 579
         width: 16
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: d3cd19009adf3cbf0800000000000000
-      internalID: -305121447430202307
+      spriteID: b27753e70d992114090ceaf8467fa616
+      internalID: 1759000291
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_103
+      name: Living Room_23
       rect:
         serializedVersion: 2
-        x: 208
-        y: 199
-        width: 15
-        height: 15
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 33
+        y: 579
+        width: 30
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b787d85b76b4593a0800000000000000
-      internalID: -6659333565197748101
+      spriteID: 348b86a4ea2bedf43a2f36a97689cfce
+      internalID: 296659193
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_104
+      name: Living Room_24
       rect:
         serializedVersion: 2
-        x: 224
-        y: 199
-        width: 15
-        height: 15
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 65
+        y: 579
+        width: 30
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 025911085f815a250800000000000000
-      internalID: 5955193524962039072
+      spriteID: a745eb68ac10e254ea7ed208f30d30c1
+      internalID: -1268851071
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_105
+      name: Living Room_25
       rect:
         serializedVersion: 2
-        x: 1
-        y: 182
-        width: 15
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 96
+        y: 579
+        width: 16
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: c080351743bfbdaa0800000000000000
-      internalID: -6135033864704030708
+      spriteID: c53be6af2f28f6b4c964ebaf7c8f2056
+      internalID: 1912550741
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_106
+      name: Living Room_26
       rect:
         serializedVersion: 2
-        x: 56
-        y: 143
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 114
+        y: 565
+        width: 27
+        height: 39
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 44372d879b6649300800000000000000
-      internalID: 257944025449001796
+      spriteID: b14272dcc31779f4bae0228178b0652b
+      internalID: 1763761979
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_107
-      rect:
-        serializedVersion: 2
-        x: 80
-        y: 143
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 4f45b301214349370800000000000000
-      internalID: 8328338863101269236
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_108
-      rect:
-        serializedVersion: 2
-        x: 120
-        y: 143
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 877dca4f14fd7de70800000000000000
-      internalID: 9140019443142547320
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_109
+      name: Living Room_27
       rect:
         serializedVersion: 2
         x: 144
-        y: 143
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        y: 565
+        width: 48
+        height: 39
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: b9275ae2e29b35a20800000000000000
-      internalID: 3049984980662186651
+      spriteID: 9e2074facf93a9a4c88cba951276ea20
+      internalID: -1050101148
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_110
+      name: Living Room_28
       rect:
         serializedVersion: 2
         x: 192
-        y: 198
-        width: 15
-        height: 15
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 9d290330cb691bd50800000000000000
-      internalID: 6751343050656617177
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_111
-      rect:
-        serializedVersion: 2
-        x: 175
-        y: 166
+        y: 576
         width: 32
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: ac768dd867e603640800000000000000
-      internalID: 5057663837002033098
+      spriteID: dee3c4d84c49be24aae38c8fd14deafa
+      internalID: 634254458
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_112
+      name: Living Room_29
       rect:
         serializedVersion: 2
-        x: 209
-        y: 166
-        width: 29
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 226
+        y: 580
+        width: 12
+        height: 17
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 1ffacd8a7afc4cb50800000000000000
-      internalID: 6612638471886254065
+      spriteID: 23097dc998569d74da0dbf153c29601f
+      internalID: -1919452863
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_113
+      name: Living Room_30
       rect:
         serializedVersion: 2
-        x: 56
-        y: 79
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 242
+        y: 580
+        width: 12
+        height: 19
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: eebc995677b94cd10800000000000000
-      internalID: 2145010259643190254
+      spriteID: 94d2e436c418cbd40adc20f81828953e
+      internalID: -931065792
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_114
+      name: Living Room_31
+      rect:
+        serializedVersion: 2
+        x: 3
+        y: 578
+        width: 10
+        height: 10
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 390a970ebd4b57a428c1b5e751df1d2b
+      internalID: 1098866867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_32
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 551
+        width: 15
+        height: 17
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c9854519c9681fe46bab2fb8c8077690
+      internalID: 1165269954
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_33
+      rect:
+        serializedVersion: 2
+        x: 17
+        y: 551
+        width: 14
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 949cef9b5f262da499b1aad9beda53b1
+      internalID: 611972590
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_34
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 551
+        width: 14
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 6ef9b022b8ec5cb4e92754a98c56ea6a
+      internalID: 1519379131
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_35
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 544
+        width: 25
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d4fcf035587361e44be3d661a8f811f1
+      internalID: 456833058
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_36
       rect:
         serializedVersion: 2
         x: 80
-        y: 79
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        y: 544
+        width: 96
+        height: 20
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 6f99d85b1aa4478a0800000000000000
-      internalID: -6308335119643076106
+      spriteID: c51a5b135f1badc40bfe0fd76b50140b
+      internalID: -1545561593
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_115
-      rect:
-        serializedVersion: 2
-        x: 120
-        y: 79
-        width: 24
-        height: 60
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7c8caddf728a2d0d0800000000000000
-      internalID: -3399469878995138361
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_116
-      rect:
-        serializedVersion: 2
-        x: 143
-        y: 55
-        width: 34
-        height: 84
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 69db2045de9fa7130800000000000000
-      internalID: 3565436852729200022
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_117
+      name: Living Room_37
       rect:
         serializedVersion: 2
         x: 176
-        y: 136
-        width: 16
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: be13ea62f3a4e9080800000000000000
-      internalID: -9178817355442146837
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_118
-      rect:
-        serializedVersion: 2
-        x: 191
-        y: 135
-        width: 65
-        height: 26
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 5e45c8ccd3f32dc60800000000000000
-      internalID: 7841399435862758629
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_119
-      rect:
-        serializedVersion: 2
-        x: 176
-        y: 104
-        width: 16
-        height: 17
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 956f7faead4c3d300800000000000000
-      internalID: 275780446723765849
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_120
-      rect:
-        serializedVersion: 2
-        x: 191
-        y: 87
-        width: 65
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 7429d2875e827d750800000000000000
-      internalID: 6329572767321395783
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_121
-      rect:
-        serializedVersion: 2
-        x: 176
-        y: 72
-        width: 16
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: db174f22fd6c16780800000000000000
-      internalID: -8691447144181894723
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_122
-      rect:
-        serializedVersion: 2
-        x: 192
-        y: 56
-        width: 16
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 85112fbf5cb6c6d80800000000000000
-      internalID: -8256105518797287080
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_123
-      rect:
-        serializedVersion: 2
-        x: 208
-        y: 56
-        width: 16
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 1c555a16eddc0ee90800000000000000
-      internalID: -6998367465929091647
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_124
-      rect:
-        serializedVersion: 2
-        x: 223
-        y: 55
-        width: 33
-        height: 26
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 686fcb5c45bba7430800000000000000
-      internalID: 3781540809900095110
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_125
-      rect:
-        serializedVersion: 2
-        x: 143
-        y: 7
-        width: 34
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 384411a14eacafae0800000000000000
-      internalID: -1514675243618057085
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_126
-      rect:
-        serializedVersion: 2
-        x: 176
-        y: 40
-        width: 16
-        height: 16
-      alignment: 0
-      pivot: {x: 0, y: 0}
-      border: {x: 0, y: 0, z: 0, w: 0}
-      customData: 
-      outline: []
-      physicsShape: []
-      tessellationDetail: -1
-      bones: []
-      spriteID: 59f48704959c4f6d0800000000000000
-      internalID: -2957517670104674411
-      vertices: []
-      indices: 
-      edges: []
-      weights: []
-    - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_127
-      rect:
-        serializedVersion: 2
-        x: 192
-        y: 24
-        width: 16
+        y: 544
+        width: 15
         height: 24
-      alignment: 0
-      pivot: {x: 0, y: 0}
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 767008e89c38934f0800000000000000
-      internalID: -848502153080207513
+      spriteID: e4e05f72ca12bb44e990b434ab41b786
+      internalID: -444090074
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_128
+      name: Living Room_38
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 535
+        width: 15
+        height: 33
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0c64a17e38427184e8fa413e4a88b706
+      internalID: -956967055
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_39
       rect:
         serializedVersion: 2
         x: 208
-        y: 24
-        width: 16
-        height: 23
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        y: 535
+        width: 15
+        height: 33
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: bc474da613803a380800000000000000
-      internalID: -8961309825198426933
+      spriteID: 220bf6f3b2124ce4eb0ff6d366512e4b
+      internalID: 646652897
       vertices: []
       indices: 
       edges: []
       weights: []
     - serializedVersion: 2
-      name: 2_LivingRoom_Black_Shadow_16x16_129
+      name: Living Room_40
       rect:
         serializedVersion: 2
-        x: 223
-        y: 7
-        width: 33
-        height: 42
-      alignment: 0
-      pivot: {x: 0, y: 0}
+        x: 226
+        y: 550
+        width: 12
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
-      tessellationDetail: -1
+      tessellationDetail: 0
       bones: []
-      spriteID: 920451b5fbd2a5d70800000000000000
-      internalID: 9032582302535073833
+      spriteID: d0a27a33cfa12364e8e5dc17d689770a
+      internalID: -445003330
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_41
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 548
+        width: 12
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 89f97518a0c3b364aa767bf7baa47d14
+      internalID: -1879398517
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_42
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 512
+        width: 48
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 45d71e92801fb3e46aa9e163388377f0
+      internalID: 1479696049
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_43
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 518
+        width: 25
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d622fb2517500f446ba8daa4f65ab548
+      internalID: 1099145913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_44
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 518
+        width: 48
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a808bb04597e92e46898c7736fe3ae9d
+      internalID: 727588031
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_45
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 528
+        width: 16
+        height: 12
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 808da3d8a225f21468b93395a819952f
+      internalID: -574277210
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_46
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 512
+        width: 15
+        height: 25
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c7aa75864cffa2a48a1fd0a6e21975c1
+      internalID: 1364411502
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_47
+      rect:
+        serializedVersion: 2
+        x: 226
+        y: 516
+        width: 12
+        height: 17
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5c733df1a5f94ff488a032665edf1df4
+      internalID: 235720270
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_48
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 516
+        width: 12
+        height: 19
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a26ce9ed2b16c2f4c860024b60b0fb1f
+      internalID: 415917866
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_49
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 487
+        width: 48
+        height: 20
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c459d73c8cb83f644a9f5f819dea68af
+      internalID: 1105189881
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_50
+      rect:
+        serializedVersion: 2
+        x: 114
+        y: 502
+        width: 12
+        height: 25
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0636fbcd34fadaf418d9c8432c90dd8b
+      internalID: 1305775180
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_51
+      rect:
+        serializedVersion: 2
+        x: 119
+        y: 498
+        width: 5
+        height: 5
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: cd5ddf6c181f6784e82c31b127813c82
+      internalID: 1741585897
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_52
+      rect:
+        serializedVersion: 2
+        x: 131
+        y: 500
+        width: 27
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: eb54b0b194efb644c96d80bc69ae309e
+      internalID: -640981979
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_53
+      rect:
+        serializedVersion: 2
+        x: 162
+        y: 469
+        width: 27
+        height: 39
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: dba18a6c72265f141a0514bb14f5d355
+      internalID: -9035494
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_54
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 487
+        width: 13
+        height: 33
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 20984b083b1b148428b940fcdebab709
+      internalID: -1567874618
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_55
+      rect:
+        serializedVersion: 2
+        x: 208
+        y: 487
+        width: 15
+        height: 33
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e5a654047c3d7814e9e37334c49074fd
+      internalID: -127551173
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_56
+      rect:
+        serializedVersion: 2
+        x: 226
+        y: 486
+        width: 12
+        height: 18
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 6850bbf8052697646b4c47a7676ad015
+      internalID: -1759123066
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_57
+      rect:
+        serializedVersion: 2
+        x: 242
+        y: 484
+        width: 12
+        height: 20
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: de76e7034d712f34585b7e1aa10fd722
+      internalID: -1463550058
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_58
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 480
+        width: 25
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 6db3b8f590c3a5d439da9d3b128dd6f6
+      internalID: 1630828217
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_59
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 480
+        width: 32
+        height: 20
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e3159ee04a22a3b4ebdb055675a2c769
+      internalID: 1317097091
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_60
+      rect:
+        serializedVersion: 2
+        x: 128
+        y: 467
+        width: 32
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2a06d35803a0c6f4f80c78f7c232e46c
+      internalID: 1602040581
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_61
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 455
+        width: 16
+        height: 20
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 16e80b685130a294da0c4131b3342910
+      internalID: 1469297290
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_62
+      rect:
+        serializedVersion: 2
+        x: 19
+        y: 452
+        width: 27
+        height: 23
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 227fcf5ea09b79d42b861825ea5eef2d
+      internalID: 319635956
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_63
+      rect:
+        serializedVersion: 2
+        x: 52
+        y: 454
+        width: 25
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: eacfb4bc1dfc260449c8c1fe12a6c68b
+      internalID: 1492952226
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_64
+      rect:
+        serializedVersion: 2
+        x: 80
+        y: 454
+        width: 32
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 148d5f0135ac31c4e8011128495c12e1
+      internalID: 828980348
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_65
+      rect:
+        serializedVersion: 2
+        x: 113
+        y: 467
+        width: 15
+        height: 12
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 89f861537c3a0c6488f4daaa381ed17e
+      internalID: -1464264388
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_66
+      rect:
+        serializedVersion: 2
+        x: 195
+        y: 436
+        width: 27
+        height: 36
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 043eb19512cef844e87b25a98c396bea
+      internalID: -1476131633
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_67
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 440
+        width: 16
+        height: 37
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 06892dc5d94e5be4c9638b0fca2ca2ab
+      internalID: 671325357
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_68
+      rect:
+        serializedVersion: 2
+        x: 241
+        y: 440
+        width: 15
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 912f9a1c24c0a90488ededa3a9c06918
+      internalID: -282418515
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_69
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 378
+        width: 54
+        height: 66
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 74c0a34fd10adda4aa5aa68b07039403
+      internalID: -966711324
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_70
+      rect:
+        serializedVersion: 2
+        x: 113
+        y: 443
+        width: 15
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c1343fed9efd52b4d89253f9942bb61f
+      internalID: 465367061
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_71
+      rect:
+        serializedVersion: 2
+        x: 130
+        y: 437
+        width: 25
+        height: 23
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 3d938aac26453d74eb27682a1095f96c
+      internalID: -2016159710
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_72
+      rect:
+        serializedVersion: 2
+        x: 160
+        y: 438
+        width: 16
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bd691550b229d03489fbea0955b76004
+      internalID: -1249301543
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_73
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 435
+        width: 16
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8873b3c3d5d73864e9e475d30983e05d
+      internalID: 392216179
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_74
+      rect:
+        serializedVersion: 2
+        x: 57
+        y: 375
+        width: 55
+        height: 66
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 103e1f6e049beef478e13d7a19f17b24
+      internalID: -405479161
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_75
+      rect:
+        serializedVersion: 2
+        x: 112
+        y: 411
+        width: 20
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1f94792ccb0bdf841adcdc4f0b21b828
+      internalID: -1308796788
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_76
+      rect:
+        serializedVersion: 2
+        x: 145
+        y: 405
+        width: 14
+        height: 19
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9409fa47f18c54443825825b834fe20e
+      internalID: 1321728405
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_77
+      rect:
+        serializedVersion: 2
+        x: 160
+        y: 403
+        width: 16
+        height: 26
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8733a40c02ae8fc4bb1fc0834e9440b0
+      internalID: 1019225187
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_78
+      rect:
+        serializedVersion: 2
+        x: 194
+        y: 409
+        width: 12
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 307ed1f6039586e4590fa42c2377067c
+      internalID: 1558747540
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_79
+      rect:
+        serializedVersion: 2
+        x: 210
+        y: 409
+        width: 12
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7a78b8c36573f3240b1d3359df34d99d
+      internalID: 1128068824
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_80
+      rect:
+        serializedVersion: 2
+        x: 229
+        y: 392
+        width: 23
+        height: 31
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9f7fd6cef3f8e604bade149b2c7643a5
+      internalID: 1429701351
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_81
+      rect:
+        serializedVersion: 2
+        x: 118
+        y: 387
+        width: 20
+        height: 12
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5cfef4bc284025044af3ab5f190fb09a
+      internalID: -2142321866
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_82
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 375
+        width: 14
+        height: 23
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 14c2495ef45789548a616e46d6a37eb0
+      internalID: 785175527
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_83
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 340
+        width: 15
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 153bb4c24ebe3a64a9fb6a704a68541f
+      internalID: -995575785
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_84
+      rect:
+        serializedVersion: 2
+        x: 17
+        y: 340
+        width: 15
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: dbc66cab7e63856449e6394b08683c27
+      internalID: -1098955702
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_85
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 340
+        width: 15
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b81d50bcd0374c343a5850e4910355f5
+      internalID: -182897284
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_86
+      rect:
+        serializedVersion: 2
+        x: 134
+        y: 328
+        width: 20
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 426b02c4ca2675642aaa2c1f302760ca
+      internalID: -144486031
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_87
+      rect:
+        serializedVersion: 2
+        x: 160
+        y: 340
+        width: 32
+        height: 19
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5f516c28edef6154d9f536356cdd374e
+      internalID: 1912566176
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_88
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 346
+        width: 13
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 465b792b26deef44985f3212a84dd5f1
+      internalID: -1322155519
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_89
+      rect:
+        serializedVersion: 2
+        x: 213
+        y: 345
+        width: 22
+        height: 30
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: e50bea6e16c3018408ba46ca404d5c28
+      internalID: -1373144389
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_90
+      rect:
+        serializedVersion: 2
+        x: 241
+        y: 343
+        width: 14
+        height: 29
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c3088a70fa4060b45b9ed9fb110537be
+      internalID: -792287013
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_91
+      rect:
+        serializedVersion: 2
+        x: 1
+        y: 308
+        width: 15
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 6554652203ab069468b7a3e1af035f4b
+      internalID: 1980969258
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_92
+      rect:
+        serializedVersion: 2
+        x: 17
+        y: 308
+        width: 15
+        height: 16
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 17940f2deebff1e45b1e28e5ea77e0b9
+      internalID: 1476247348
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_93
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 275
+        width: 79
+        height: 61
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c7c50451191ade94b9b80370bb03d4dd
+      internalID: -1333696511
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_94
+      rect:
+        serializedVersion: 2
+        x: 102
+        y: 312
+        width: 20
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 84676c1cb13a23e47bd6784aa6ba66fb
+      internalID: -660179766
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_95
+      rect:
+        serializedVersion: 2
+        x: 134
+        y: 280
+        width: 20
+        height: 32
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 95c26be2ec1b6984ba34c6a11db8d21c
+      internalID: 213967557
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_96
+      rect:
+        serializedVersion: 2
+        x: 160
+        y: 296
+        width: 96
+        height: 34
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: de93e0437b3e2e749a7d8ac9e13b9056
+      internalID: -1632199971
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_97
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 279
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 387863ef742953f40b754dfbf5da80c5
+      internalID: -408440241
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_98
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 208
+        width: 240
+        height: 74
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9cdb947273b44e74583d83c305a3d7b9
+      internalID: -2145200829
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_99
+      rect:
+        serializedVersion: 2
+        x: 18
+        y: 279
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: f8cebce67983ccf40819de682612d028
+      internalID: -56937322
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_100
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 247
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 49c3903fdd2b6604780e947cd29fb46e
+      internalID: -1163305033
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_101
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 215
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1c6a8eb642320f74f96593bf6fd1806e
+      internalID: 931189044
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_102
+      rect:
+        serializedVersion: 2
+        x: 57
+        y: 144
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7141cf4295a6539438c17ce41b4e619a
+      internalID: 1664870148
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_103
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 144
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 73e5210426634f245a8c28fc2125998c
+      internalID: 1635735650
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_104
+      rect:
+        serializedVersion: 2
+        x: 121
+        y: 144
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9ba52ed45c2adbb47932f7ee517c77a2
+      internalID: -1138955682
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_105
+      rect:
+        serializedVersion: 2
+        x: 145
+        y: 144
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 4bab5d09ee7c77443822868aad62aa1a
+      internalID: 1986425495
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_106
+      rect:
+        serializedVersion: 2
+        x: 177
+        y: 200
+        width: 14
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c1d147e6627b60c42ac2a151904c9639
+      internalID: 823480809
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_107
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 199
+        width: 13
+        height: 13
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d81b3a0c774eb314b82f7c37e00a7b49
+      internalID: -1584032025
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_108
+      rect:
+        serializedVersion: 2
+        x: 209
+        y: 200
+        width: 13
+        height: 13
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 70b5f0d49a5ea0a47ac482f59bdb018e
+      internalID: 168711344
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_109
+      rect:
+        serializedVersion: 2
+        x: 225
+        y: 200
+        width: 13
+        height: 13
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 58204cbb6f3f30d4ab98d48388218627
+      internalID: -428731211
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_110
+      rect:
+        serializedVersion: 2
+        x: 2
+        y: 183
+        width: 13
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 245626e398fb6f5418af71f6f4b88b42
+      internalID: -214880143
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_111
+      rect:
+        serializedVersion: 2
+        x: 176
+        y: 167
+        width: 30
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 3d8e51213ffa24d459b6f9c4788195ac
+      internalID: 1442280170
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_112
+      rect:
+        serializedVersion: 2
+        x: 210
+        y: 167
+        width: 27
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 47b473142a204774288c077333c8c632
+      internalID: 1697573551
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_113
+      rect:
+        serializedVersion: 2
+        x: 57
+        y: 80
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 561f79b8a02c899459647d3917fa544a
+      internalID: 1796266243
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_114
+      rect:
+        serializedVersion: 2
+        x: 81
+        y: 80
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8276abdc3a6dd3049bbda20dc5e95086
+      internalID: -2051232318
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_115
+      rect:
+        serializedVersion: 2
+        x: 121
+        y: 80
+        width: 22
+        height: 58
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8c2613d2d8ee57a4d8de4d9d97f2200b
+      internalID: -1859452923
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_116
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 56
+        width: 32
+        height: 82
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 61d2ea9e29c192744b464a3979536b37
+      internalID: -1901678305
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_117
+      rect:
+        serializedVersion: 2
+        x: 177
+        y: 137
+        width: 14
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 889838289fd9276469ce0495afff59ae
+      internalID: -87620299
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_118
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 136
+        width: 64
+        height: 24
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 654cebbcf95966047996f4c3730566fb
+      internalID: 707532837
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_119
+      rect:
+        serializedVersion: 2
+        x: 177
+        y: 105
+        width: 14
+        height: 15
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8ad3a897d06c7d948882776a5540c9d1
+      internalID: 589479136
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_120
+      rect:
+        serializedVersion: 2
+        x: 192
+        y: 88
+        width: 64
+        height: 40
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 7b88f89406ea9a248a7512e6a7106ef8
+      internalID: -468413663
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_121
+      rect:
+        serializedVersion: 2
+        x: 177
+        y: 73
+        width: 14
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 86459df1fae313843b8675e7b5821e06
+      internalID: 1845294003
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_122
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 57
+        width: 14
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ae935e4aacc63e145a194a7518efeca2
+      internalID: -832934200
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_123
+      rect:
+        serializedVersion: 2
+        x: 209
+        y: 57
+        width: 14
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c8649f076fa787242a17255b1c2ec965
+      internalID: 1793765249
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_124
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 56
+        width: 32
+        height: 24
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 95b10f02920797a408d80b677505a796
+      internalID: 845776859
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_125
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 8
+        width: 32
+        height: 40
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 3015a65e89c7c4e4f955c36455e657c1
+      internalID: 657566057
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_126
+      rect:
+        serializedVersion: 2
+        x: 177
+        y: 41
+        width: 14
+        height: 14
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 443bf0fa7307db64eb20205a786e3a79
+      internalID: -1094517374
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_127
+      rect:
+        serializedVersion: 2
+        x: 193
+        y: 25
+        width: 14
+        height: 22
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: af3b59a006eb2814c98c7dc69588a7a4
+      internalID: 469858535
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_128
+      rect:
+        serializedVersion: 2
+        x: 209
+        y: 25
+        width: 14
+        height: 21
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9958c89a51fd3724ab91743436439a5d
+      internalID: 1353618369
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Living Room_129
+      rect:
+        serializedVersion: 2
+        x: 224
+        y: 8
+        width: 32
+        height: 40
+      alignment: 7
+      pivot: {x: 0.5, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c80c3ff45a320624088c6a92ddba0f87
+      internalID: 1029816188
       vertices: []
       indices: 
       edges: []
@@ -3350,7 +3350,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 27becd1009adabe4f949b7a330a04dda
     internalID: 0
     vertices: []
     indices: 
@@ -3360,136 +3360,136 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      2_LivingRoom_Black_Shadow_16x16_0: 7429634207997065449
-      2_LivingRoom_Black_Shadow_16x16_1: 1587169004627651721
-      2_LivingRoom_Black_Shadow_16x16_10: -4714828247028717003
-      2_LivingRoom_Black_Shadow_16x16_100: 7263049653315886256
-      2_LivingRoom_Black_Shadow_16x16_101: -8438862639241346133
-      2_LivingRoom_Black_Shadow_16x16_102: -305121447430202307
-      2_LivingRoom_Black_Shadow_16x16_103: -6659333565197748101
-      2_LivingRoom_Black_Shadow_16x16_104: 5955193524962039072
-      2_LivingRoom_Black_Shadow_16x16_105: -6135033864704030708
-      2_LivingRoom_Black_Shadow_16x16_106: 257944025449001796
-      2_LivingRoom_Black_Shadow_16x16_107: 8328338863101269236
-      2_LivingRoom_Black_Shadow_16x16_108: 9140019443142547320
-      2_LivingRoom_Black_Shadow_16x16_109: 3049984980662186651
-      2_LivingRoom_Black_Shadow_16x16_11: 8155087558529048565
-      2_LivingRoom_Black_Shadow_16x16_110: 6751343050656617177
-      2_LivingRoom_Black_Shadow_16x16_111: 5057663837002033098
-      2_LivingRoom_Black_Shadow_16x16_112: 6612638471886254065
-      2_LivingRoom_Black_Shadow_16x16_113: 2145010259643190254
-      2_LivingRoom_Black_Shadow_16x16_114: -6308335119643076106
-      2_LivingRoom_Black_Shadow_16x16_115: -3399469878995138361
-      2_LivingRoom_Black_Shadow_16x16_116: 3565436852729200022
-      2_LivingRoom_Black_Shadow_16x16_117: -9178817355442146837
-      2_LivingRoom_Black_Shadow_16x16_118: 7841399435862758629
-      2_LivingRoom_Black_Shadow_16x16_119: 275780446723765849
-      2_LivingRoom_Black_Shadow_16x16_12: 431039411103726458
-      2_LivingRoom_Black_Shadow_16x16_120: 6329572767321395783
-      2_LivingRoom_Black_Shadow_16x16_121: -8691447144181894723
-      2_LivingRoom_Black_Shadow_16x16_122: -8256105518797287080
-      2_LivingRoom_Black_Shadow_16x16_123: -6998367465929091647
-      2_LivingRoom_Black_Shadow_16x16_124: 3781540809900095110
-      2_LivingRoom_Black_Shadow_16x16_125: -1514675243618057085
-      2_LivingRoom_Black_Shadow_16x16_126: -2957517670104674411
-      2_LivingRoom_Black_Shadow_16x16_127: -848502153080207513
-      2_LivingRoom_Black_Shadow_16x16_128: -8961309825198426933
-      2_LivingRoom_Black_Shadow_16x16_129: 9032582302535073833
-      2_LivingRoom_Black_Shadow_16x16_13: -8228575999116320956
-      2_LivingRoom_Black_Shadow_16x16_14: 4163807372802173102
-      2_LivingRoom_Black_Shadow_16x16_15: 5205564283088641322
-      2_LivingRoom_Black_Shadow_16x16_16: 8851806110420091182
-      2_LivingRoom_Black_Shadow_16x16_17: 5020025745865696504
-      2_LivingRoom_Black_Shadow_16x16_18: 1760224982918629227
-      2_LivingRoom_Black_Shadow_16x16_19: -3161003290949883171
-      2_LivingRoom_Black_Shadow_16x16_2: -242381545525337623
-      2_LivingRoom_Black_Shadow_16x16_20: 2711072370359473309
-      2_LivingRoom_Black_Shadow_16x16_21: -8318831874921531078
-      2_LivingRoom_Black_Shadow_16x16_22: 8955262101652542126
-      2_LivingRoom_Black_Shadow_16x16_23: -4468749528751565020
-      2_LivingRoom_Black_Shadow_16x16_24: 1847045452183179003
-      2_LivingRoom_Black_Shadow_16x16_25: 8002649592908467220
-      2_LivingRoom_Black_Shadow_16x16_26: 2590202305912042491
-      2_LivingRoom_Black_Shadow_16x16_27: 7794539999305740582
-      2_LivingRoom_Black_Shadow_16x16_28: -8597723920829540882
-      2_LivingRoom_Black_Shadow_16x16_29: 8157429380303515343
-      2_LivingRoom_Black_Shadow_16x16_3: 8850512123228189740
-      2_LivingRoom_Black_Shadow_16x16_30: -8642204793156247528
-      2_LivingRoom_Black_Shadow_16x16_31: 4632911392777166749
-      2_LivingRoom_Black_Shadow_16x16_32: -2064620064605447987
-      2_LivingRoom_Black_Shadow_16x16_33: 984687686497847953
-      2_LivingRoom_Black_Shadow_16x16_34: 6437193886878512438
-      2_LivingRoom_Black_Shadow_16x16_35: 3677338416388446048
-      2_LivingRoom_Black_Shadow_16x16_36: 6355895552366377161
-      2_LivingRoom_Black_Shadow_16x16_37: -1219483544705149289
-      2_LivingRoom_Black_Shadow_16x16_38: 544214165131251790
-      2_LivingRoom_Black_Shadow_16x16_39: 1212129548982650082
-      2_LivingRoom_Black_Shadow_16x16_4: 6070193901110445809
-      2_LivingRoom_Black_Shadow_16x16_40: -8577097353453813878
-      2_LivingRoom_Black_Shadow_16x16_41: -4840305828353526916
-      2_LivingRoom_Black_Shadow_16x16_42: 7977488723892990522
-      2_LivingRoom_Black_Shadow_16x16_43: 6910174927894356221
-      2_LivingRoom_Black_Shadow_16x16_44: 8250903568098855686
-      2_LivingRoom_Black_Shadow_16x16_45: -2449839105074461082
-      2_LivingRoom_Black_Shadow_16x16_46: -4844106004438805150
-      2_LivingRoom_Black_Shadow_16x16_47: -7223005179655413193
-      2_LivingRoom_Black_Shadow_16x16_48: -2848155601646852885
-      2_LivingRoom_Black_Shadow_16x16_49: -6785897385017575544
-      2_LivingRoom_Black_Shadow_16x16_5: -8239181018045766007
-      2_LivingRoom_Black_Shadow_16x16_50: -7715054950086002118
-      2_LivingRoom_Black_Shadow_16x16_51: -6405144095599244533
-      2_LivingRoom_Black_Shadow_16x16_52: -4256520586070768893
-      2_LivingRoom_Black_Shadow_16x16_53: -6839309308296672127
-      2_LivingRoom_Black_Shadow_16x16_54: 2450609858146670271
-      2_LivingRoom_Black_Shadow_16x16_55: -7147213135143356212
-      2_LivingRoom_Black_Shadow_16x16_56: -1850420840276509853
-      2_LivingRoom_Black_Shadow_16x16_57: 444412597225233355
-      2_LivingRoom_Black_Shadow_16x16_58: -8009233276245873775
-      2_LivingRoom_Black_Shadow_16x16_59: 624785755141288523
-      2_LivingRoom_Black_Shadow_16x16_6: -8793309103466503029
-      2_LivingRoom_Black_Shadow_16x16_60: 3475193380055887154
-      2_LivingRoom_Black_Shadow_16x16_61: -1912353355742751985
-      2_LivingRoom_Black_Shadow_16x16_62: -3144338725141686899
-      2_LivingRoom_Black_Shadow_16x16_63: -6385433460139708853
-      2_LivingRoom_Black_Shadow_16x16_64: -4346353662180275557
-      2_LivingRoom_Black_Shadow_16x16_65: 8451033559672150826
-      2_LivingRoom_Black_Shadow_16x16_66: -6109866951125669689
-      2_LivingRoom_Black_Shadow_16x16_67: 2077230200200133621
-      2_LivingRoom_Black_Shadow_16x16_68: 1019616737106935908
-      2_LivingRoom_Black_Shadow_16x16_69: 3938523010833004496
-      2_LivingRoom_Black_Shadow_16x16_7: -22915160980881045
-      2_LivingRoom_Black_Shadow_16x16_70: -2874034054829196710
-      2_LivingRoom_Black_Shadow_16x16_71: 642063507266854285
-      2_LivingRoom_Black_Shadow_16x16_72: -482034918612524604
-      2_LivingRoom_Black_Shadow_16x16_73: -346601790607928400
-      2_LivingRoom_Black_Shadow_16x16_74: -2872900674868525815
-      2_LivingRoom_Black_Shadow_16x16_75: 7144708041259435855
-      2_LivingRoom_Black_Shadow_16x16_76: -3082586770306110201
-      2_LivingRoom_Black_Shadow_16x16_77: 3204321225581056818
-      2_LivingRoom_Black_Shadow_16x16_78: -6014081293578571993
-      2_LivingRoom_Black_Shadow_16x16_79: 9185989826311516279
-      2_LivingRoom_Black_Shadow_16x16_8: 4979490987223278457
-      2_LivingRoom_Black_Shadow_16x16_80: -3466952864663280712
-      2_LivingRoom_Black_Shadow_16x16_81: 6943786077821486044
-      2_LivingRoom_Black_Shadow_16x16_82: 6872207557473204036
-      2_LivingRoom_Black_Shadow_16x16_83: 584604356131240050
-      2_LivingRoom_Black_Shadow_16x16_84: -7768995026919918483
-      2_LivingRoom_Black_Shadow_16x16_85: 5698905772432285509
-      2_LivingRoom_Black_Shadow_16x16_86: 5720609402824373746
-      2_LivingRoom_Black_Shadow_16x16_87: -5166718479872045374
-      2_LivingRoom_Black_Shadow_16x16_88: 1331773621942606639
-      2_LivingRoom_Black_Shadow_16x16_89: 6298132700382578396
-      2_LivingRoom_Black_Shadow_16x16_9: -8617861807854564992
-      2_LivingRoom_Black_Shadow_16x16_90: -1650389980437856964
-      2_LivingRoom_Black_Shadow_16x16_91: -7854830983738547190
-      2_LivingRoom_Black_Shadow_16x16_92: 2791396935644283558
-      2_LivingRoom_Black_Shadow_16x16_93: -2379186657287140876
-      2_LivingRoom_Black_Shadow_16x16_94: -584627749937118013
-      2_LivingRoom_Black_Shadow_16x16_95: 6086441196775075453
-      2_LivingRoom_Black_Shadow_16x16_96: 758660731855841682
-      2_LivingRoom_Black_Shadow_16x16_97: -8384034987320286617
-      2_LivingRoom_Black_Shadow_16x16_98: -4642238741450894482
-      2_LivingRoom_Black_Shadow_16x16_99: 8534911183849571576
+      Living Room_0: -421086301
+      Living Room_1: 1871664010
+      Living Room_10: 652877788
+      Living Room_100: -1163305033
+      Living Room_101: 931189044
+      Living Room_102: 1664870148
+      Living Room_103: 1635735650
+      Living Room_104: -1138955682
+      Living Room_105: 1986425495
+      Living Room_106: 823480809
+      Living Room_107: -1584032025
+      Living Room_108: 168711344
+      Living Room_109: -428731211
+      Living Room_11: -250175910
+      Living Room_110: -214880143
+      Living Room_111: 1442280170
+      Living Room_112: 1697573551
+      Living Room_113: 1796266243
+      Living Room_114: -2051232318
+      Living Room_115: -1859452923
+      Living Room_116: -1901678305
+      Living Room_117: -87620299
+      Living Room_118: 707532837
+      Living Room_119: 589479136
+      Living Room_12: -84222592
+      Living Room_120: -468413663
+      Living Room_121: 1845294003
+      Living Room_122: -832934200
+      Living Room_123: 1793765249
+      Living Room_124: 845776859
+      Living Room_125: 657566057
+      Living Room_126: -1094517374
+      Living Room_127: 469858535
+      Living Room_128: 1353618369
+      Living Room_129: 1029816188
+      Living Room_13: -1625355550
+      Living Room_14: -1081617562
+      Living Room_15: -2077104244
+      Living Room_16: -62492833
+      Living Room_17: 663201030
+      Living Room_18: -1715687041
+      Living Room_19: -1175306005
+      Living Room_2: -1057220760
+      Living Room_20: 1167491684
+      Living Room_21: -1890839196
+      Living Room_22: 1759000291
+      Living Room_23: 296659193
+      Living Room_24: -1268851071
+      Living Room_25: 1912550741
+      Living Room_26: 1763761979
+      Living Room_27: -1050101148
+      Living Room_28: 634254458
+      Living Room_29: -1919452863
+      Living Room_3: -853287800
+      Living Room_30: -931065792
+      Living Room_31: 1098866867
+      Living Room_32: 1165269954
+      Living Room_33: 611972590
+      Living Room_34: 1519379131
+      Living Room_35: 456833058
+      Living Room_36: -1545561593
+      Living Room_37: -444090074
+      Living Room_38: -956967055
+      Living Room_39: 646652897
+      Living Room_4: -1140696932
+      Living Room_40: -445003330
+      Living Room_41: -1879398517
+      Living Room_42: 1479696049
+      Living Room_43: 1099145913
+      Living Room_44: 727588031
+      Living Room_45: -574277210
+      Living Room_46: 1364411502
+      Living Room_47: 235720270
+      Living Room_48: 415917866
+      Living Room_49: 1105189881
+      Living Room_5: 424839611
+      Living Room_50: 1305775180
+      Living Room_51: 1741585897
+      Living Room_52: -640981979
+      Living Room_53: -9035494
+      Living Room_54: -1567874618
+      Living Room_55: -127551173
+      Living Room_56: -1759123066
+      Living Room_57: -1463550058
+      Living Room_58: 1630828217
+      Living Room_59: 1317097091
+      Living Room_6: -659149051
+      Living Room_60: 1602040581
+      Living Room_61: 1469297290
+      Living Room_62: 319635956
+      Living Room_63: 1492952226
+      Living Room_64: 828980348
+      Living Room_65: -1464264388
+      Living Room_66: -1476131633
+      Living Room_67: 671325357
+      Living Room_68: -282418515
+      Living Room_69: -966711324
+      Living Room_7: 635745476
+      Living Room_70: 465367061
+      Living Room_71: -2016159710
+      Living Room_72: -1249301543
+      Living Room_73: 392216179
+      Living Room_74: -405479161
+      Living Room_75: -1308796788
+      Living Room_76: 1321728405
+      Living Room_77: 1019225187
+      Living Room_78: 1558747540
+      Living Room_79: 1128068824
+      Living Room_8: -1209717395
+      Living Room_80: 1429701351
+      Living Room_81: -2142321866
+      Living Room_82: 785175527
+      Living Room_83: -995575785
+      Living Room_84: -1098955702
+      Living Room_85: -182897284
+      Living Room_86: -144486031
+      Living Room_87: 1912566176
+      Living Room_88: -1322155519
+      Living Room_89: -1373144389
+      Living Room_9: 404293690
+      Living Room_90: -792287013
+      Living Room_91: 1980969258
+      Living Room_92: 1476247348
+      Living Room_93: -1333696511
+      Living Room_94: -660179766
+      Living Room_95: 213967557
+      Living Room_96: -1632199971
+      Living Room_97: -408440241
+      Living Room_98: -2145200829
+      Living Room_99: -56937322
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
