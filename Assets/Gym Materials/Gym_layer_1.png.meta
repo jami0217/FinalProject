@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: d84ae0353adad2c45a9598a0b8ae1828
+guid: 858c8298a36008a429fbfe16e8f20621
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 9015542049861409965
-    second: water_bottle_0
+      213: 6800927209297421378
+    second: Gym_layer_1_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -100,13 +100,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: water_bottle_0
+      name: Gym_layer_1_0
       rect:
         serializedVersion: 2
-        x: 14
-        y: 2
-        width: 23
-        height: 41
+        x: 0
+        y: 0
+        width: 304
+        height: 240
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -115,8 +115,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: dac169b5ab3ad1d70800000000000000
-      internalID: 9015542049861409965
+      spriteID: 2442675934fb16e50800000000000000
+      internalID: 6800927209297421378
       vertices: []
       indices: 
       edges: []
@@ -135,7 +135,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      water_bottle_0: 9015542049861409965
+      Gym_layer_1_0: 6800927209297421378
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 
