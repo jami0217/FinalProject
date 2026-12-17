@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 
 public class PlayerGymInteractor : MonoBehaviour
 {
+    public static string ReturnSceneName { get; private set; }
     private readonly HashSet<GymEquipmentInteractable> nearbyEquipment =
         new HashSet<GymEquipmentInteractable>();
 
@@ -48,6 +49,9 @@ public class PlayerGymInteractor : MonoBehaviour
 
         string equipmentId =
             (currentTarget.equipmentId ?? "").ToLowerInvariant();
+
+        // Remember the actual gym scene before the minigame replaces it.
+        ReturnSceneName = SceneManager.GetActiveScene().name;
 
         // 啞鈴
         if (equipmentName.Contains("啞鈴") ||

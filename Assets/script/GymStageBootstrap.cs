@@ -13,6 +13,12 @@ public static class GymStageBootstrap
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (MinigameReturnButton.IsMinigameScene(scene.name))
+        {
+            MinigameReturnButton.EnsureForScene(scene);
+            return;
+        }
+
         if (scene.name != "SampleScene" && scene.name != "gym")
         {
             return;
