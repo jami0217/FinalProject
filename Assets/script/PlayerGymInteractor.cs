@@ -1,4 +1,3 @@
-
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,10 +6,18 @@ using UnityEngine.SceneManagement;
 public class PlayerGymInteractor : MonoBehaviour
 {
     public static string ReturnSceneName { get; private set; }
+    public static Vector3 ReturnPosition { get; private set; }
+    public static bool HasReturnPosition { get; private set; }
+
     private readonly HashSet<GymEquipmentInteractable> nearbyEquipment =
         new HashSet<GymEquipmentInteractable>();
 
     private GymEquipmentInteractable currentTarget;
+
+    public static void ClearReturnPosition()
+    {
+        HasReturnPosition = false;
+    }
 
     private void Update()
     {
@@ -50,8 +57,10 @@ public class PlayerGymInteractor : MonoBehaviour
         string equipmentId =
             (currentTarget.equipmentId ?? "").ToLowerInvariant();
 
-        // Remember the actual gym scene before the minigame replaces it.
+        // Remember the actual gym scene and player position before the minigame replaces it.
         ReturnSceneName = SceneManager.GetActiveScene().name;
+        ReturnPosition = transform.position;
+        HasReturnPosition = true;
 
         // 啞鈴
         if (equipmentName.Contains("啞鈴") ||
@@ -98,6 +107,7 @@ public class PlayerGymInteractor : MonoBehaviour
             return;
         }
 
+        ClearReturnPosition();
         manager.OpenMiniGame(
             currentTarget,
             GetComponent<Player>()
