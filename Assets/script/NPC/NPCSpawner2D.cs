@@ -21,8 +21,8 @@ namespace FinalProject.Gym.NPC
         [SerializeField, Min(0.1f)] private float perceptionRadius = 1.5f;
         [SerializeField] private bool createStoneIfMissing = true;
         [Header("Distribution (runtime only; authored objects stay in place)")]
-        [SerializeField, Tooltip("Use the camera viewport as a runtime floor. Prevents an offset root shifting all NPCs right. Disable to use the exact authored collider, including PolygonCollider2D.")]
-        private bool useCameraCenteredArea = true;
+        [SerializeField, Tooltip("Use the camera viewport as the runtime floor instead of the assigned Walkable Area collider.")]
+        private bool useCameraCenteredArea = false;
         [SerializeField] private Camera distributionCamera;
         [SerializeField, Min(0f)] private float viewportPadding = 0.5f;
         [SerializeField, Tooltip("Left / center / right counts. All zero: distribute NPC Count evenly. Otherwise these counts replace NPC Count (maximum total 30).")]
