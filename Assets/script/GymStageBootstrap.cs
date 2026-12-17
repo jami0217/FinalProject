@@ -13,6 +13,12 @@ public static class GymStageBootstrap
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (MinigameReturnButton.IsMinigameScene(scene.name))
+        {
+            MinigameReturnButton.EnsureForScene(scene);
+            return;
+        }
+
         if (scene.name != "SampleScene" && scene.name != "gym")
         {
             return;
@@ -39,7 +45,7 @@ public static class GymStageBootstrap
         {
             body = player.gameObject.AddComponent<Rigidbody2D>();
         }
-        body.bodyType = RigidbodyType2D.Kinematic;
+        body.bodyType = RigidbodyType2D.Dynamic;
         body.gravityScale = 0f;
         body.freezeRotation = true;
 
