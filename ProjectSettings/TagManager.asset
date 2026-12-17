@@ -47,5 +47,8 @@ TagManager:
   - name: playarea
     uniqueID: 2778453209
     locked: 0
+  - name: character
+    uniqueID: 1819495621
+    locked: 0
   m_RenderingLayers:
   - Default
