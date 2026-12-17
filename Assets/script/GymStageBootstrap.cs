@@ -59,5 +59,12 @@ public static class GymStageBootstrap
         {
             player.gameObject.AddComponent<PlayerGymInteractor>();
         }
+
+        if (PlayerGymInteractor.HasReturnPosition)
+        {
+            player.transform.position = PlayerGymInteractor.ReturnPosition;
+            body.position = PlayerGymInteractor.ReturnPosition;
+            PlayerGymInteractor.ClearReturnPosition();
+        }
     }
 }
