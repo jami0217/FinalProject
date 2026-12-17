@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using UnityEngine.SceneManagement;
 
 public class AssistedPullUpManager : MonoBehaviour
 {
@@ -24,7 +25,7 @@ public class AssistedPullUpManager : MonoBehaviour
     // 滑鼠控制靈敏度（保持不變）
     public float mouseSensitivity = 0.08f;
 
-    // Balance Marker 自動移動速度（降低）
+    // Balance Marker 自動移動速度
     public float balanceSpeed = 0.1f;
 
     // 系統干擾強度
@@ -49,9 +50,10 @@ public class AssistedPullUpManager : MonoBehaviour
 
     private float disturbance;
 
-    private bool hasStarted = false;
-
     private float trackHalfWidth;
+
+    // 成功後才允許按 E 離開
+    private bool successExitAvailable = false;
 
     void Start()
     {
@@ -70,6 +72,14 @@ public class AssistedPullUpManager : MonoBehaviour
 
     void Update()
     {
+        // 成功後按 E 返回健身房
+        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        {
+            Cursor.lockState = CursorLockMode.None;
+            SceneManager.LoadScene("gym");
+            return;
+        }
+
         if (!isPlaying)
             return;
 
@@ -86,7 +96,7 @@ public class AssistedPullUpManager : MonoBehaviour
     void ResetGame()
     {
         isPlaying = false;
-        hasStarted = false;
+        successExitAvailable = false;
 
         remainingTime = gameDuration;
 
@@ -126,7 +136,8 @@ public class AssistedPullUpManager : MonoBehaviour
 
         if (instructionText != null)
         {
-            instructionText.text = "KEEP THE MARKER INSIDE THE GREEN ZONE!";
+            instructionText.text =
+                "KEEP THE MARKER INSIDE THE GREEN ZONE!";
         }
 
         if (startButtonText != null)
@@ -145,7 +156,6 @@ public class AssistedPullUpManager : MonoBehaviour
         ResetGame();
 
         isPlaying = true;
-        hasStarted = true;
 
         if (startButton != null)
         {
@@ -154,7 +164,8 @@ public class AssistedPullUpManager : MonoBehaviour
 
         if (instructionText != null)
         {
-            instructionText.text = "MOVE MOUSE LEFT AND RIGHT TO BALANCE!";
+            instructionText.text =
+                "MOVE MOUSE LEFT AND RIGHT TO BALANCE!";
         }
 
         Cursor.lockState = CursorLockMode.Confined;
@@ -189,7 +200,7 @@ public class AssistedPullUpManager : MonoBehaviour
         targetPosition = Mathf.Sin(Time.time * 0.65f) * 0.12f
                        + disturbance * 0.35f;
 
-        // 降低系統干擾造成的 Balance Marker 移動速度
+        // 系統干擾造成的 Balance Marker 移動
         playerPosition -= disturbance * balanceSpeed * Time.deltaTime;
 
         // 限制指示器移動範圍
@@ -260,33 +271,84 @@ public class AssistedPullUpManager : MonoBehaviour
 
         string grade = GetGrade(stability);
 
-        if (instructionText != null)
-        {
-            instructionText.text = "CHALLENGE COMPLETED!";
-        }
+        bool gradePassed =
+            grade == "EXCELLENT" ||
+            grade == "GREAT" ||
+            grade == "GOOD";
 
-        if (scoreText != null)
-        {
-            scoreText.text =
-                "MAX DEVIATION: " + (maxDeviation * 100f).ToString("F0")
-                + "\nGRADE: " + grade;
-        }
+        // 必須同時達到 GOOD 以上及 60% 穩定度
+        bool success = gradePassed && stability >= 60f;
 
-        if (stabilityText != null)
+        if (success)
         {
-            stabilityText.text =
-                "STABILITY: " + stability.ToString("F1") + "%"
-                + "\nTIME IN SAFE ZONE: " + safeTime.ToString("F1") + "s";
-        }
+            successExitAvailable = true;
 
-        if (startButton != null)
-        {
-            startButton.gameObject.SetActive(true);
-        }
+            if (instructionText != null)
+            {
+                instructionText.text =
+                    "SUCCESS! PRESS E TO RETURN TO GYM";
+            }
 
-        if (startButtonText != null)
+            if (scoreText != null)
+            {
+                scoreText.text =
+                    "CHALLENGE COMPLETE!" +
+                    "\nMAX DEVIATION: " +
+                    (maxDeviation * 100f).ToString("F0") +
+                    "\nGRADE: " + grade;
+            }
+
+            if (stabilityText != null)
+            {
+                stabilityText.text =
+                    "STABILITY: " + stability.ToString("F1") + "%" +
+                    "\nTIME IN SAFE ZONE: " +
+                    safeTime.ToString("F1") + "s";
+            }
+
+            // 成功後不提供 Retry
+            if (startButton != null)
+            {
+                startButton.gameObject.SetActive(false);
+            }
+        }
+        else
         {
-            startButtonText.text = "RETRY";
+            successExitAvailable = false;
+
+            if (instructionText != null)
+            {
+                instructionText.text =
+                    "CHALLENGE FAILED! PRESS RETRY TO TRY AGAIN";
+            }
+
+            if (scoreText != null)
+            {
+                scoreText.text =
+                    "CHALLENGE FAILED!" +
+                    "\nMAX DEVIATION: " +
+                    (maxDeviation * 100f).ToString("F0") +
+                    "\nGRADE: " + grade;
+            }
+
+            if (stabilityText != null)
+            {
+                stabilityText.text =
+                    "STABILITY: " + stability.ToString("F1") + "%" +
+                    "\nTIME IN SAFE ZONE: " +
+                    safeTime.ToString("F1") + "s";
+            }
+
+            // 失敗只能 Retry
+            if (startButton != null)
+            {
+                startButton.gameObject.SetActive(true);
+            }
+
+            if (startButtonText != null)
+            {
+                startButtonText.text = "RETRY";
+            }
         }
     }
 

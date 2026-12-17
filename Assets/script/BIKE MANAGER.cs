@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
+using UnityEngine.SceneManagement;
 
 public class SpinBikeManager : MonoBehaviour
 {
@@ -23,23 +24,11 @@ public class SpinBikeManager : MonoBehaviour
 
     [Header("Game Settings")]
     public float gameDuration = 45f;
-
-    // 每秒增加的 RPM
     public float acceleration = 35f;
-
-    // 停止踩踏後 RPM 下降速度
     public float deceleration = 18f;
-
-    // 最高 RPM
     public float maxRPM = 120f;
-
-    // 目標 RPM 範圍
     public float targetTolerance = 8f;
-
-    // 目標 RPM 改變間隔
     public float targetChangeInterval = 12f;
-
-    // 初始目標 RPM
     public float initialTargetRPM = 60f;
 
     [Header("Runtime")]
@@ -51,33 +40,34 @@ public class SpinBikeManager : MonoBehaviour
 
     private float elapsedTime;
     private float stableTime;
-
-    private float rpmDeviation;
     private float totalDeviation;
 
     private float nextTargetChange;
-
     private float trackHalfWidth;
+
+    private bool successExitAvailable = false;
 
     private List<float> rpmHistory = new List<float>();
 
     void Start()
     {
         if (startButton != null)
-        {
             startButton.onClick.AddListener(StartGame);
-        }
 
         if (rpmTrack != null)
-        {
             trackHalfWidth = rpmTrack.rect.width / 2f;
-        }
 
         ResetGame();
     }
 
     void Update()
     {
+        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        {
+            SceneManager.LoadScene("gym");
+            return;
+        }
+
         if (!isPlaying)
             return;
 
@@ -88,24 +78,20 @@ public class SpinBikeManager : MonoBehaviour
         UpdateUI();
 
         if (remainingTime <= 0f)
-        {
             EndGame();
-        }
     }
 
     void ResetGame()
     {
         isPlaying = false;
+        successExitAvailable = false;
 
         remainingTime = gameDuration;
-
         currentRPM = 0f;
         targetRPM = initialTargetRPM;
 
         elapsedTime = 0f;
         stableTime = 0f;
-
-        rpmDeviation = 0f;
         totalDeviation = 0f;
 
         nextTargetChange = targetChangeInterval;
@@ -143,7 +129,6 @@ public class SpinBikeManager : MonoBehaviour
     public void StartGame()
     {
         ResetGame();
-
         isPlaying = true;
 
         if (startButton != null)
@@ -166,31 +151,22 @@ public class SpinBikeManager : MonoBehaviour
 
     void UpdateRPM()
     {
-        // 按住滑鼠左鍵增加轉速
         if (Input.GetMouseButton(0))
-        {
             currentRPM += acceleration * Time.deltaTime;
-        }
         else
-        {
-            // 停止踩踏後自然減速
             currentRPM -= deceleration * Time.deltaTime;
-        }
 
         currentRPM = Mathf.Clamp(currentRPM, 0f, maxRPM);
     }
 
     void UpdateTarget()
     {
-        // 定時改變目標 RPM
         if (elapsedTime >= nextTargetChange)
         {
             targetRPM = Random.Range(45f, 85f);
-
             nextTargetChange += targetChangeInterval;
         }
 
-        // 更新目標轉速區域
         UpdateTargetZone();
     }
 
@@ -200,48 +176,32 @@ public class SpinBikeManager : MonoBehaviour
 
         totalDeviation += deviation * Time.deltaTime;
 
-        // 判斷目前是否在目標 RPM 範圍
         if (deviation <= targetTolerance)
-        {
             stableTime += Time.deltaTime;
-        }
 
         rpmHistory.Add(currentRPM);
 
-        // 限制歷史資料數量
         if (rpmHistory.Count > 300)
-        {
             rpmHistory.RemoveAt(0);
-        }
     }
 
     void UpdateUI()
     {
         if (rpmText != null)
-        {
             rpmText.text = "RPM: " + currentRPM.ToString("F0");
-        }
 
         if (targetRPMText != null)
-        {
-            targetRPMText.text =
-                "TARGET: " + targetRPM.ToString("F0") + " RPM";
-        }
+            targetRPMText.text = "TARGET: " + targetRPM.ToString("F0") + " RPM";
 
         float stability = 0f;
 
         if (elapsedTime > 0f)
-        {
             stability = stableTime / elapsedTime * 100f;
-        }
 
         stability = Mathf.Clamp(stability, 0f, 100f);
 
         if (stabilityText != null)
-        {
-            stabilityText.text =
-                "STABILITY: " + stability.ToString("F1") + "%";
-        }
+            stabilityText.text = "STABILITY: " + stability.ToString("F1") + "%";
 
         UpdateMarker();
     }
@@ -259,13 +219,12 @@ public class SpinBikeManager : MonoBehaviour
             normalizedRPM
         );
 
-        rpmMarker.anchoredPosition =
-            new Vector2(markerX, 0f);
+        rpmMarker.anchoredPosition = new Vector2(markerX, 0f);
     }
 
     void UpdateTargetZone()
     {
-        if (targetZone == null)
+        if (targetZone == null || rpmTrack == null)
             return;
 
         float normalizedTarget = targetRPM / maxRPM;
@@ -279,8 +238,7 @@ public class SpinBikeManager : MonoBehaviour
         float zoneWidth =
             (targetTolerance * 2f / maxRPM) * rpmTrack.rect.width;
 
-        targetZone.anchoredPosition =
-            new Vector2(zoneX, 0f);
+        targetZone.anchoredPosition = new Vector2(zoneX, 0f);
 
         targetZone.SetSizeWithCurrentAnchors(
             RectTransform.Axis.Horizontal,
@@ -295,35 +253,64 @@ public class SpinBikeManager : MonoBehaviour
         float stability = 0f;
 
         if (elapsedTime > 0f)
-        {
             stability = stableTime / elapsedTime * 100f;
-        }
 
         float averageDeviation = 0f;
 
         if (elapsedTime > 0f)
-        {
             averageDeviation = totalDeviation / elapsedTime;
-        }
 
         string grade = GetGrade(stability, averageDeviation);
 
-        if (instructionText != null)
-            instructionText.text = "CHALLENGE COMPLETED!";
+        bool gradePassed =
+            grade == "EXCELLENT" ||
+            grade == "GREAT" ||
+            grade == "GOOD";
 
-        if (resultText != null)
+        // 必須同時達到 GOOD 以上及 60% 穩定度
+        bool success = gradePassed && stability >= 60f;
+
+        if (success)
         {
-            resultText.text =
-                "GRADE: " + grade +
-                "\nSTABILITY: " + stability.ToString("F1") + "%" +
-                "\nAVERAGE DEVIATION: " + averageDeviation.ToString("F1") + " RPM";
+            successExitAvailable = true;
+
+            if (instructionText != null)
+                instructionText.text = "SUCCESS! PRESS E TO RETURN TO GYM";
+
+            if (resultText != null)
+            {
+                resultText.text =
+                    "CHALLENGE COMPLETE!" +
+                    "\nGRADE: " + grade +
+                    "\nSTABILITY: " + stability.ToString("F1") + "%" +
+                    "\nAVERAGE DEVIATION: " + averageDeviation.ToString("F1") + " RPM";
+            }
+
+            if (startButton != null)
+                startButton.gameObject.SetActive(false);
         }
+        else
+        {
+            successExitAvailable = false;
 
-        if (startButton != null)
-            startButton.gameObject.SetActive(true);
+            if (instructionText != null)
+                instructionText.text = "FAILED! PRESS RETRY TO TRY AGAIN";
 
-        if (startButtonText != null)
-            startButtonText.text = "RETRY";
+            if (resultText != null)
+            {
+                resultText.text =
+                    "CHALLENGE FAILED!" +
+                    "\nGRADE: " + grade +
+                    "\nSTABILITY: " + stability.ToString("F1") + "%" +
+                    "\nAVERAGE DEVIATION: " + averageDeviation.ToString("F1") + " RPM";
+            }
+
+            if (startButton != null)
+                startButton.gameObject.SetActive(true);
+
+            if (startButtonText != null)
+                startButtonText.text = "RETRY";
+        }
     }
 
     string GetGrade(float stability, float averageDeviation)
@@ -346,3 +333,4 @@ public class SpinBikeManager : MonoBehaviour
         return "BAD";
     }
 }
+
