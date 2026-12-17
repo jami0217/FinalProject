@@ -45,7 +45,7 @@ public static class GymStageBootstrap
         {
             body = player.gameObject.AddComponent<Rigidbody2D>();
         }
-        body.bodyType = RigidbodyType2D.Kinematic;
+        body.bodyType = RigidbodyType2D.Dynamic;
         body.gravityScale = 0f;
         body.freezeRotation = true;
 
