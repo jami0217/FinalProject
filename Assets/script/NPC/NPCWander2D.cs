@@ -199,7 +199,11 @@ namespace FinalProject.Gym.NPC
             activeVisual = Instantiate(prefab, transform, false);
             activeVisual.name = prefab.name;
             foreach (SpriteRenderer renderer in activeVisual.GetComponentsInChildren<SpriteRenderer>(true))
-                renderer.sortingOrder = 5;
+            {
+                renderer.sortingLayerName = "playarea";
+                renderer.sortingOrder = 0;
+                renderer.spriteSortPoint = SpriteSortPoint.Pivot;
+            }
             characterRenderer = activeVisual.GetComponentInChildren<SpriteRenderer>(true);
             if (previousVisual != null) Destroy(previousVisual);
         }
