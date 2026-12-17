@@ -1,7 +1,9 @@
 
+
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class WeightliftingGameManager : MonoBehaviour
 {
@@ -25,9 +27,15 @@ public class WeightliftingGameManager : MonoBehaviour
     // 避免開始按鈕的點擊被計入遊戲
     private int startFrame;
 
+    // 成功後才允許按 E 返回健身房
+    private bool successExitAvailable = false;
+
     private void Awake()
     {
-        startButton.onClick.AddListener(StartGame);
+        if (startButton != null)
+        {
+            startButton.onClick.AddListener(StartGame);
+        }
     }
 
     private void Start()
@@ -37,6 +45,13 @@ public class WeightliftingGameManager : MonoBehaviour
 
     private void Update()
     {
+        // 成功後按 E 返回 gym
+        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        {
+            SceneManager.LoadScene("gym");
+            return;
+        }
+
         if (!isPlaying)
         {
             return;
@@ -57,6 +72,7 @@ public class WeightliftingGameManager : MonoBehaviour
         {
             remainingTime = 0f;
             FinishGame();
+            return;
         }
 
         UpdateTimerUI();
@@ -68,6 +84,8 @@ public class WeightliftingGameManager : MonoBehaviour
         {
             return;
         }
+
+        successExitAvailable = false;
 
         clickCount = 0;
         remainingTime = gameDuration;
@@ -90,14 +108,44 @@ public class WeightliftingGameManager : MonoBehaviour
 
         string rating = GetRating(clickCount);
 
-        resultText.text =
-            rating + "\n" +
-            clickCount + " LIFTS";
+        bool success =
+            rating == "EXCELLENT" ||
+            rating == "GREAT" ||
+            rating == "GOOD";
 
-        instructionText.text = "CHALLENGE COMPLETE!";
+        if (success)
+        {
+            successExitAvailable = true;
 
-        startButton.gameObject.SetActive(true);
-        startButtonText.text = "RETRY";
+            resultText.text =
+                "CHALLENGE COMPLETE!\n" +
+                "GRADE: " + rating + "\n" +
+                clickCount + " LIFTS";
+
+            instructionText.text =
+                "SUCCESS! PRESS E TO RETURN TO GYM";
+
+            // 成功不提供 Retry
+            startButton.gameObject.SetActive(false);
+        }
+        else
+        {
+            successExitAvailable = false;
+
+            resultText.text =
+                "CHALLENGE FAILED!\n" +
+                "GRADE: " + rating + "\n" +
+                clickCount + " LIFTS";
+
+            instructionText.text =
+                "FAILED! PRESS RETRY TO TRY AGAIN";
+
+            // 失敗只能 Retry
+            startButton.gameObject.SetActive(true);
+            startButtonText.text = "RETRY";
+        }
+
+        UpdateTimerUI();
     }
 
     private string GetRating(int count)
@@ -141,6 +189,7 @@ public class WeightliftingGameManager : MonoBehaviour
     private void ResetGame()
     {
         isPlaying = false;
+        successExitAvailable = false;
 
         clickCount = 0;
         remainingTime = gameDuration;

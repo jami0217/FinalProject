@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class SquatChallengeManager : MonoBehaviour
 {
@@ -41,6 +42,9 @@ public class SquatChallengeManager : MonoBehaviour
 
     private int startFrame;
 
+    // 成功後才允許按 E 返回健身房
+    private bool successExitAvailable = false;
+
     private void Awake()
     {
         if (startButton != null)
@@ -56,6 +60,13 @@ public class SquatChallengeManager : MonoBehaviour
 
     private void Update()
     {
+        // 成功後按 E 返回 gym
+        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        {
+            SceneManager.LoadScene("gym");
+            return;
+        }
+
         if (!isPlaying)
         {
             return;
@@ -140,6 +151,8 @@ public class SquatChallengeManager : MonoBehaviour
             return;
         }
 
+        successExitAvailable = false;
+
         squatCount = 0;
         squatTimes.Clear();
 
@@ -175,16 +188,46 @@ public class SquatChallengeManager : MonoBehaviour
             stabilityGrade
         );
 
-        resultText.text =
-            finalGrade + "\n" +
-            "COUNT: " + squatCount + "\n" +
-            "COUNT GRADE: " + countGrade +
-            " | STABILITY: " + stabilityGrade;
+        bool success =
+            finalGrade == "EXCELLENT" ||
+            finalGrade == "GREAT" ||
+            finalGrade == "GOOD";
 
-        instructionText.text = "CHALLENGE COMPLETE!";
+        if (success)
+        {
+            successExitAvailable = true;
 
-        startButton.gameObject.SetActive(true);
-        startButtonText.text = "RETRY";
+            resultText.text =
+                "CHALLENGE COMPLETE!\n" +
+                "GRADE: " + finalGrade + "\n" +
+                "COUNT: " + squatCount + "\n" +
+                "COUNT GRADE: " + countGrade +
+                " | STABILITY: " + stabilityGrade;
+
+            instructionText.text =
+                "SUCCESS! PRESS E TO RETURN TO GYM";
+
+            // 成功後不提供 Retry
+            startButton.gameObject.SetActive(false);
+        }
+        else
+        {
+            successExitAvailable = false;
+
+            resultText.text =
+                "CHALLENGE FAILED!\n" +
+                "GRADE: " + finalGrade + "\n" +
+                "COUNT: " + squatCount + "\n" +
+                "COUNT GRADE: " + countGrade +
+                " | STABILITY: " + stabilityGrade;
+
+            instructionText.text =
+                "FAILED! PRESS RETRY TO TRY AGAIN";
+
+            // 失敗只能 Retry
+            startButton.gameObject.SetActive(true);
+            startButtonText.text = "RETRY";
+        }
 
         UpdateTimerUI();
     }
@@ -308,6 +351,7 @@ public class SquatChallengeManager : MonoBehaviour
     private void ResetGame()
     {
         isPlaying = false;
+        successExitAvailable = false;
 
         squatCount = 0;
         squatTimes.Clear();
@@ -328,5 +372,10 @@ public class SquatChallengeManager : MonoBehaviour
 
         startButton.gameObject.SetActive(true);
         startButtonText.text = "START";
+    }
+
+    private void OnDisable()
+    {
+        // 離開遊戲時不保留任何額外輸入狀態
     }
 }

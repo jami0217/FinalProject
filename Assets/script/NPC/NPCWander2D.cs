@@ -128,6 +128,23 @@ namespace FinalProject.Gym.NPC
 
         private bool ChooseTarget()
         {
+            if (patrolBounds.HasValue)
+            {
+                Rect bounds = patrolBounds.Value;
+                for (int attempt = 0; attempt < 40; attempt++)
+                {
+                    Vector2 candidate = new Vector2(
+                        Mathf.Lerp(bounds.xMin + Radius, bounds.xMax - Radius, (float)random.NextDouble()),
+                        Mathf.Lerp(bounds.yMin + Radius, bounds.yMax - Radius, (float)random.NextDouble()));
+                    if ((candidate - (body.position + BodyOffset)).sqrMagnitude < 0.04f) continue;
+                    if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment)) continue;
+                    target = candidate - BodyOffset;
+                    hasTarget = true;
+                    return true;
+                }
+                return false;
+            }
+
             float travelRadius = Mathf.Max(0f, wanderRadius - Radius);
             for (int attempt = 0; attempt < 20; attempt++)
             {
@@ -153,6 +170,7 @@ namespace FinalProject.Gym.NPC
 
         private bool WithinWanderArea(Vector2 point)
         {
+            if (patrolBounds.HasValue) return InsidePatrol(point);
             float allowedRadius = Mathf.Max(0f, wanderRadius - Radius);
             return (point - Center).sqrMagnitude <= allowedRadius * allowedRadius;
         }
