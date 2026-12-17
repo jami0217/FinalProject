@@ -81,15 +81,18 @@ namespace FinalProject.Gym.NPC
             collider.isTrigger = true;
             collider.radius = 0.22f;
 
-            // if desireSprite is provided, use it for the NPC's visual; otherwise, create a placeholder sprite
-            Sprite sprite = desireSprite != null ? desireSprite : CreatePlaceholderSprite();
+            // Project sprites are visual references, not owned runtime objects. Only
+            // pass a sprite for cleanup when this factory created the placeholder.
+            bool ownsSprite = desireSprite == null;
+            Sprite sprite = ownsSprite ? CreatePlaceholderSprite() : desireSprite;
             SpriteRenderer visual = Visual(root.transform, sprite, new Vector2(0.42f, 0.62f));
             Color32[] colors = { new Color32(94, 176, 205, 255), new Color32(211, 145, 119, 255),
                 new Color32(150, 182, 129, 255), new Color32(170, 147, 201, 255), new Color32(218, 189, 111, 255) };
             visual.color = colors[Mathf.Abs(colorIndex) % colors.Length];
             visual.sortingOrder = 5;
             NPCWander2D wander = root.AddComponent<NPCWander2D>();
-            wander.Configure(null, null, Physics2D.DefaultRaycastLayers, 1.6f, 0.65f, visual, sprite);
+            wander.Configure(null, null, Physics2D.DefaultRaycastLayers, 1.6f, 0.65f, visual,
+                ownsSprite ? sprite : null);
             CreateDetectionZone(root.transform);
             root.SetActive(true);
             return wander;
