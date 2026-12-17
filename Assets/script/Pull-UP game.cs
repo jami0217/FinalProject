@@ -1,4 +1,5 @@
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -8,63 +9,103 @@ public class AssistedPullUpManager : MonoBehaviour
 {
     [Header("UI References")]
     public TMP_Text timerText;
-    public TMP_Text stabilityText;
     public TMP_Text scoreText;
+    public TMP_Text comboText;
+    public TMP_Text judgmentText;
     public TMP_Text instructionText;
-    public TMP_Text startButtonText;
+    public TMP_Text pullEffectText;
 
-    public Button startButton;
+    [Header("Accuracy Bar")]
+    public Image accuracyBarFill;
 
-    public RectTransform balanceTrack;
-    public RectTransform balanceMarker;
-    public RectTransform safeZone;
+    [Header("Rhythm Track")]
+    public RectTransform rhythmTrack;
+    public RectTransform judgmentLine;
 
     [Header("Game Settings")]
     public float gameDuration = 30f;
+    public float approachDuration = 1.5f;
 
-    // 滑鼠控制靈敏度（保持不變）
-    public float mouseSensitivity = 0.08f;
+    public float perfectWindow = 0.08f;
+    public float greatWindow = 0.15f;
+    public float goodWindow = 0.23f;
 
-    // Balance Marker 自動移動速度
-    public float balanceSpeed = 0.1f;
+    public float minNoteInterval = 0.65f;
+    public float maxNoteInterval = 1.25f;
 
-    // 系統干擾強度
-    public float disturbanceStrength = 0.3f;
+    [Header("Hold Note Settings")]
+    [Range(0f, 1f)]
+    public float holdNoteChance = 0.3f;
 
-    // 系統干擾變化速度
-    public float disturbanceSpeed = 1.0f;
+    public float minHoldDuration = 0.55f;
+    public float maxHoldDuration = 1.1f;
 
-    // 安全區半徑
-    public float safeZoneRange = 0.12f;
+    public Vector2 noteSize = new Vector2(65f, 22f);
+
+    [Header("Pull Effect Settings")]
+    public float pullPromptLeadTime = 0.45f;
 
     [Header("Runtime")]
     public bool isPlaying = false;
 
-    private float remainingTime;
-    private float playerPosition;
-    private float targetPosition;
+    private class RhythmNote
+    {
+        public float hitTime;
+        public float holdDuration;
+        public bool isHold;
+        public bool started;
+        public bool judged;
+        public RectTransform rect;
+    }
 
-    private float safeTime;
-    private float maxDeviation;
+    private List<RhythmNote> notes = new List<RhythmNote>();
+
+    private RhythmNote activeHoldNote;
+
     private float elapsedTime;
+    private float score;
 
-    private float disturbance;
+    private int combo;
+    private int maxCombo;
 
-    private float trackHalfWidth;
+    private int perfectCount;
+    private int greatCount;
+    private int goodCount;
+    private int missCount;
 
-    // 成功後才允許按 E 離開
-    private bool successExitAvailable = false;
+    private bool successExitAvailable;
+    private bool retryAvailable;
+
+    private float trackTop;
+    private float judgmentY;
+    private float pixelsPerSecond;
+
+    private Vector3 effectOriginalScale;
+
+    private Color tapColor = new Color(0.2f, 0.75f, 1f);
+    private Color holdColor = new Color(1f, 0.76f, 0.25f);
+    private Color missColor = new Color(1f, 0.2f, 0.2f);
 
     void Start()
     {
-        if (startButton != null)
+        if (rhythmTrack != null)
+            trackTop = rhythmTrack.rect.height / 2f;
+
+        if (judgmentLine != null)
+            judgmentY = judgmentLine.anchoredPosition.y;
+
+        if (approachDuration > 0f)
         {
-            startButton.onClick.AddListener(StartGame);
+            pixelsPerSecond =
+                (trackTop - judgmentY) / approachDuration;
         }
 
-        if (balanceTrack != null)
+        if (pullEffectText != null)
         {
-            trackHalfWidth = balanceTrack.rect.width / 2f;
+            effectOriginalScale =
+                pullEffectText.rectTransform.localScale;
+
+            pullEffectText.gameObject.SetActive(false);
         }
 
         ResetGame();
@@ -72,299 +113,631 @@ public class AssistedPullUpManager : MonoBehaviour
 
     void Update()
     {
-        // 成功後按 E 返回健身房
-        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        if (successExitAvailable)
         {
-            Cursor.lockState = CursorLockMode.None;
-            SceneManager.LoadScene("gym");
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                SceneManager.LoadScene("gym");
+            }
+
+            return;
+        }
+
+        if (retryAvailable)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+                StartGame();
+
             return;
         }
 
         if (!isPlaying)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+                StartGame();
+
             return;
+        }
 
         UpdateTimer();
-        UpdateBalance();
-        UpdateUI();
 
-        if (remainingTime <= 0f)
+        if (Input.GetKeyDown(KeyCode.S))
+        {
+            if (activeHoldNote == null)
+                JudgeInput();
+        }
+
+        if (Input.GetKeyUp(KeyCode.S))
+        {
+            if (activeHoldNote != null)
+                ReleaseHoldNote();
+        }
+
+        UpdateNotes();
+        UpdatePullEffect();
+
+        if (elapsedTime >= gameDuration)
         {
             EndGame();
+            return;
         }
+
+        UpdateUI();
     }
 
     void ResetGame()
     {
         isPlaying = false;
         successExitAvailable = false;
+        retryAvailable = false;
 
-        remainingTime = gameDuration;
-
-        playerPosition = 0f;
-        targetPosition = 0f;
-
-        safeTime = 0f;
-        maxDeviation = 0f;
         elapsedTime = 0f;
+        score = 0f;
 
-        disturbance = 0f;
+        combo = 0;
+        maxCombo = 0;
 
-        if (balanceMarker != null)
-        {
-            balanceMarker.anchoredPosition = Vector2.zero;
-        }
+        perfectCount = 0;
+        greatCount = 0;
+        goodCount = 0;
+        missCount = 0;
 
-        if (safeZone != null)
-        {
-            safeZone.anchoredPosition = Vector2.zero;
-        }
+        activeHoldNote = null;
+
+        ClearNotes();
 
         if (timerText != null)
-        {
             timerText.text = gameDuration.ToString("F2");
-        }
-
-        if (stabilityText != null)
-        {
-            stabilityText.text = "STABILITY: 100%";
-        }
 
         if (scoreText != null)
-        {
-            scoreText.text = "BALANCE: 0";
-        }
+            scoreText.text = "分數：0";
+
+        if (comboText != null)
+            comboText.text = "連擊：0";
+
+        if (judgmentText != null)
+            judgmentText.text = "";
 
         if (instructionText != null)
+            instructionText.text = "按 E 開始挑戰";
+
+        if (pullEffectText != null)
         {
-            instructionText.text =
-                "KEEP THE MARKER INSIDE THE GREEN ZONE!";
+            pullEffectText.gameObject.SetActive(false);
+            pullEffectText.rectTransform.localScale =
+                effectOriginalScale;
         }
 
-        if (startButtonText != null)
+        if (accuracyBarFill != null)
         {
-            startButtonText.text = "START";
+            accuracyBarFill.type = Image.Type.Filled;
+            accuracyBarFill.fillMethod = Image.FillMethod.Vertical;
+            accuracyBarFill.fillOrigin = (int)Image.OriginVertical.Bottom;
         }
 
-        if (startButton != null)
-        {
-            startButton.gameObject.SetActive(true);
-        }
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     public void StartGame()
     {
         ResetGame();
 
+        if (rhythmTrack == null || judgmentLine == null)
+        {
+            Debug.LogError("RhythmTrack 或 JudgmentLine 尚未設定！");
+            return;
+        }
+
+        if (pixelsPerSecond <= 0f)
+        {
+            Debug.LogError("RhythmTrack 或 JudgmentLine 位置錯誤！");
+            return;
+        }
+
         isPlaying = true;
 
-        if (startButton != null)
-        {
-            startButton.gameObject.SetActive(false);
-        }
+        GenerateNotes();
 
         if (instructionText != null)
+            instructionText.text = "短音符：按 S 拉！  |  長音符：按住 S 撐住，結束時放開！";
+
+        if (judgmentText != null)
+            judgmentText.text = "準備開始！";
+
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
+    }
+
+    void GenerateNotes()
+    {
+        float nextTime = 2f;
+
+        while (nextTime < gameDuration - 1.5f)
         {
-            instructionText.text =
-                "MOVE MOUSE LEFT AND RIGHT TO BALANCE!";
+            RhythmNote note = new RhythmNote();
+
+            note.hitTime = nextTime;
+            note.judged = false;
+            note.started = false;
+
+            note.isHold = Random.value < holdNoteChance;
+
+            if (note.isHold)
+            {
+                note.holdDuration = Random.Range(
+                    minHoldDuration,
+                    maxHoldDuration
+                );
+            }
+
+            note.rect = CreateNote(note);
+            notes.Add(note);
+
+            float interval = Random.Range(
+                minNoteInterval,
+                maxNoteInterval
+            );
+
+            if (note.isHold)
+            {
+                interval = Mathf.Max(
+                    interval,
+                    note.holdDuration + 0.35f
+                );
+            }
+
+            nextTime += interval;
+        }
+    }
+
+    RectTransform CreateNote(RhythmNote note)
+    {
+        GameObject noteObject = new GameObject(
+            note.isHold ? "HoldNote" : "TapNote",
+            typeof(RectTransform),
+            typeof(CanvasRenderer),
+            typeof(Image)
+        );
+
+        noteObject.transform.SetParent(rhythmTrack, false);
+
+        RectTransform rect =
+            noteObject.GetComponent<RectTransform>();
+
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0f);
+
+        float height = noteSize.y;
+
+        if (note.isHold)
+        {
+            height = Mathf.Max(
+                noteSize.y,
+                note.holdDuration * pixelsPerSecond
+            );
         }
 
-        Cursor.lockState = CursorLockMode.Confined;
-        Cursor.visible = true;
+        rect.sizeDelta = new Vector2(noteSize.x, height);
+
+        Image image = noteObject.GetComponent<Image>();
+
+        image.color = note.isHold ? holdColor : tapColor;
+        image.raycastTarget = false;
+
+        return rect;
     }
 
     void UpdateTimer()
     {
-        remainingTime -= Time.deltaTime;
-        remainingTime = Mathf.Max(0f, remainingTime);
-
         elapsedTime += Time.deltaTime;
+        elapsedTime = Mathf.Min(elapsedTime, gameDuration);
 
         if (timerText != null)
         {
-            timerText.text = remainingTime.ToString("F2");
+            float remaining = gameDuration - elapsedTime;
+            timerText.text = remaining.ToString("F2");
         }
     }
 
-    void UpdateBalance()
+    void UpdateNotes()
     {
-        // 滑鼠水平移動控制玩家位置
-        float mouseInput = Input.GetAxisRaw("Mouse X");
-
-        playerPosition += mouseInput * mouseSensitivity;
-
-        // 系統持續產生左右干擾
-        disturbance = Mathf.Sin(Time.time * disturbanceSpeed)
-                    * disturbanceStrength;
-
-        // 目標平衡位置緩慢漂移
-        targetPosition = Mathf.Sin(Time.time * 0.65f) * 0.12f
-                       + disturbance * 0.35f;
-
-        // 系統干擾造成的 Balance Marker 移動
-        playerPosition -= disturbance * balanceSpeed * Time.deltaTime;
-
-        // 限制指示器移動範圍
-        playerPosition = Mathf.Clamp(playerPosition, -1f, 1f);
-
-        float deviation = Mathf.Abs(playerPosition - targetPosition);
-
-        // 計算最大偏移
-        maxDeviation = Mathf.Max(maxDeviation, deviation);
-
-        // 判斷是否在安全區內
-        if (deviation <= safeZoneRange)
+        foreach (RhythmNote note in notes)
         {
-            safeTime += Time.deltaTime;
+            if (note.judged || note.rect == null)
+                continue;
+
+            float remainingTime = note.hitTime - elapsedTime;
+
+            float headY =
+                judgmentY + remainingTime * pixelsPerSecond;
+
+            note.rect.anchoredPosition =
+                new Vector2(0f, headY);
+
+            if (note.isHold && note.started)
+            {
+                float endTime =
+                    note.hitTime + note.holdDuration;
+
+                if (elapsedTime > endTime + goodWindow)
+                    RegisterMiss(note);
+            }
+            else if (!note.started &&
+                     elapsedTime > note.hitTime + goodWindow)
+            {
+                RegisterMiss(note);
+            }
+        }
+    }
+
+    // 提示文字固定在原地，只根據最近的音符切換內容
+    void UpdatePullEffect()
+    {
+        if (pullEffectText == null)
+            return;
+
+        if (activeHoldNote != null)
+        {
+            SetPullText("撐住！", holdColor);
+            return;
         }
 
-        // 更新指示器位置
-        if (balanceMarker != null)
+        RhythmNote closestNote = null;
+        float smallestDifference = float.MaxValue;
+
+        foreach (RhythmNote note in notes)
         {
-            balanceMarker.anchoredPosition =
-                new Vector2(playerPosition * trackHalfWidth, 0f);
+            if (note.judged || note.started || note.rect == null)
+                continue;
+
+            float remainingTime = note.hitTime - elapsedTime;
+
+            if (remainingTime > pullPromptLeadTime ||
+                remainingTime < -goodWindow)
+                continue;
+
+            float difference = Mathf.Abs(remainingTime);
+
+            if (difference < smallestDifference)
+            {
+                smallestDifference = difference;
+                closestNote = note;
+            }
         }
 
-        // 更新安全區位置
-        if (safeZone != null)
+        if (closestNote == null)
         {
-            safeZone.anchoredPosition =
-                new Vector2(targetPosition * trackHalfWidth, 0f);
+            pullEffectText.gameObject.SetActive(false);
+            return;
+        }
+
+        if (closestNote.isHold)
+            SetPullText("撐住！", holdColor);
+        else
+            SetPullText("拉！", tapColor);
+    }
+
+    void SetPullText(string message, Color color)
+    {
+        if (pullEffectText == null)
+            return;
+
+        pullEffectText.text = message;
+        pullEffectText.color = color;
+
+        if (!pullEffectText.gameObject.activeSelf)
+            pullEffectText.gameObject.SetActive(true);
+    }
+
+    void ShowJudgmentEffect(string result, Color color)
+    {
+        if (judgmentText == null)
+            return;
+
+        judgmentText.text = result;
+        judgmentText.color = color;
+    }
+
+    void JudgeInput()
+    {
+        RhythmNote closestNote = null;
+        float smallestDifference = float.MaxValue;
+
+        foreach (RhythmNote note in notes)
+        {
+            if (note.judged || note.started)
+                continue;
+
+            float difference = Mathf.Abs(
+                elapsedTime - note.hitTime
+            );
+
+            if (difference < smallestDifference)
+            {
+                smallestDifference = difference;
+                closestNote = note;
+            }
+        }
+
+        if (closestNote == null ||
+            smallestDifference > goodWindow)
+            return;
+
+        if (closestNote.isHold)
+            StartHoldNote(closestNote);
+        else
+            RegisterTap(closestNote, smallestDifference);
+    }
+
+    void RegisterTap(RhythmNote note, float difference)
+    {
+        note.judged = true;
+
+        RegisterJudgment(difference);
+
+        if (note.rect != null)
+        {
+            Destroy(note.rect.gameObject);
+            note.rect = null;
+        }
+    }
+
+    void StartHoldNote(RhythmNote note)
+    {
+        note.started = true;
+        activeHoldNote = note;
+
+        if (judgmentText != null)
+            judgmentText.text = "撐住！";
+    }
+
+    void ReleaseHoldNote()
+    {
+        RhythmNote note = activeHoldNote;
+
+        if (note == null)
+            return;
+
+        activeHoldNote = null;
+
+        float endTime = note.hitTime + note.holdDuration;
+        float difference = Mathf.Abs(elapsedTime - endTime);
+
+        if (difference > goodWindow)
+        {
+            RegisterMiss(note);
+            return;
+        }
+
+        note.judged = true;
+
+        RegisterJudgment(difference);
+
+        if (note.rect != null)
+        {
+            Destroy(note.rect.gameObject);
+            note.rect = null;
+        }
+    }
+
+    void RegisterJudgment(float difference)
+    {
+        Color color;
+        string result;
+
+        if (difference <= perfectWindow)
+        {
+            score += 1000;
+            perfectCount++;
+            combo++;
+
+            result = "完美！";
+            color = new Color(0.3f, 1f, 0.7f);
+        }
+        else if (difference <= greatWindow)
+        {
+            score += 800;
+            greatCount++;
+            combo++;
+
+            result = "很棒！";
+            color = tapColor;
+        }
+        else
+        {
+            score += 600;
+            goodCount++;
+            combo++;
+
+            result = "良好！";
+            color = holdColor;
+        }
+
+        maxCombo = Mathf.Max(maxCombo, combo);
+
+        ShowJudgmentEffect(result, color);
+    }
+
+    void RegisterMiss(RhythmNote note)
+    {
+        if (note.judged)
+            return;
+
+        note.judged = true;
+
+        missCount++;
+        combo = 0;
+
+        if (activeHoldNote == note)
+            activeHoldNote = null;
+
+        ShowJudgmentEffect("失誤！", missColor);
+
+        if (note.rect != null)
+        {
+            Destroy(note.rect.gameObject);
+            note.rect = null;
         }
     }
 
     void UpdateUI()
     {
-        float stability = 0f;
-
-        if (elapsedTime > 0f)
-        {
-            stability = safeTime / elapsedTime * 100f;
-        }
-
-        stability = Mathf.Clamp(stability, 0f, 100f);
-
-        if (stabilityText != null)
-        {
-            stabilityText.text =
-                "STABILITY: " + stability.ToString("F1") + "%";
-        }
-
         if (scoreText != null)
+            scoreText.text = "分數：" + score.ToString("F0");
+
+        if (comboText != null)
+            comboText.text = "連擊：" + combo;
+
+        if (accuracyBarFill != null)
         {
-            scoreText.text =
-                "MAX DEVIATION: " + (maxDeviation * 100f).ToString("F0");
+            float accuracy = GetAccuracy();
+
+            accuracyBarFill.fillAmount =
+                Mathf.Clamp01(accuracy / 100f);
+
+            accuracyBarFill.color =
+                GetAccuracyColor(accuracy);
         }
+    }
+
+    Color GetAccuracyColor(float accuracy)
+    {
+        if (accuracy >= 70f)
+            return new Color(0.2f, 0.85f, 0.45f);
+
+        if (accuracy >= 55f)
+            return new Color(1f, 0.8f, 0.2f);
+
+        return new Color(1f, 0.25f, 0.25f);
+    }
+
+    float GetAccuracy()
+    {
+        int totalNotes = notes.Count;
+
+        if (totalNotes <= 0)
+            return 0f;
+
+        float totalPoints =
+            perfectCount * 1000f +
+            greatCount * 800f +
+            goodCount * 600f;
+
+        return totalPoints / (totalNotes * 1000f) * 100f;
     }
 
     void EndGame()
     {
         isPlaying = false;
 
-        Cursor.lockState = CursorLockMode.None;
-
-        float stability = 0f;
-
-        if (elapsedTime > 0f)
+        if (activeHoldNote != null)
         {
-            stability = safeTime / elapsedTime * 100f;
+            RegisterMiss(activeHoldNote);
+            activeHoldNote = null;
         }
 
-        string grade = GetGrade(stability);
+        ClearRemainingNotes();
 
-        bool gradePassed =
-            grade == "EXCELLENT" ||
-            grade == "GREAT" ||
-            grade == "GOOD";
+        if (pullEffectText != null)
+            pullEffectText.gameObject.SetActive(false);
 
-        // 必須同時達到 GOOD 以上及 60% 穩定度
-        bool success = gradePassed && stability >= 60f;
+        float accuracy = GetAccuracy();
+        string grade = GetGrade(accuracy);
+
+        bool success =
+            grade == "優秀" ||
+            grade == "很好" ||
+            grade == "良好";
 
         if (success)
         {
             successExitAvailable = true;
+            retryAvailable = false;
 
             if (instructionText != null)
-            {
-                instructionText.text =
-                    "SUCCESS! PRESS E TO RETURN TO GYM";
-            }
+                instructionText.text = "按 E 返回健身房";
 
-            if (scoreText != null)
-            {
-                scoreText.text =
-                    "CHALLENGE COMPLETE!" +
-                    "\nMAX DEVIATION: " +
-                    (maxDeviation * 100f).ToString("F0") +
-                    "\nGRADE: " + grade;
-            }
-
-            if (stabilityText != null)
-            {
-                stabilityText.text =
-                    "STABILITY: " + stability.ToString("F1") + "%" +
-                    "\nTIME IN SAFE ZONE: " +
-                    safeTime.ToString("F1") + "s";
-            }
-
-            // 成功後不提供 Retry
-            if (startButton != null)
-            {
-                startButton.gameObject.SetActive(false);
-            }
+            if (judgmentText != null)
+                judgmentText.text = "挑戰成功！";
         }
         else
         {
             successExitAvailable = false;
+            retryAvailable = true;
 
             if (instructionText != null)
-            {
-                instructionText.text =
-                    "CHALLENGE FAILED! PRESS RETRY TO TRY AGAIN";
-            }
+                instructionText.text = "挑戰失敗！按 E 重新挑戰";
 
-            if (scoreText != null)
-            {
-                scoreText.text =
-                    "CHALLENGE FAILED!" +
-                    "\nMAX DEVIATION: " +
-                    (maxDeviation * 100f).ToString("F0") +
-                    "\nGRADE: " + grade;
-            }
+            if (judgmentText != null)
+                judgmentText.text = "挑戰失敗！";
+        }
 
-            if (stabilityText != null)
-            {
-                stabilityText.text =
-                    "STABILITY: " + stability.ToString("F1") + "%" +
-                    "\nTIME IN SAFE ZONE: " +
-                    safeTime.ToString("F1") + "s";
-            }
+        if (scoreText != null)
+        {
+            scoreText.text =
+                "分數：" + score.ToString("F0") +
+                "\n完美：" + perfectCount +
+                "\n很棒：" + greatCount +
+                "\n良好：" + goodCount +
+                "\n失誤：" + missCount +
+                "\n最高連擊：" + maxCombo;
+        }
 
-            // 失敗只能 Retry
-            if (startButton != null)
-            {
-                startButton.gameObject.SetActive(true);
-            }
+        if (comboText != null)
+            comboText.text = "評級：" + grade;
 
-            if (startButtonText != null)
-            {
-                startButtonText.text = "RETRY";
-            }
+        if (accuracyBarFill != null)
+        {
+            accuracyBarFill.fillAmount =
+                Mathf.Clamp01(accuracy / 100f);
+
+            accuracyBarFill.color =
+                GetAccuracyColor(accuracy);
         }
     }
 
-    string GetGrade(float stability)
+    string GetGrade(float accuracy)
     {
-        if (stability >= 90f) return "EXCELLENT";
-        if (stability >= 80f) return "GREAT";
-        if (stability >= 70f) return "GOOD";
-        if (stability >= 55f) return "NORMAL";
-        if (stability >= 40f) return "POOR";
+        if (accuracy >= 95f) return "優秀";
+        if (accuracy >= 85f) return "很好";
+        if (accuracy >= 70f) return "良好";
+        if (accuracy >= 55f) return "普通";
+        if (accuracy >= 40f) return "較差";
 
-        return "BAD";
+        return "失敗";
+    }
+
+    void ClearNotes()
+    {
+        foreach (RhythmNote note in notes)
+        {
+            if (note.rect != null)
+                Destroy(note.rect.gameObject);
+        }
+
+        notes.Clear();
+        activeHoldNote = null;
+    }
+
+    void ClearRemainingNotes()
+    {
+        foreach (RhythmNote note in notes)
+        {
+            if (note.rect != null)
+            {
+                Destroy(note.rect.gameObject);
+                note.rect = null;
+            }
+        }
     }
 
     void OnDisable()
     {
         Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 }

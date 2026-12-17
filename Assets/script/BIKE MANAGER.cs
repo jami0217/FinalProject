@@ -1,336 +1,536 @@
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
-using System.Collections.Generic;
 using UnityEngine.SceneManagement;
 
 public class SpinBikeManager : MonoBehaviour
 {
     [Header("UI References")]
-    public TMP_Text timerText;
-    public TMP_Text rpmText;
-    public TMP_Text targetRPMText;
-    public TMP_Text stabilityText;
-    public TMP_Text instructionText;
+    public TMP_Text distanceText;
+    public TMP_Text terrainText;
+    public TMP_Text cadenceText;
+    public TMP_Text targetCadenceText;
+    public TMP_Text warningText;
+    public TMP_Text startInstruction;
+    public TMP_Text nextTerrainText;
+
+    [Header("Progress Bar")]
+    public Image progressBarFill;
+
+    [Header("Road Visuals")]
+    public RectTransform roadSurface;
+    public RectTransform playerBike;
+
+    [Header("Result UI")]
+    public GameObject resultPanel;
     public TMP_Text resultText;
-    public TMP_Text startButtonText;
-
-    public Button startButton;
-
-    public RectTransform rpmTrack;
-    public RectTransform rpmMarker;
-    public RectTransform targetZone;
+    public TMP_Text resultInstruction;
 
     [Header("Game Settings")]
-    public float gameDuration = 45f;
-    public float acceleration = 35f;
-    public float deceleration = 18f;
-    public float maxRPM = 120f;
-    public float targetTolerance = 8f;
-    public float targetChangeInterval = 12f;
-    public float initialTargetRPM = 60f;
+    public float totalDistance = 3000f;
+    public float collisionWarningDuration = 5f;
 
-    [Header("Runtime")]
-    public bool isPlaying = false;
+    private enum TerrainType
+    {
+        Uphill,
+        Flat,
+        Downhill
+    }
 
-    private float remainingTime;
-    private float currentRPM;
-    private float targetRPM;
+    private TerrainType currentTerrain;
+    private TerrainType nextTerrain;
+
+    private float distance;
+    private float segmentDistance;
+    private float segmentLength;
+
+    private float cadence;
+    private float targetCadence;
 
     private float elapsedTime;
     private float stableTime;
-    private float totalDeviation;
+    private float stability;
 
-    private float nextTargetChange;
-    private float trackHalfWidth;
+    private float warningTimer;
+    private float gameSpeed;
 
-    private bool successExitAvailable = false;
+    private bool gameStarted;
+    private bool gameFinished;
+    private bool collisionFailure;
 
-    private List<float> rpmHistory = new List<float>();
+    private readonly Queue<float> pedalTimes = new Queue<float>();
 
-    void Start()
+    private void Start()
     {
-        if (startButton != null)
-            startButton.onClick.AddListener(StartGame);
+        gameStarted = false;
+        gameFinished = false;
 
-        if (rpmTrack != null)
-            trackHalfWidth = rpmTrack.rect.width / 2f;
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
 
-        ResetGame();
+        if (startInstruction != null)
+        {
+            startInstruction.gameObject.SetActive(true);
+            startInstruction.text = "按 E 開始踩踏";
+        }
+
+        if (warningText != null)
+            warningText.text = "";
+
+        if (distanceText != null)
+            distanceText.text = "距離：0 / 3000 m";
+
+        if (progressBarFill != null)
+            progressBarFill.fillAmount = 0f;
+
+        if (roadSurface != null)
+            roadSurface.localRotation = Quaternion.identity;
+
+        if (playerBike != null)
+            playerBike.anchoredPosition =
+                new Vector2(playerBike.anchoredPosition.x, -100f);
+
+        GenerateInitialRoute();
+        UpdateTerrainUI();
     }
 
-    void Update()
+    private void Update()
     {
-        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        if (!gameStarted && !gameFinished)
         {
-            SceneManager.LoadScene("gym");
+            if (Input.GetKeyDown(KeyCode.E))
+                StartGame();
+
             return;
         }
 
-        if (!isPlaying)
+        if (gameFinished)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+                HandleResultInput();
+
             return;
+        }
 
-        UpdateTimer();
-        UpdateRPM();
-        UpdateTarget();
-        UpdateScore();
-        UpdateUI();
-
-        if (remainingTime <= 0f)
-            EndGame();
-    }
-
-    void ResetGame()
-    {
-        isPlaying = false;
-        successExitAvailable = false;
-
-        remainingTime = gameDuration;
-        currentRPM = 0f;
-        targetRPM = initialTargetRPM;
-
-        elapsedTime = 0f;
-        stableTime = 0f;
-        totalDeviation = 0f;
-
-        nextTargetChange = targetChangeInterval;
-
-        rpmHistory.Clear();
-
-        if (timerText != null)
-            timerText.text = gameDuration.ToString("F2");
-
-        if (rpmText != null)
-            rpmText.text = "RPM: 0";
-
-        if (targetRPMText != null)
-            targetRPMText.text = "TARGET: " + targetRPM.ToString("F0") + " RPM";
-
-        if (stabilityText != null)
-            stabilityText.text = "STABILITY: 100%";
-
-        if (instructionText != null)
-            instructionText.text = "PRESS START TO BEGIN";
-
-        if (resultText != null)
-            resultText.text = "";
-
-        if (startButtonText != null)
-            startButtonText.text = "START";
-
-        if (startButton != null)
-            startButton.gameObject.SetActive(true);
-
-        UpdateMarker();
-        UpdateTargetZone();
-    }
-
-    public void StartGame()
-    {
-        ResetGame();
-        isPlaying = true;
-
-        if (startButton != null)
-            startButton.gameObject.SetActive(false);
-
-        if (instructionText != null)
-            instructionText.text = "HOLD LEFT MOUSE BUTTON TO PEDAL!";
-    }
-
-    void UpdateTimer()
-    {
-        remainingTime -= Time.deltaTime;
-        remainingTime = Mathf.Max(0f, remainingTime);
+        HandlePedalInput();
+        UpdateCadence();
 
         elapsedTime += Time.deltaTime;
 
-        if (timerText != null)
-            timerText.text = remainingTime.ToString("F2");
+        UpdateTerrain();
+        UpdateGameSpeed();
+        UpdateDistance();
+        UpdateStability();
+        UpdateVisuals();
+        UpdateUI();
+        CheckDownhillWarning();
     }
 
-    void UpdateRPM()
-    {
-        if (Input.GetMouseButton(0))
-            currentRPM += acceleration * Time.deltaTime;
-        else
-            currentRPM -= deceleration * Time.deltaTime;
+    // -------------------------
+    // Route Generation
+    // -------------------------
 
-        currentRPM = Mathf.Clamp(currentRPM, 0f, maxRPM);
+    private void GenerateInitialRoute()
+    {
+        currentTerrain = RandomTerrain();
+        nextTerrain = RandomTerrain();
+
+        segmentDistance = 0f;
+        segmentLength = Random.Range(300f, 601f);
+
+        targetCadence = GetTargetCadence(currentTerrain);
     }
 
-    void UpdateTarget()
+    private TerrainType RandomTerrain()
     {
-        if (elapsedTime >= nextTargetChange)
+        return (TerrainType)Random.Range(0, 3);
+    }
+
+    private float GetTargetCadence(TerrainType terrain)
+    {
+        switch (terrain)
         {
-            targetRPM = Random.Range(45f, 85f);
-            nextTargetChange += targetChangeInterval;
+            case TerrainType.Uphill:
+                return Random.Range(90f, 106f);
+
+            case TerrainType.Flat:
+                return Random.Range(65f, 81f);
+
+            case TerrainType.Downhill:
+                return Random.Range(40f, 56f);
         }
 
-        UpdateTargetZone();
+        return 70f;
     }
 
-    void UpdateScore()
+    private void UpdateTerrain()
     {
-        float deviation = Mathf.Abs(currentRPM - targetRPM);
+        if (segmentDistance < segmentLength)
+            return;
 
-        totalDeviation += deviation * Time.deltaTime;
+        segmentDistance = 0f;
 
-        if (deviation <= targetTolerance)
+        currentTerrain = nextTerrain;
+        nextTerrain = RandomTerrain();
+
+        segmentLength = Random.Range(300f, 601f);
+        targetCadence = GetTargetCadence(currentTerrain);
+
+        warningTimer = 0f;
+
+        if (warningText != null)
+            warningText.text = "";
+
+        UpdateTerrainUI();
+    }
+
+    // -------------------------
+    // Pedal Input
+    // -------------------------
+
+    private void HandlePedalInput()
+    {
+        if (Input.GetKeyDown(KeyCode.A) ||
+            Input.GetKeyDown(KeyCode.D))
+        {
+            pedalTimes.Enqueue(Time.time);
+        }
+    }
+
+    private void UpdateCadence()
+    {
+        while (pedalTimes.Count > 0 &&
+               Time.time - pedalTimes.Peek() > 5f)
+        {
+            pedalTimes.Dequeue();
+        }
+
+        cadence = pedalTimes.Count * 12f;
+    }
+
+    // -------------------------
+    // Game Speed
+    // -------------------------
+
+    private void UpdateGameSpeed()
+    {
+        float ratio = cadence / targetCadence;
+
+        switch (currentTerrain)
+        {
+            case TerrainType.Uphill:
+
+                if (ratio < 0.55f)
+                    gameSpeed = -3f;
+                else if (ratio < 0.9f)
+                    gameSpeed = 3f + ratio * 3f;
+                else
+                    gameSpeed = 7f + Mathf.Clamp(ratio - 0.9f, 0f, 0.5f) * 8f;
+
+                break;
+
+            case TerrainType.Flat:
+
+                if (ratio < 0.5f)
+                    gameSpeed = 1f;
+                else
+                    gameSpeed = 6f + Mathf.Clamp(ratio - 0.7f, 0f, 0.5f) * 8f;
+
+                break;
+
+            case TerrainType.Downhill:
+
+                if (cadence > targetCadence + 20f)
+                    gameSpeed = 8f;
+                else
+                    gameSpeed = 7f + Mathf.Clamp(ratio - 0.5f, 0f, 0.5f) * 5f;
+
+                break;
+        }
+    }
+
+    private void UpdateDistance()
+    {
+        distance += gameSpeed * Time.deltaTime;
+
+        distance = Mathf.Max(0f, distance);
+        segmentDistance += gameSpeed * Time.deltaTime;
+
+        segmentDistance = Mathf.Max(0f, segmentDistance);
+
+        if (distance >= totalDistance)
+        {
+            distance = totalDistance;
+            FinishAtDestination();
+        }
+    }
+
+    // -------------------------
+    // Stability
+    // -------------------------
+
+    private void UpdateStability()
+    {
+        float difference = Mathf.Abs(cadence - targetCadence);
+
+        if (difference <= targetCadence * 0.2f)
             stableTime += Time.deltaTime;
 
-        rpmHistory.Add(currentRPM);
-
-        if (rpmHistory.Count > 300)
-            rpmHistory.RemoveAt(0);
-    }
-
-    void UpdateUI()
-    {
-        if (rpmText != null)
-            rpmText.text = "RPM: " + currentRPM.ToString("F0");
-
-        if (targetRPMText != null)
-            targetRPMText.text = "TARGET: " + targetRPM.ToString("F0") + " RPM";
-
-        float stability = 0f;
-
         if (elapsedTime > 0f)
             stability = stableTime / elapsedTime * 100f;
-
-        stability = Mathf.Clamp(stability, 0f, 100f);
-
-        if (stabilityText != null)
-            stabilityText.text = "STABILITY: " + stability.ToString("F1") + "%";
-
-        UpdateMarker();
     }
 
-    void UpdateMarker()
+    // -------------------------
+    // Downhill Warning
+    // -------------------------
+
+    private void CheckDownhillWarning()
     {
-        if (rpmMarker == null)
-            return;
-
-        float normalizedRPM = currentRPM / maxRPM;
-
-        float markerX = Mathf.Lerp(
-            -trackHalfWidth,
-            trackHalfWidth,
-            normalizedRPM
-        );
-
-        rpmMarker.anchoredPosition = new Vector2(markerX, 0f);
-    }
-
-    void UpdateTargetZone()
-    {
-        if (targetZone == null || rpmTrack == null)
-            return;
-
-        float normalizedTarget = targetRPM / maxRPM;
-
-        float zoneX = Mathf.Lerp(
-            -trackHalfWidth,
-            trackHalfWidth,
-            normalizedTarget
-        );
-
-        float zoneWidth =
-            (targetTolerance * 2f / maxRPM) * rpmTrack.rect.width;
-
-        targetZone.anchoredPosition = new Vector2(zoneX, 0f);
-
-        targetZone.SetSizeWithCurrentAnchors(
-            RectTransform.Axis.Horizontal,
-            zoneWidth
-        );
-    }
-
-    void EndGame()
-    {
-        isPlaying = false;
-
-        float stability = 0f;
-
-        if (elapsedTime > 0f)
-            stability = stableTime / elapsedTime * 100f;
-
-        float averageDeviation = 0f;
-
-        if (elapsedTime > 0f)
-            averageDeviation = totalDeviation / elapsedTime;
-
-        string grade = GetGrade(stability, averageDeviation);
-
-        bool gradePassed =
-            grade == "EXCELLENT" ||
-            grade == "GREAT" ||
-            grade == "GOOD";
-
-        // 必須同時達到 GOOD 以上及 60% 穩定度
-        bool success = gradePassed && stability >= 60f;
-
-        if (success)
+        if (currentTerrain != TerrainType.Downhill)
         {
-            successExitAvailable = true;
+            warningTimer = 0f;
 
-            if (instructionText != null)
-                instructionText.text = "SUCCESS! PRESS E TO RETURN TO GYM";
+            if (warningText != null)
+                warningText.text = "";
 
-            if (resultText != null)
+            return;
+        }
+
+        if (cadence > targetCadence + 20f)
+        {
+            warningTimer += Time.deltaTime;
+
+            if (warningText != null)
             {
-                resultText.text =
-                    "CHALLENGE COMPLETE!" +
-                    "\nGRADE: " + grade +
-                    "\nSTABILITY: " + stability.ToString("F1") + "%" +
-                    "\nAVERAGE DEVIATION: " + averageDeviation.ToString("F1") + " RPM";
+                if (warningTimer < 2f)
+                    warningText.text = "請放慢踩踏速度！";
+
+                else if (warningTimer < collisionWarningDuration)
+                    warningText.text = "危險！踩踏速度過快！";
+
+                else
+                    warningText.text = "踏板即將撞擊小腿！";
             }
 
-            if (startButton != null)
-                startButton.gameObject.SetActive(false);
+            if (warningTimer >= collisionWarningDuration)
+            {
+                FinishCollision();
+            }
         }
         else
         {
-            successExitAvailable = false;
+            warningTimer = 0f;
 
-            if (instructionText != null)
-                instructionText.text = "FAILED! PRESS RETRY TO TRY AGAIN";
-
-            if (resultText != null)
-            {
-                resultText.text =
-                    "CHALLENGE FAILED!" +
-                    "\nGRADE: " + grade +
-                    "\nSTABILITY: " + stability.ToString("F1") + "%" +
-                    "\nAVERAGE DEVIATION: " + averageDeviation.ToString("F1") + " RPM";
-            }
-
-            if (startButton != null)
-                startButton.gameObject.SetActive(true);
-
-            if (startButtonText != null)
-                startButtonText.text = "RETRY";
+            if (warningText != null)
+                warningText.text = "";
         }
     }
 
-    string GetGrade(float stability, float averageDeviation)
+    // -------------------------
+    // Visuals
+    // -------------------------
+
+    private void UpdateVisuals()
     {
-        if (stability >= 90f && averageDeviation <= 5f)
-            return "EXCELLENT";
+        float slopeAngle = 0f;
+        float bikeHeight = -100f;
 
-        if (stability >= 80f && averageDeviation <= 8f)
-            return "GREAT";
+        switch (currentTerrain)
+        {
+            case TerrainType.Uphill:
+                slopeAngle = 7f;
+                bikeHeight = -80f;
+                break;
 
-        if (stability >= 70f && averageDeviation <= 12f)
-            return "GOOD";
+            case TerrainType.Flat:
+                slopeAngle = 0f;
+                bikeHeight = -100f;
+                break;
 
-        if (stability >= 55f && averageDeviation <= 18f)
-            return "NORMAL";
+            case TerrainType.Downhill:
+                slopeAngle = -6f;
+                bikeHeight = -110f;
+                break;
+        }
 
-        if (stability >= 40f)
-            return "POOR";
+        if (roadSurface != null)
+        {
+            Quaternion targetRotation =
+                Quaternion.Euler(0f, 0f, slopeAngle);
 
-        return "BAD";
+            roadSurface.localRotation = Quaternion.Lerp(
+                roadSurface.localRotation,
+                targetRotation,
+                Time.deltaTime * 2f
+            );
+        }
+
+        if (playerBike != null)
+        {
+            Vector2 targetPosition =
+                new Vector2(playerBike.anchoredPosition.x, bikeHeight);
+
+            playerBike.anchoredPosition = Vector2.Lerp(
+                playerBike.anchoredPosition,
+                targetPosition,
+                Time.deltaTime * 2f
+            );
+        }
+    }
+
+    // -------------------------
+    // UI
+    // -------------------------
+
+    private void UpdateTerrainUI()
+    {
+        if (terrainText != null)
+            terrainText.text = "目前地形：" + GetTerrainName(currentTerrain);
+
+        if (targetCadenceText != null)
+        {
+            targetCadenceText.text =
+                "目標踩踏頻率：" + Mathf.RoundToInt(targetCadence) + " 次／分鐘";
+        }
+
+        if (nextTerrainText != null)
+        {
+            nextTerrainText.text =
+                "前方地形：" + GetTerrainName(nextTerrain);
+        }
+    }
+
+    private void UpdateUI()
+    {
+        if (distanceText != null)
+        {
+            distanceText.text =
+                "距離：" + Mathf.FloorToInt(distance) +
+                " / " + Mathf.RoundToInt(totalDistance) + " m";
+        }
+
+        if (cadenceText != null)
+        {
+            cadenceText.text =
+                "目前踩踏頻率：" + Mathf.RoundToInt(cadence) + " 次／分鐘";
+        }
+
+        if (progressBarFill != null)
+            progressBarFill.fillAmount = distance / totalDistance;
+    }
+
+    private string GetTerrainName(TerrainType terrain)
+    {
+        switch (terrain)
+        {
+            case TerrainType.Uphill:
+                return "上坡";
+
+            case TerrainType.Flat:
+                return "平路";
+
+            case TerrainType.Downhill:
+                return "下坡";
+        }
+
+        return "平路";
+    }
+
+    // -------------------------
+    // Start Game
+    // -------------------------
+
+    private void StartGame()
+    {
+        gameStarted = true;
+
+        if (startInstruction != null)
+            startInstruction.gameObject.SetActive(false);
+
+        if (warningText != null)
+            warningText.text = "";
+    }
+
+    // -------------------------
+    // Results
+    // -------------------------
+
+    private void FinishAtDestination()
+    {
+        stability = elapsedTime > 0f
+            ? stableTime / elapsedTime * 100f
+            : 0f;
+
+        if (stability >= 60f)
+        {
+            FinishGame(
+                "挑戰完成！",
+                "穩定度：" + Mathf.RoundToInt(stability) +
+                "%\n按 E 返回健身房",
+                false
+            );
+        }
+        else
+        {
+            FinishGame(
+                "挑戰失敗",
+                "穩定度不足：" + Mathf.RoundToInt(stability) +
+                "%\n按 E 重新挑戰",
+                false
+            );
+        }
+    }
+
+    private void FinishCollision()
+    {
+        collisionFailure = true;
+
+        FinishGame(
+            "挑戰未完成",
+            "下坡踩踏過快，踏板撞擊小腿！\n按 E 返回健身房",
+            true
+        );
+    }
+
+    private void FinishGame(
+        string title,
+        string instruction,
+        bool collision
+    )
+    {
+        gameFinished = true;
+        collisionFailure = collision;
+
+        if (warningText != null)
+            warningText.text = "";
+
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
+
+        if (resultText != null)
+            resultText.text = title;
+
+        if (resultInstruction != null)
+            resultInstruction.text = instruction;
+    }
+
+    private void HandleResultInput()
+    {
+        if (collisionFailure)
+        {
+            SceneManager.LoadScene("gym");
+        }
+        else if (stability >= 60f && distance >= totalDistance)
+        {
+            SceneManager.LoadScene("gym");
+        }
+        else
+        {
+            SceneManager.LoadScene(
+                SceneManager.GetActiveScene().name
+            );
+        }
     }
 }
-
