@@ -10,18 +10,31 @@ public class SpinBikeManager : MonoBehaviour
     [Header("UI References")]
     public TMP_Text distanceText;
     public TMP_Text terrainText;
-    public TMP_Text cadenceText;
-    public TMP_Text targetCadenceText;
     public TMP_Text warningText;
     public TMP_Text startInstruction;
     public TMP_Text nextTerrainText;
+    public TMP_Text speedText;
 
-    [Header("Progress Bar")]
+    [Header("Speed Status Bar")]
+    public Image speedStatusBar;
+    public float slowSpeedThresholdKmh = 5f;
+
+    [Header("Progress")]
     public Image progressBarFill;
 
-    [Header("Road Visuals")]
+    [Header("Road Visual")]
     public RectTransform roadSurface;
     public RectTransform playerBike;
+    public RectTransform roadLine1;
+    public RectTransform[] roadDashedLines;
+
+    [Header("Player Bike Movement")]
+    public float flatBikeHeight = -150f;
+    public float uphillBikeHeight = -200f;
+    public float downhillBikeHeight = 0f;
+    public float bikeMovementSmoothness = 2f;
+    public float bikeRotationSmoothness = 2f;
+    public float bikeRotationMultiplier = 1f;
 
     [Header("Result UI")]
     public GameObject resultPanel;
@@ -30,75 +43,123 @@ public class SpinBikeManager : MonoBehaviour
 
     [Header("Game Settings")]
     public float totalDistance = 3000f;
-    public float collisionWarningDuration = 5f;
+
+    [Header("Terrain Speed Limits")]
+    public float maxUphillSpeedKmh = 15f;
+    public float maxFlatSpeedKmh = 35f;
+    public float downhillWarningSpeedKmh = 60f;
+    public float downhillRedSpeedKmh = 45f;
+
+    [Header("Downhill Warning Settings")]
+    public float downhillWarningDuration = 10f;
+
+    [Header("Brake Settings")]
+    public float brakeDeceleration = 12f;
+
+    [Header("Road Movement")]
+    public float roadMarkingSpeed = 45f;
+
+    [Header("Speed Settings")]
+    public float flatAcceleration = 1.8f;
+    public float uphillPedalPower = 1.2f;
+    public float downhillPedalPower = 0.9f;
+    public float gravityAcceleration = 8.5f;
+    public float rollingResistance = 0.45f;
+    public float maxReverseSpeed = 3.5f;
+
+    [Header("Uphill Difficulty")]
+    public float gentleUphillPowerMultiplier = 0.45f;
+    public float steepUphillPowerMultiplier = 0.20f;
+    public float gentleUphillResistance = 1.2f;
+    public float steepUphillResistance = 2.8f;
+
+    [Header("Terrain Settings")]
+    public float minTerrainDuration = 8f;
+    public float maxTerrainDuration = 16f;
+
+    [Header("Terrain Visual")]
+    public float gentleSlopeAngle = 5f;
+    public float steepSlopeAngle = 11f;
 
     private enum TerrainType
     {
-        Uphill,
+        UphillGentle,
+        UphillSteep,
         Flat,
-        Downhill
+        DownhillGentle,
+        DownhillSteep
     }
 
     private TerrainType currentTerrain;
     private TerrainType nextTerrain;
 
+    private float currentSlopeAngle;
+
     private float distance;
-    private float segmentDistance;
-    private float segmentLength;
+    private float gameSpeed;
 
     private float cadence;
     private float targetCadence;
 
-    private float elapsedTime;
-    private float stableTime;
-    private float stability;
+    private float terrainTimer;
+    private float terrainChangeInterval;
 
-    private float warningTimer;
-    private float gameSpeed;
+    private float downhillWarningTimer;
 
     private bool gameStarted;
     private bool gameFinished;
     private bool collisionFailure;
 
-    private readonly Queue<float> pedalTimes = new Queue<float>();
+    private bool downhillWarningActive;
+    private bool distanceDecreasedThisFrame;
+
+    private KeyCode lastPedalKey = KeyCode.None;
+
+    private readonly List<float> pedalTimes = new List<float>();
 
     private void Start()
     {
-        gameStarted = false;
-        gameFinished = false;
-
         if (resultPanel != null)
             resultPanel.SetActive(false);
-
-        if (startInstruction != null)
-        {
-            startInstruction.gameObject.SetActive(true);
-            startInstruction.text = "按 E 開始踩踏";
-        }
 
         if (warningText != null)
             warningText.text = "";
 
-        if (distanceText != null)
-            distanceText.text = "距離：0 / 3000 m";
+        gameStarted = false;
+        gameFinished = false;
+        collisionFailure = false;
 
-        if (progressBarFill != null)
-            progressBarFill.fillAmount = 0f;
+        downhillWarningActive = false;
+        distanceDecreasedThisFrame = false;
+        downhillWarningTimer = 0f;
 
-        if (roadSurface != null)
-            roadSurface.localRotation = Quaternion.identity;
+        distance = 0f;
+        gameSpeed = 0f;
+        cadence = 0f;
 
-        if (playerBike != null)
-            playerBike.anchoredPosition =
-                new Vector2(playerBike.anchoredPosition.x, -100f);
+        lastPedalKey = KeyCode.None;
+        pedalTimes.Clear();
 
-        GenerateInitialRoute();
-        UpdateTerrainUI();
+        RandomTerrain();
+
+        if (startInstruction != null)
+        {
+            startInstruction.text =
+                "按 E 開始訓練\nA、D 交替踩踏\nS 煞車";
+        }
+
+        UpdateUI();
     }
 
     private void Update()
     {
-        if (!gameStarted && !gameFinished)
+        if (gameFinished)
+        {
+            HandleResultInput();
+            return;
+        }
+
+        if (!gameStarted)
         {
             if (Input.GetKeyDown(KeyCode.E))
                 StartGame();
@@ -106,191 +167,319 @@ public class SpinBikeManager : MonoBehaviour
             return;
         }
 
-        if (gameFinished)
-        {
-            if (Input.GetKeyDown(KeyCode.E))
-                HandleResultInput();
+        HandlePedaling();
 
-            return;
+        if (Input.GetKey(KeyCode.S))
+        {
+            ApplyBrake();
+        }
+        else
+        {
+            UpdateSpeedDynamics();
         }
 
-        HandlePedalInput();
         UpdateCadence();
-
-        elapsedTime += Time.deltaTime;
-
         UpdateTerrain();
-        UpdateGameSpeed();
+
+        ApplyTerrainSpeedLimit();
+
         UpdateDistance();
-        UpdateStability();
+
+        if (gameFinished)
+            return;
+
+        UpdateSpeedWarning();
+
+        if (gameFinished)
+            return;
+
+        UpdateRoadMarkings();
         UpdateVisuals();
         UpdateUI();
-        CheckDownhillWarning();
+
+        if (distance >= totalDistance)
+            FinishGame();
     }
 
-    // -------------------------
-    // Route Generation
-    // -------------------------
-
-    private void GenerateInitialRoute()
+    private void StartGame()
     {
-        currentTerrain = RandomTerrain();
-        nextTerrain = RandomTerrain();
+        gameStarted = true;
 
-        segmentDistance = 0f;
-        segmentLength = Random.Range(300f, 601f);
-
-        targetCadence = GetTargetCadence(currentTerrain);
+        if (startInstruction != null)
+            startInstruction.gameObject.SetActive(false);
     }
 
-    private TerrainType RandomTerrain()
+    private void HandlePedaling()
     {
-        return (TerrainType)Random.Range(0, 3);
-    }
+        bool pressedA = Input.GetKeyDown(KeyCode.A);
+        bool pressedD = Input.GetKeyDown(KeyCode.D);
 
-    private float GetTargetCadence(TerrainType terrain)
-    {
-        switch (terrain)
-        {
-            case TerrainType.Uphill:
-                return Random.Range(90f, 106f);
-
-            case TerrainType.Flat:
-                return Random.Range(65f, 81f);
-
-            case TerrainType.Downhill:
-                return Random.Range(40f, 56f);
-        }
-
-        return 70f;
-    }
-
-    private void UpdateTerrain()
-    {
-        if (segmentDistance < segmentLength)
+        if (pressedA && pressedD)
             return;
 
-        segmentDistance = 0f;
+        KeyCode currentKey = KeyCode.None;
 
-        currentTerrain = nextTerrain;
-        nextTerrain = RandomTerrain();
+        if (pressedA)
+            currentKey = KeyCode.A;
+        else if (pressedD)
+            currentKey = KeyCode.D;
 
-        segmentLength = Random.Range(300f, 601f);
-        targetCadence = GetTargetCadence(currentTerrain);
+        if (currentKey == KeyCode.None)
+            return;
 
-        warningTimer = 0f;
-
-        if (warningText != null)
-            warningText.text = "";
-
-        UpdateTerrainUI();
-    }
-
-    // -------------------------
-    // Pedal Input
-    // -------------------------
-
-    private void HandlePedalInput()
-    {
-        if (Input.GetKeyDown(KeyCode.A) ||
-            Input.GetKeyDown(KeyCode.D))
+        if (lastPedalKey == KeyCode.None)
         {
-            pedalTimes.Enqueue(Time.time);
+            lastPedalKey = currentKey;
+            return;
         }
+
+        if (currentKey == lastPedalKey)
+            return;
+
+        lastPedalKey = currentKey;
+
+        pedalTimes.Add(Time.time);
+
+        float cutoffTime = Time.time - 5f;
+        pedalTimes.RemoveAll(time => time < cutoffTime);
     }
 
     private void UpdateCadence()
     {
-        while (pedalTimes.Count > 0 &&
-               Time.time - pedalTimes.Peek() > 5f)
-        {
-            pedalTimes.Dequeue();
-        }
+        float cutoffTime = Time.time - 5f;
+        pedalTimes.RemoveAll(time => time < cutoffTime);
 
         cadence = pedalTimes.Count * 12f;
     }
 
-    // -------------------------
-    // Game Speed
-    // -------------------------
-
-    private void UpdateGameSpeed()
+    private void RandomTerrain()
     {
-        float ratio = cadence / targetCadence;
+        currentTerrain = (TerrainType)Random.Range(0, 5);
+        nextTerrain = GetRandomDifferentTerrain(currentTerrain);
+
+        terrainChangeInterval = Random.Range(
+            minTerrainDuration,
+            maxTerrainDuration
+        );
+
+        terrainTimer = terrainChangeInterval;
+
+        SetTerrainProperties();
+    }
+
+    private TerrainType GetRandomDifferentTerrain(TerrainType previous)
+    {
+        TerrainType result = previous;
+
+        while (result == previous)
+        {
+            result = (TerrainType)Random.Range(0, 5);
+        }
+
+        return result;
+    }
+
+    private void UpdateTerrain()
+    {
+        terrainTimer -= Time.deltaTime;
+
+        if (terrainTimer <= 0f)
+        {
+            currentTerrain = nextTerrain;
+
+            nextTerrain = GetRandomDifferentTerrain(currentTerrain);
+
+            terrainChangeInterval = Random.Range(
+                minTerrainDuration,
+                maxTerrainDuration
+            );
+
+            terrainTimer = terrainChangeInterval;
+
+            SetTerrainProperties();
+
+            downhillWarningActive = false;
+            downhillWarningTimer = 0f;
+
+            if (warningText != null)
+                warningText.text = "";
+        }
+    }
+
+    private void SetTerrainProperties()
+    {
+        currentSlopeAngle = GetSlopeAngle(currentTerrain);
 
         switch (currentTerrain)
         {
-            case TerrainType.Uphill:
+            case TerrainType.UphillGentle:
+                targetCadence = Random.Range(78f, 92f);
+                break;
 
-                if (ratio < 0.55f)
-                    gameSpeed = -3f;
-                else if (ratio < 0.9f)
-                    gameSpeed = 3f + ratio * 3f;
-                else
-                    gameSpeed = 7f + Mathf.Clamp(ratio - 0.9f, 0f, 0.5f) * 8f;
-
+            case TerrainType.UphillSteep:
+                targetCadence = Random.Range(90f, 106f);
                 break;
 
             case TerrainType.Flat:
-
-                if (ratio < 0.5f)
-                    gameSpeed = 1f;
-                else
-                    gameSpeed = 6f + Mathf.Clamp(ratio - 0.7f, 0f, 0.5f) * 8f;
-
+                targetCadence = Random.Range(65f, 81f);
                 break;
 
-            case TerrainType.Downhill:
+            case TerrainType.DownhillGentle:
+                targetCadence = Random.Range(50f, 66f);
+                break;
 
-                if (cadence > targetCadence + 20f)
-                    gameSpeed = 8f;
-                else
-                    gameSpeed = 7f + Mathf.Clamp(ratio - 0.5f, 0f, 0.5f) * 5f;
-
+            case TerrainType.DownhillSteep:
+                targetCadence = Random.Range(40f, 56f);
                 break;
         }
+    }
+
+    private float GetSlopeAngle(TerrainType terrain)
+    {
+        switch (terrain)
+        {
+            case TerrainType.UphillGentle:
+                return gentleSlopeAngle;
+
+            case TerrainType.UphillSteep:
+                return steepSlopeAngle;
+
+            case TerrainType.Flat:
+                return 0f;
+
+            case TerrainType.DownhillGentle:
+                return -gentleSlopeAngle;
+
+            case TerrainType.DownhillSteep:
+                return -steepSlopeAngle;
+        }
+
+        return 0f;
+    }
+
+    private void UpdateSpeedDynamics()
+    {
+        float ratio = targetCadence > 0f
+            ? cadence / targetCadence
+            : 0f;
+
+        float pedalAcceleration = 0f;
+
+        float slopeRadians = currentSlopeAngle * Mathf.Deg2Rad;
+
+        float gravityEffect =
+            -Mathf.Sin(slopeRadians) * gravityAcceleration;
+
+        float terrainResistance = rollingResistance;
+
+        switch (currentTerrain)
+        {
+            case TerrainType.UphillGentle:
+                pedalAcceleration =
+                    ratio * uphillPedalPower *
+                    gentleUphillPowerMultiplier;
+
+                terrainResistance += gentleUphillResistance;
+                break;
+
+            case TerrainType.UphillSteep:
+                pedalAcceleration =
+                    ratio * uphillPedalPower *
+                    steepUphillPowerMultiplier;
+
+                terrainResistance += steepUphillResistance;
+                break;
+
+            case TerrainType.Flat:
+                pedalAcceleration =
+                    ratio * flatAcceleration * 2f;
+                break;
+
+            case TerrainType.DownhillGentle:
+                pedalAcceleration =
+                    ratio * downhillPedalPower;
+                break;
+
+            case TerrainType.DownhillSteep:
+                pedalAcceleration =
+                    ratio * downhillPedalPower;
+                break;
+        }
+
+        float acceleration =
+            pedalAcceleration +
+            gravityEffect -
+            terrainResistance;
+
+        gameSpeed += acceleration * Time.deltaTime;
+
+        gameSpeed = Mathf.Max(gameSpeed, -maxReverseSpeed);
+
+        if (currentSlopeAngle <= 0f && gameSpeed < 0f)
+        {
+            gameSpeed = 0f;
+        }
+
+        ApplyTerrainSpeedLimit();
+    }
+
+    private void ApplyTerrainSpeedLimit()
+    {
+        float maxSpeed = 0f;
+
+        switch (currentTerrain)
+        {
+            case TerrainType.UphillGentle:
+            case TerrainType.UphillSteep:
+                maxSpeed = maxUphillSpeedKmh / 3.6f;
+                break;
+
+            case TerrainType.Flat:
+                maxSpeed = maxFlatSpeedKmh / 3.6f;
+                break;
+
+            case TerrainType.DownhillGentle:
+            case TerrainType.DownhillSteep:
+                return;
+        }
+
+        if (gameSpeed > maxSpeed)
+            gameSpeed = maxSpeed;
+    }
+
+    private void ApplyBrake()
+    {
+        gameSpeed = Mathf.MoveTowards(
+            gameSpeed,
+            0f,
+            brakeDeceleration * Time.deltaTime
+        );
     }
 
     private void UpdateDistance()
     {
+        float previousDistance = distance;
+
         distance += gameSpeed * Time.deltaTime;
 
-        distance = Mathf.Max(0f, distance);
-        segmentDistance += gameSpeed * Time.deltaTime;
+        distance = Mathf.Min(distance, totalDistance);
 
-        segmentDistance = Mathf.Max(0f, segmentDistance);
-
-        if (distance >= totalDistance)
-        {
-            distance = totalDistance;
-            FinishAtDestination();
-        }
+        distanceDecreasedThisFrame =
+            distance < previousDistance;
     }
 
-    // -------------------------
-    // Stability
-    // -------------------------
-
-    private void UpdateStability()
+    private void UpdateSpeedWarning()
     {
-        float difference = Mathf.Abs(cadence - targetCadence);
+        bool isDownhill =
+            currentTerrain == TerrainType.DownhillGentle ||
+            currentTerrain == TerrainType.DownhillSteep;
 
-        if (difference <= targetCadence * 0.2f)
-            stableTime += Time.deltaTime;
+        float speedKmh = gameSpeed * 3.6f;
 
-        if (elapsedTime > 0f)
-            stability = stableTime / elapsedTime * 100f;
-    }
-
-    // -------------------------
-    // Downhill Warning
-    // -------------------------
-
-    private void CheckDownhillWarning()
-    {
-        if (currentTerrain != TerrainType.Downhill)
+        if (!isDownhill || speedKmh < downhillWarningSpeedKmh)
         {
-            warningTimer = 0f;
+            downhillWarningActive = false;
+            downhillWarningTimer = 0f;
 
             if (warningText != null)
                 warningText.text = "";
@@ -298,67 +487,139 @@ public class SpinBikeManager : MonoBehaviour
             return;
         }
 
-        if (cadence > targetCadence + 20f)
+        if (!downhillWarningActive)
         {
-            warningTimer += Time.deltaTime;
-
-            if (warningText != null)
-            {
-                if (warningTimer < 2f)
-                    warningText.text = "請放慢踩踏速度！";
-
-                else if (warningTimer < collisionWarningDuration)
-                    warningText.text = "危險！踩踏速度過快！";
-
-                else
-                    warningText.text = "踏板即將撞擊小腿！";
-            }
-
-            if (warningTimer >= collisionWarningDuration)
-            {
-                FinishCollision();
-            }
+            downhillWarningActive = true;
+            downhillWarningTimer = 0f;
         }
-        else
-        {
-            warningTimer = 0f;
 
+        downhillWarningTimer += Time.deltaTime;
+
+        float remainingTime =
+            downhillWarningDuration - downhillWarningTimer;
+
+        if (remainingTime <= 0f)
+        {
             if (warningText != null)
-                warningText.text = "";
+                warningText.text =
+                    "警告時間結束！腳踏車摔倒！";
+
+            FinishCollision();
+            return;
+        }
+
+        if (warningText != null)
+        {
+            warningText.text =
+                "⚠ 危險！下坡速度達 60 km/h！請立即減速！\n" +
+                "剩餘時間：" +
+                Mathf.CeilToInt(remainingTime) +
+                " 秒";
         }
     }
 
-    // -------------------------
-    // Visuals
-    // -------------------------
+    private void UpdateSpeedStatusBar()
+    {
+        if (speedStatusBar == null)
+            return;
 
+        float speedKmh = gameSpeed * 3.6f;
+
+        bool isDownhill =
+            currentTerrain == TerrainType.DownhillGentle ||
+            currentTerrain == TerrainType.DownhillSteep;
+
+        bool isUphill =
+            currentTerrain == TerrainType.UphillGentle ||
+            currentTerrain == TerrainType.UphillSteep;
+
+        float referenceSpeed;
+
+        if (isUphill)
+            referenceSpeed = maxUphillSpeedKmh;
+        else if (isDownhill)
+            referenceSpeed = downhillWarningSpeedKmh;
+        else
+            referenceSpeed = maxFlatSpeedKmh;
+
+        speedStatusBar.fillAmount = Mathf.Clamp01(
+            Mathf.Abs(speedKmh) / referenceSpeed
+        );
+
+        if (gameSpeed < 0f || distanceDecreasedThisFrame)
+        {
+            speedStatusBar.color = new Color(
+                1f, 0.45f, 0f, 1f
+            );
+        }
+        else if (speedKmh >= 0f &&
+                 speedKmh <= slowSpeedThresholdKmh)
+        {
+            speedStatusBar.color = new Color(
+                1f, 0.85f, 0f, 1f
+            );
+        }
+        else if (isDownhill &&
+                 speedKmh >= downhillRedSpeedKmh)
+        {
+            speedStatusBar.color = new Color(
+                0.9f, 0.12f, 0.12f, 1f
+            );
+        }
+        else
+        {
+            speedStatusBar.color = new Color(
+                0.15f, 0.75f, 0.3f, 1f
+            );
+        }
+    }
+
+    private void UpdateRoadMarkings()
+    {
+        if (roadDashedLines == null ||
+            roadDashedLines.Length == 0)
+            return;
+
+        if (roadSurface == null)
+            return;
+
+        float roadWidth = roadSurface.rect.width;
+
+        if (roadWidth <= 0f)
+            return;
+
+        float movement =
+            -gameSpeed * roadMarkingSpeed * Time.deltaTime;
+
+        float rightLimit = roadWidth * 0.5f;
+        float leftLimit = -rightLimit;
+
+        foreach (RectTransform dash in roadDashedLines)
+        {
+            if (dash == null)
+                continue;
+
+            Vector2 position = dash.anchoredPosition;
+
+            position.x += movement;
+
+            while (position.x < leftLimit)
+                position.x += roadWidth;
+
+            while (position.x > rightLimit)
+                position.x -= roadWidth;
+
+            dash.anchoredPosition = position;
+        }
+    }
+
+    // 道路與 PlayerBike 視覺
     private void UpdateVisuals()
     {
-        float slopeAngle = 0f;
-        float bikeHeight = -100f;
-
-        switch (currentTerrain)
-        {
-            case TerrainType.Uphill:
-                slopeAngle = 7f;
-                bikeHeight = -80f;
-                break;
-
-            case TerrainType.Flat:
-                slopeAngle = 0f;
-                bikeHeight = -100f;
-                break;
-
-            case TerrainType.Downhill:
-                slopeAngle = -6f;
-                bikeHeight = -110f;
-                break;
-        }
-
         if (roadSurface != null)
         {
             Quaternion targetRotation =
-                Quaternion.Euler(0f, 0f, slopeAngle);
+                Quaternion.Euler(0f, 0f, currentSlopeAngle);
 
             roadSurface.localRotation = Quaternion.Lerp(
                 roadSurface.localRotation,
@@ -369,36 +630,51 @@ public class SpinBikeManager : MonoBehaviour
 
         if (playerBike != null)
         {
-            Vector2 targetPosition =
-                new Vector2(playerBike.anchoredPosition.x, bikeHeight);
-
-            playerBike.anchoredPosition = Vector2.Lerp(
-                playerBike.anchoredPosition,
-                targetPosition,
-                Time.deltaTime * 2f
+            float slopeRatio = Mathf.Clamp01(
+                Mathf.Abs(currentSlopeAngle) / steepSlopeAngle
             );
-        }
-    }
 
-    // -------------------------
-    // UI
-    // -------------------------
+            float targetY = flatBikeHeight;
 
-    private void UpdateTerrainUI()
-    {
-        if (terrainText != null)
-            terrainText.text = "目前地形：" + GetTerrainName(currentTerrain);
+            if (currentSlopeAngle > 0f)
+            {
+                targetY = Mathf.Lerp(
+                    flatBikeHeight,
+                    uphillBikeHeight,
+                    slopeRatio
+                );
+            }
+            else if (currentSlopeAngle < 0f)
+            {
+                targetY = Mathf.Lerp(
+                    flatBikeHeight,
+                    downhillBikeHeight,
+                    slopeRatio
+                );
+            }
 
-        if (targetCadenceText != null)
-        {
-            targetCadenceText.text =
-                "目標踩踏頻率：" + Mathf.RoundToInt(targetCadence) + " 次／分鐘";
-        }
+            Vector2 position = playerBike.anchoredPosition;
 
-        if (nextTerrainText != null)
-        {
-            nextTerrainText.text =
-                "前方地形：" + GetTerrainName(nextTerrain);
+            position.y = Mathf.Lerp(
+                position.y,
+                targetY,
+                Time.deltaTime * bikeMovementSmoothness
+            );
+
+            playerBike.anchoredPosition = position;
+
+            Quaternion targetBikeRotation =
+                Quaternion.Euler(
+                    0f,
+                    0f,
+                    currentSlopeAngle * bikeRotationMultiplier
+                );
+
+            playerBike.localRotation = Quaternion.Lerp(
+                playerBike.localRotation,
+                targetBikeRotation,
+                Time.deltaTime * bikeRotationSmoothness
+            );
         }
     }
 
@@ -407,130 +683,105 @@ public class SpinBikeManager : MonoBehaviour
         if (distanceText != null)
         {
             distanceText.text =
-                "距離：" + Mathf.FloorToInt(distance) +
-                " / " + Mathf.RoundToInt(totalDistance) + " m";
+                "距離：" + Mathf.FloorToInt(distance) + " m";
         }
 
-        if (cadenceText != null)
+        if (terrainText != null)
         {
-            cadenceText.text =
-                "目前踩踏頻率：" + Mathf.RoundToInt(cadence) + " 次／分鐘";
+            terrainText.text =
+                "目前地形：" + GetTerrainName(currentTerrain);
+        }
+
+        if (speedText != null)
+        {
+            float speedKmh = gameSpeed * 3.6f;
+
+            speedText.text =
+                Mathf.RoundToInt(speedKmh) + " km/h";
         }
 
         if (progressBarFill != null)
-            progressBarFill.fillAmount = distance / totalDistance;
+        {
+            progressBarFill.fillAmount =
+                Mathf.Clamp01(distance / totalDistance);
+        }
+
+        if (nextTerrainText != null)
+        {
+            nextTerrainText.text =
+                "下一段：" + GetTerrainName(nextTerrain) +
+                "\n地形變更：" + Mathf.CeilToInt(
+                    Mathf.Max(0f, terrainTimer)
+                ) + " 秒";
+        }
+
+        UpdateSpeedStatusBar();
     }
 
     private string GetTerrainName(TerrainType terrain)
     {
         switch (terrain)
         {
-            case TerrainType.Uphill:
-                return "上坡";
+            case TerrainType.UphillGentle:
+                return "緩上坡";
+
+            case TerrainType.UphillSteep:
+                return "陡上坡";
 
             case TerrainType.Flat:
-                return "平路";
+                return "平地";
 
-            case TerrainType.Downhill:
-                return "下坡";
+            case TerrainType.DownhillGentle:
+                return "緩下坡";
+
+            case TerrainType.DownhillSteep:
+                return "陡下坡";
         }
 
-        return "平路";
-    }
-
-    // -------------------------
-    // Start Game
-    // -------------------------
-
-    private void StartGame()
-    {
-        gameStarted = true;
-
-        if (startInstruction != null)
-            startInstruction.gameObject.SetActive(false);
-
-        if (warningText != null)
-            warningText.text = "";
-    }
-
-    // -------------------------
-    // Results
-    // -------------------------
-
-    private void FinishAtDestination()
-    {
-        stability = elapsedTime > 0f
-            ? stableTime / elapsedTime * 100f
-            : 0f;
-
-        if (stability >= 60f)
-        {
-            FinishGame(
-                "挑戰完成！",
-                "穩定度：" + Mathf.RoundToInt(stability) +
-                "%\n按 E 返回健身房",
-                false
-            );
-        }
-        else
-        {
-            FinishGame(
-                "挑戰失敗",
-                "穩定度不足：" + Mathf.RoundToInt(stability) +
-                "%\n按 E 重新挑戰",
-                false
-            );
-        }
+        return "未知地形";
     }
 
     private void FinishCollision()
     {
-        collisionFailure = true;
+        if (gameFinished)
+            return;
 
-        FinishGame(
-            "挑戰未完成",
-            "下坡踩踏過快，踏板撞擊小腿！\n按 E 返回健身房",
-            true
-        );
+        collisionFailure = true;
+        FinishGame();
     }
 
-    private void FinishGame(
-        string title,
-        string instruction,
-        bool collision
-    )
+    private void FinishGame()
     {
-        gameFinished = true;
-        collisionFailure = collision;
+        if (gameFinished)
+            return;
 
-        if (warningText != null)
-            warningText.text = "";
+        gameFinished = true;
 
         if (resultPanel != null)
             resultPanel.SetActive(true);
 
         if (resultText != null)
-            resultText.text = title;
+        {
+            if (collisionFailure)
+            {
+                resultText.text =
+                    "訓練失敗！\n下坡超速持續 10 秒，腳踏車摔倒！";
+            }
+            else
+            {
+                resultText.text = "CHALLENGE COMPLETE！";
+            }
+        }
 
         if (resultInstruction != null)
-            resultInstruction.text = instruction;
+            resultInstruction.text = "按 E 返回健身房";
     }
 
     private void HandleResultInput()
     {
-        if (collisionFailure)
-        {
-            SceneManager.LoadScene("gym");
-        }
-        else if (stability >= 60f && distance >= totalDistance)
-        {
-            SceneManager.LoadScene("gym");
-        }
-        else
-        {
-            SceneManager.LoadScene(
-                SceneManager.GetActiveScene().name
-            );
-        }
+        if (!Input.GetKeyDown(KeyCode.E))
+            return;
+
+        SceneManager.LoadScene("gym");
     }
 }
