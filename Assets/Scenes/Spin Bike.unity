@@ -1285,7 +1285,7 @@ MonoBehaviour:
   nextTerrainText: {fileID: 1041200158}
   speedText: {fileID: 0}
   speedStatusBar: {fileID: 2008915056}
-  slowSpeedThresholdKmh: 5
+  slowSpeedThresholdKmh: 1
   progressBarFill: {fileID: 1897898318}
   roadSurface: {fileID: 328572707}
   playerBike: {fileID: 1226028342}
@@ -1310,20 +1310,20 @@ MonoBehaviour:
   resultPanel: {fileID: 295324404}
   resultText: {fileID: 615436434}
   resultInstruction: {fileID: 139828249}
-  totalDistance: 2000
-  maxUphillSpeedKmh: 15
-  maxFlatSpeedKmh: 35
+  totalDistance: 3000
+  maxUphillSpeedKmh: 20
+  maxFlatSpeedKmh: 40
   downhillWarningSpeedKmh: 50
   downhillRedSpeedKmh: 45
   downhillWarningDuration: 10
-  brakeDeceleration: 12
-  roadMarkingSpeed: 45
+  brakeDeceleration: 15
+  roadMarkingSpeed: 60
   flatAcceleration: 1
   uphillPedalPower: 5
-  downhillPedalPower: 1
-  gravityAcceleration: 8.5
+  downhillPedalPower: 2
+  gravityAcceleration: 9
   rollingResistance: 0.45
-  maxReverseSpeed: 3.5
+  maxReverseSpeed: 40
   gentleUphillPowerMultiplier: 0.45
   steepUphillPowerMultiplier: 0.2
   gentleUphillResistance: 1.2

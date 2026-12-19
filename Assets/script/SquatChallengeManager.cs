@@ -1,453 +1,396 @@
 
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using TMPro;
 
 public class SquatChallengeManager : MonoBehaviour
 {
+    private enum GameState
+    {
+        Ready,
+        Playing,
+        Failed,
+        Success
+    }
+
     [Header("UI References")]
     public TMP_Text titleText;
     public TMP_Text timerText;
-    public TMP_Text countText;
-    public TMP_Text stabilityText;
-    public TMP_Text resultText;
-    public TMP_Text instructionText;
+    public TMP_Text promptText;
 
-    [Header("Button")]
-    public Button actionButton;
+    [Header("Player")]
+    public Transform player;
+    public SquatChallengeManager playerController;
 
-    [Header("Frequency Bar")]
-    public Image frequencyBar;
+    [Header("Obstacle")]
+    public Transform obstacleSpawner;
+    public GameObject obstacleGroupPrefab;
 
     [Header("Game Settings")]
     public float gameDuration = 30f;
-    public float movementStep = 25f;
-    public float maxFrequencyInputs = 15f;
+    public float obstacleSpeed = 4.2f;
+    public float spawnInterval = 2.8f;
+    public float firstSpawnDelay = 0.8f;
+    public float promptDistance = 7f;
+    public float destroyX = -11f;
+
+    [Header("Obstacle Gap")]
+    public float gapHeight = 0.6f;
 
     [Header("Scene Settings")]
     public string gymSceneName = "gym";
 
-    private float elapsedTime;
-    private float movementProgress;
+    [Header("Prompt Colors")]
+    public Color standUpColor = new Color(0.15f, 0.55f, 1f);
+    public Color squatColor = new Color(1f, 0.2f, 0.25f);
 
-    private int squatCount;
+    private GameState state = GameState.Ready;
 
-    private bool isCrouching;
-    private bool gameStarted;
-    private bool gameFinished;
-    private bool success;
+    private float remainingTime;
+    private float spawnTimer;
 
-    private float currentRepStartTime;
+    private readonly List<GameObject> obstacles =
+        new List<GameObject>();
 
-    private readonly List<float> repTimes = new List<float>();
-    private readonly List<float> inputTimes = new List<float>();
-
-    private void Start()
+    void Start()
     {
-        SetupButton();
+        if (player != null && playerController == null)
+        {
+            playerController =
+                player.GetComponent<SquatChallengeManager>();
+        }
+
+        if (player != null)
+        {
+            PlayerCollisionRelay relay =
+                player.GetComponent<PlayerCollisionRelay>();
+
+            if (relay == null)
+            {
+                relay =
+                    player.gameObject.AddComponent<PlayerCollisionRelay>();
+            }
+
+            relay.manager = this;
+        }
+
         ResetGame();
     }
 
-    private void Update()
+    void Update()
     {
-        if (gameFinished)
-        {
-            HandleResultInput();
+        HandleInput();
+
+        if (state != GameState.Playing)
             return;
-        }
 
-        if (!gameStarted)
-        {
-            if (Input.GetKeyDown(KeyCode.E))
-                StartGame();
-
-            return;
-        }
-
-        elapsedTime += Time.deltaTime;
-
-        HandleMovement();
-        UpdateFrequencyBar();
         UpdateTimer();
 
-        if (elapsedTime >= gameDuration)
-            EndGame();
+        if (state != GameState.Playing)
+            return;
+
+        UpdateSpawning();
+        MoveObstacles();
+        UpdatePrompt();
     }
 
-    // =====================================
-    // 初始化
-    // =====================================
-
-    private void SetupButton()
+    // E 鍵控制
+    void HandleInput()
     {
-        if (actionButton != null)
+        if (!Input.GetKeyDown(KeyCode.E))
+            return;
+
+        switch (state)
         {
-            actionButton.onClick.RemoveAllListeners();
-            actionButton.onClick.AddListener(OnButtonPressed);
+            case GameState.Ready:
+                StartGame();
+                break;
+
+            case GameState.Failed:
+                StartGame();
+                break;
+
+            case GameState.Success:
+                SceneManager.LoadScene(gymSceneName);
+                break;
         }
     }
 
-    private void ResetGame()
+    // 重設遊戲
+    void ResetGame()
     {
-        elapsedTime = 0f;
-        movementProgress = 0f;
+        state = GameState.Ready;
 
-        squatCount = 0;
+        remainingTime = gameDuration;
+        spawnTimer = firstSpawnDelay;
 
-        isCrouching = false;
-        gameStarted = false;
-        gameFinished = false;
-        success = false;
+        ClearObstacles();
 
-        repTimes.Clear();
-        inputTimes.Clear();
-
-        if (timerText != null)
-            timerText.text = gameDuration.ToString("F0");
-
-        if (countText != null)
-            countText.text = "次數：0";
-
-        if (stabilityText != null)
-            stabilityText.text = "穩定度：--";
-
-        if (resultText != null)
-            resultText.text = "";
+        if (playerController != null)
+        {
+            playerController.ResetPose();
+        }
 
         if (titleText != null)
-            titleText.text = "深蹲訓練";
+            titleText.text = "深蹲挑戰";
 
-        if (instructionText != null)
-            instructionText.text = "按 E 或按下按鈕開始訓練";
-
-        if (frequencyBar != null)
-            frequencyBar.fillAmount = 0f;
-
-        if (actionButton != null)
+        if (timerText != null)
         {
-            actionButton.gameObject.SetActive(true);
-            SetButtonText("開始訓練");
+            timerText.text =
+                "剩餘時間：" + Mathf.CeilToInt(gameDuration);
+        }
+
+        if (promptText != null)
+        {
+            promptText.text = "按 E 開始遊戲";
+            promptText.color = Color.white;
         }
     }
 
-    // =====================================
     // 開始遊戲
-    // =====================================
-
-    private void StartGame()
+    void StartGame()
     {
         ResetGame();
 
-        gameStarted = true;
+        state = GameState.Playing;
 
-        currentRepStartTime = 0f;
+        if (titleText != null)
+            titleText.text = "深蹲挑戰";
 
-        if (instructionText != null)
-            instructionText.text = "S：蹲下    W：站起";
-
-        if (actionButton != null)
-            actionButton.gameObject.SetActive(false);
+        if (promptText != null)
+            promptText.text = "";
     }
 
-    // =====================================
-    // 深蹲操作
-    // =====================================
-
-    private void HandleMovement()
+    // 倒數計時
+    void UpdateTimer()
     {
-        if (Input.GetKeyDown(KeyCode.S))
-        {
-            if (!isCrouching)
-            {
-                movementProgress += movementStep;
-
-                inputTimes.Add(elapsedTime);
-
-                if (movementProgress >= 100f)
-                {
-                    movementProgress = 100f;
-                    isCrouching = true;
-                }
-            }
-        }
-
-        if (Input.GetKeyDown(KeyCode.W))
-        {
-            if (isCrouching)
-            {
-                movementProgress -= movementStep;
-
-                inputTimes.Add(elapsedTime);
-
-                if (movementProgress <= 0f)
-                {
-                    movementProgress = 0f;
-                    isCrouching = false;
-
-                    RegisterSquat();
-                }
-            }
-        }
-
-        UpdateCountUI();
-    }
-
-    // =====================================
-    // 完成一次深蹲
-    // =====================================
-
-    private void RegisterSquat()
-    {
-        squatCount++;
-
-        float repTime = elapsedTime - currentRepStartTime;
-
-        if (squatCount > 1)
-            repTimes.Add(repTime);
-
-        currentRepStartTime = elapsedTime;
-
-        UpdateCountUI();
-    }
-
-    // =====================================
-    // 頻率長條
-    // =====================================
-
-    private void UpdateFrequencyBar()
-    {
-        if (frequencyBar == null)
-            return;
-
-        inputTimes.RemoveAll(t => elapsedTime - t > 5f);
-
-        float frequency = inputTimes.Count;
-
-        frequencyBar.fillAmount =
-            Mathf.Clamp01(frequency / maxFrequencyInputs);
-    }
-
-    // =====================================
-    // UI 更新
-    // =====================================
-
-    private void UpdateTimer()
-    {
-        if (timerText == null)
-            return;
-
-        float remaining = Mathf.Max(0f, gameDuration - elapsedTime);
-
-        timerText.text = Mathf.CeilToInt(remaining).ToString();
-    }
-
-    private void UpdateCountUI()
-    {
-        if (countText != null)
-            countText.text = "次數：" + squatCount;
-    }
-
-    // =====================================
-    // 穩定度計算
-    // =====================================
-
-    private float CalculateStability()
-    {
-        if (repTimes.Count < 2)
-            return 100f;
-
-        int startIndex = Mathf.Max(0, repTimes.Count - 5);
-
-        float sum = 0f;
-        int count = 0;
-
-        for (int i = startIndex; i < repTimes.Count; i++)
-        {
-            sum += repTimes[i];
-            count++;
-        }
-
-        float average = sum / count;
-
-        if (average <= 0f)
-            return 0f;
-
-        float variance = 0f;
-
-        for (int i = startIndex; i < repTimes.Count; i++)
-        {
-            float difference = repTimes[i] - average;
-            variance += difference * difference;
-        }
-
-        variance /= count;
-
-        float standardDeviation = Mathf.Sqrt(variance);
-
-        float coefficient =
-            standardDeviation / average * 100f;
-
-        if (coefficient <= 8f) return 100f;
-        if (coefficient <= 12f) return 85f;
-        if (coefficient <= 18f) return 70f;
-        if (coefficient <= 25f) return 55f;
-        if (coefficient <= 35f) return 40f;
-
-        return 20f;
-    }
-
-    // =====================================
-    // 次數評分
-    // =====================================
-
-    private int GetCountGrade()
-    {
-        if (squatCount >= 8 && squatCount <= 10)
-            return 5;
-
-        if (squatCount == 7 || squatCount == 11)
-            return 4;
-
-        if (squatCount == 6 || squatCount == 12)
-            return 3;
-
-        if (squatCount == 5 || squatCount == 13)
-            return 2;
-
-        if ((squatCount >= 3 && squatCount <= 4) ||
-            (squatCount >= 14 && squatCount <= 15))
-            return 1;
-
-        return 0;
-    }
-
-    // =====================================
-    // 穩定度評分
-    // =====================================
-
-    private int GetStabilityGrade(float stability)
-    {
-        if (stability >= 100f) return 5;
-        if (stability >= 85f) return 4;
-        if (stability >= 70f) return 3;
-        if (stability >= 55f) return 2;
-        if (stability >= 40f) return 1;
-
-        return 0;
-    }
-
-    private string GetGradeName(int grade)
-    {
-        switch (grade)
-        {
-            case 5: return "EXCELLENT";
-            case 4: return "GREAT";
-            case 3: return "GOOD";
-            case 2: return "NORMAL";
-            case 1: return "POOR";
-            default: return "BAD";
-        }
-    }
-
-    // =====================================
-    // 結束遊戲
-    // =====================================
-
-    private void EndGame()
-    {
-        gameFinished = true;
-        gameStarted = false;
-
-        int countGrade = GetCountGrade();
-
-        float stability = CalculateStability();
-
-        int stabilityGrade = GetStabilityGrade(stability);
-
-        int finalGrade = Mathf.Min(
-            countGrade,
-            stabilityGrade
-        );
-
-        success = finalGrade >= 3;
-
-        string gradeName = GetGradeName(finalGrade);
+        remainingTime -= Time.deltaTime;
 
         if (timerText != null)
-            timerText.text = "0";
-
-        if (stabilityText != null)
         {
-            stabilityText.text =
-                "穩定度：" + stability.ToString("F0") + "%";
+            timerText.text =
+                "剩餘時間：" +
+                Mathf.CeilToInt(Mathf.Max(0f, remainingTime));
         }
 
-        if (resultText != null)
+        if (remainingTime <= 0f)
         {
-            resultText.text =
-                (success ? "CHALLENGE COMPLETE!" : "CHALLENGE FAILED!") +
-                "\n\n次數：" + squatCount +
-                "\n穩定度：" + stability.ToString("F0") + "%" +
-                "\n最終評級：" + gradeName;
-        }
-
-        if (instructionText != null)
-        {
-            instructionText.text = success
-                ? "按 E 返回健身房"
-                : "訓練失敗！請按 Retry";
-        }
-
-        if (actionButton != null)
-        {
-            actionButton.gameObject.SetActive(!success);
-
-            if (!success)
-                SetButtonText("Retry");
+            CompleteGame();
         }
     }
 
-    // =====================================
-    // 按鈕操作
-    // =====================================
-
-    private void OnButtonPressed()
+    // 障礙物生成計時
+    void UpdateSpawning()
     {
-        if (gameFinished && !success)
+        spawnTimer -= Time.deltaTime;
+
+        if (spawnTimer <= 0f)
         {
-            StartGame();
+            SpawnObstacle();
+            spawnTimer = spawnInterval;
+        }
+    }
+
+    // 生成障礙物
+    void SpawnObstacle()
+    {
+        if (obstacleGroupPrefab == null ||
+            obstacleSpawner == null ||
+            player == null ||
+            playerController == null)
+        {
             return;
         }
 
-        if (!gameStarted && !gameFinished)
+        // true = 必須站起
+        // false = 必須深蹲
+        bool standRequired = Random.value > 0.5f;
+
+        // 根據要求姿勢取得頭部高度
+        float requiredHeadHeight = standRequired
+            ? playerController.headStand.y
+            : playerController.headSquat.y;
+
+        // 將缺口中心對準要求的頭部高度
+        float obstacleY =
+            player.position.y + requiredHeadHeight;
+
+        GameObject obstacle = Instantiate(
+            obstacleGroupPrefab,
+            new Vector3(
+                obstacleSpawner.position.x,
+                obstacleY,
+                0f
+            ),
+            Quaternion.identity
+        );
+
+        // 障礙物碰撞器設為 Trigger
+        Collider2D[] colliders =
+            obstacle.GetComponentsInChildren<Collider2D>();
+
+        foreach (Collider2D col in colliders)
         {
-            StartGame();
+            col.isTrigger = true;
+        }
+
+        SquatObstacleMarker marker =
+            obstacle.AddComponent<SquatObstacleMarker>();
+
+        marker.standRequired = standRequired;
+
+        obstacles.Add(obstacle);
+    }
+
+    // 障礙物向左移動
+    void MoveObstacles()
+    {
+        for (int i = obstacles.Count - 1; i >= 0; i--)
+        {
+            GameObject obstacle = obstacles[i];
+
+            if (obstacle == null)
+            {
+                obstacles.RemoveAt(i);
+                continue;
+            }
+
+            obstacle.transform.position +=
+                Vector3.left * obstacleSpeed * Time.deltaTime;
+
+            if (obstacle.transform.position.x < destroyX)
+            {
+                Destroy(obstacle);
+                obstacles.RemoveAt(i);
+            }
         }
     }
 
-    private void SetButtonText(string value)
+    // 顯示姿勢提示
+    void UpdatePrompt()
     {
-        if (actionButton == null)
+        if (promptText == null || player == null)
             return;
 
-        TMP_Text buttonText =
-            actionButton.GetComponentInChildren<TMP_Text>();
+        GameObject nearest = null;
+        float nearestDistance = float.MaxValue;
 
-        if (buttonText != null)
-            buttonText.text = value;
+        foreach (GameObject obstacle in obstacles)
+        {
+            if (obstacle == null)
+                continue;
+
+            float distance =
+                obstacle.transform.position.x - player.position.x;
+
+            if (distance >= 0f && distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = obstacle;
+            }
+        }
+
+        if (nearest == null || nearestDistance > promptDistance)
+        {
+            promptText.text = "";
+            return;
+        }
+
+        SquatObstacleMarker marker =
+            nearest.GetComponent<SquatObstacleMarker>();
+
+        if (marker == null)
+            return;
+
+        if (marker.standRequired)
+        {
+            promptText.text = "站起！";
+            promptText.color = standUpColor;
+        }
+        else
+        {
+            promptText.text = "蹲下！";
+            promptText.color = squatColor;
+        }
     }
 
-    // =====================================
-    // 結算輸入
-    // =====================================
-
-    private void HandleResultInput()
+    // 玩家撞到障礙物
+    public void PlayerHitObstacle()
     {
-        if (success && Input.GetKeyDown(KeyCode.E))
+        if (state != GameState.Playing)
+            return;
+
+        FailGame();
+    }
+
+    // 失敗
+    void FailGame()
+    {
+        state = GameState.Failed;
+
+        ClearObstacles();
+
+        if (promptText != null)
         {
-            SceneManager.LoadScene(gymSceneName);
+            promptText.text = "撞到了！\n按 E 重新挑戰";
+            promptText.color = squatColor;
+        }
+    }
+
+    // 成功
+    void CompleteGame()
+    {
+        state = GameState.Success;
+
+        ClearObstacles();
+
+        if (promptText != null)
+        {
+            promptText.text =
+                "恭喜完成訓練！\n按 E 返回健身房";
+
+            promptText.color = Color.green;
+        }
+    }
+
+    // 清除所有障礙物
+    void ClearObstacles()
+    {
+        foreach (GameObject obstacle in obstacles)
+        {
+            if (obstacle != null)
+                Destroy(obstacle);
+        }
+
+        obstacles.Clear();
+    }
+}
+
+// 障礙物姿勢標記
+public class SquatObstacleMarker : MonoBehaviour
+{
+    public bool standRequired;
+}
+
+// 玩家碰撞接收器
+public class PlayerCollisionRelay : MonoBehaviour
+{
+    public SquatChallengeManager manager;
+
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (manager == null)
+            return;
+
+        // 只接受障礙物的碰撞
+        SquatObstacleMarker marker =
+            other.GetComponentInParent<SquatObstacleMarker>();
+
+        if (marker != null)
+        {
+            manager.PlayerHitObstacle();
         }
     }
 }
+
