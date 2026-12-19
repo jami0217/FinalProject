@@ -7,6 +7,15 @@ using UnityEngine.SceneManagement;
 
 public class AssistedPullUpManager : MonoBehaviour
 {
+    [Header("Start Panel")]
+    public GameObject startPanel;
+    public TMP_Text startTitleText;
+    public TMP_Text startInstructionText;
+
+    [Header("Result Panel")]
+    public GameObject resultPanel;
+    public TMP_Text resultText;
+
     [Header("UI References")]
     public TMP_Text timerText;
     public TMP_Text scoreText;
@@ -108,7 +117,19 @@ public class AssistedPullUpManager : MonoBehaviour
             pullEffectText.gameObject.SetActive(false);
         }
 
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
         ResetGame();
+
+        if (startPanel != null)
+            startPanel.SetActive(true);
+
+        if (startTitleText != null)
+            startTitleText.text = "PULL-UP CHALLENGE";
+
+        if (startInstructionText != null)
+            startInstructionText.text = "按 E 開始挑戰";
     }
 
     void Update()
@@ -188,6 +209,12 @@ public class AssistedPullUpManager : MonoBehaviour
 
         ClearNotes();
 
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        if (resultText != null)
+            resultText.text = "";
+
         if (timerText != null)
             timerText.text = gameDuration.ToString("F2");
 
@@ -224,6 +251,9 @@ public class AssistedPullUpManager : MonoBehaviour
     public void StartGame()
     {
         ResetGame();
+
+        if (startPanel != null)
+            startPanel.SetActive(false);
 
         if (rhythmTrack == null || judgmentLine == null)
         {
@@ -374,7 +404,6 @@ public class AssistedPullUpManager : MonoBehaviour
         }
     }
 
-    // 提示文字固定在原地，只根據最近的音符切換內容
     void UpdatePullEffect()
     {
         if (pullEffectText == null)
@@ -663,6 +692,15 @@ public class AssistedPullUpManager : MonoBehaviour
 
             if (judgmentText != null)
                 judgmentText.text = "挑戰成功！";
+
+            if (resultText != null)
+            {
+                resultText.text =
+                    "CHALLENGE COMPLETE！\n" +
+                    "挑戰成功！\n\n" +
+                    "準確度：" + accuracy.ToString("F1") + "%\n" +
+                    "評級：" + grade;
+            }
         }
         else
         {
@@ -674,7 +712,19 @@ public class AssistedPullUpManager : MonoBehaviour
 
             if (judgmentText != null)
                 judgmentText.text = "挑戰失敗！";
+
+            if (resultText != null)
+            {
+                resultText.text =
+                    "CHALLENGE FAILED！\n" +
+                    "挑戰失敗！\n\n" +
+                    "準確度：" + accuracy.ToString("F1") + "%\n" +
+                    "評級：" + grade;
+            }
         }
+
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
 
         if (scoreText != null)
         {

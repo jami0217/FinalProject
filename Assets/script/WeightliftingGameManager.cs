@@ -21,7 +21,12 @@ public class WeightliftingManager : MonoBehaviour
     public TMP_Text titleText;
     public TMP_Text timerText;
     public TMP_Text countText;
-    public TMP_Text instructionText;
+
+    [Header("Start Panel")]
+    public GameObject startPanel;
+
+    [Header("Result Panel")]
+    public GameObject resultPanel;
     public TMP_Text resultText;
 
     [Header("Game Settings")]
@@ -79,6 +84,8 @@ public class WeightliftingManager : MonoBehaviour
 
     private void ResetGame()
     {
+        gameState = GameState.Ready;
+
         remainingTime = gameDuration;
         currentCount = 0;
 
@@ -93,8 +100,13 @@ public class WeightliftingManager : MonoBehaviour
         if (countText != null)
             countText.text = "0 / " + targetCount;
 
-        if (instructionText != null)
-            instructionText.text = "按 E 開始訓練";
+        // 顯示開始面板
+        if (startPanel != null)
+            startPanel.SetActive(true);
+
+        // 隱藏結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
 
         if (resultText != null)
             resultText.text = "";
@@ -112,13 +124,21 @@ public class WeightliftingManager : MonoBehaviour
         if (titleText != null)
             titleText.text = "啞鈴訓練";
 
-        if (instructionText != null)
-            instructionText.text = "連續按 W 舉起啞鈴！";
+        // 隱藏開始面板
+        if (startPanel != null)
+            startPanel.SetActive(false);
+
+        // 隱藏結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
 
         if (resultText != null)
             resultText.text = "";
 
         UpdateCountDisplay();
+
+        if (timerText != null)
+            timerText.text = gameDuration.ToString("F1");
     }
 
     private void UpdateGame()
@@ -203,21 +223,33 @@ public class WeightliftingManager : MonoBehaviour
         if (titleText != null)
             titleText.text = "訓練完成！";
 
-        if (instructionText != null)
-            instructionText.text = "按 E 返回健身房";
-
         if (resultText != null)
-            resultText.text = "SUCCESS！";
+        {
+            resultText.text =
+                "SUCCESS！\n" +
+                "訓練成功！\n\n" +
+                "按 E 返回健身房";
+        }
+
+        // 顯示結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
     }
 
     private void FailGame()
     {
         gameState = GameState.Failed;
 
-        if (instructionText != null)
-            instructionText.text = "按 E 重新挑戰";
-
         if (resultText != null)
-            resultText.text = "時間到！訓練失敗";
+        {
+            resultText.text =
+                "FAILED！\n" +
+                "時間到！訓練失敗\n\n" +
+                "按 E 重新挑戰";
+        }
+
+        // 顯示結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
     }
 }

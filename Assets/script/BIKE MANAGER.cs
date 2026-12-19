@@ -7,6 +7,10 @@ using UnityEngine.SceneManagement;
 
 public class SpinBikeManager : MonoBehaviour
 {
+    [Header("Start Panel")]
+    public GameObject startPanel;
+    public TMP_Text startTitleText;
+
     [Header("UI References")]
     public TMP_Text distanceText;
     public TMP_Text terrainText;
@@ -122,6 +126,12 @@ public class SpinBikeManager : MonoBehaviour
         if (resultPanel != null)
             resultPanel.SetActive(false);
 
+        if (startPanel != null)
+            startPanel.SetActive(true);
+
+        if (startTitleText != null)
+            startTitleText.text = "SPIN BIKE CHALLENGE";
+
         if (warningText != null)
             warningText.text = "";
 
@@ -205,7 +215,9 @@ public class SpinBikeManager : MonoBehaviour
     {
         gameStarted = true;
 
-        if (startInstruction != null)
+        if (startPanel != null)
+            startPanel.SetActive(false);
+        else if (startInstruction != null)
             startInstruction.gameObject.SetActive(false);
     }
 

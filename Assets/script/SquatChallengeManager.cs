@@ -11,6 +11,13 @@ public class SquatChallengeManager : MonoBehaviour
     public TMP_Text timerText;
     public TMP_Text promptText;
 
+    [Header("Start Panel")]
+    public GameObject startPanel;
+
+    [Header("Result Panel")]
+    public GameObject resultPanel;
+    public TMP_Text resultText;
+
     [Header("Player")]
     public Transform player;
     public Transform head;
@@ -156,8 +163,22 @@ public class SquatChallengeManager : MonoBehaviour
 
         remainingTime = gameDuration;
 
+        // 顯示開始面板，不修改面板內文字
+        if (startPanel != null)
+            startPanel.SetActive(true);
+
+        // 隱藏結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        if (resultText != null)
+            resultText.text = "";
+
+        // 清空 Prompt，不再使用原本的提示功能
+        if (promptText != null)
+            promptText.text = "";
+
         UpdateTimer();
-        UpdatePrompt();
 
         if (titleText != null)
             titleText.text = "深蹲障礙挑戰";
@@ -176,7 +197,6 @@ public class SquatChallengeManager : MonoBehaviour
                 SceneManager.LoadScene(gymSceneName);
             }
 
-            UpdatePrompt();
             return;
         }
 
@@ -188,7 +208,6 @@ public class SquatChallengeManager : MonoBehaviour
                 StartGame();
             }
 
-            UpdatePrompt();
             return;
         }
 
@@ -200,7 +219,6 @@ public class SquatChallengeManager : MonoBehaviour
                 StartGame();
             }
 
-            UpdatePrompt();
             return;
         }
 
@@ -222,7 +240,6 @@ public class SquatChallengeManager : MonoBehaviour
 
         UpdatePose();
         UpdateJudgment();
-        UpdatePrompt();
 
         UpdateObstacleSystem();
         CheckObstacleCollision();
@@ -249,11 +266,24 @@ public class SquatChallengeManager : MonoBehaviour
 
         ResetPlayerPose();
 
+        // 隱藏開始面板
+        if (startPanel != null)
+            startPanel.SetActive(false);
+
+        // 隱藏結果面板
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        if (resultText != null)
+            resultText.text = "";
+
+        if (promptText != null)
+            promptText.text = "";
+
         if (titleText != null)
             titleText.text = "深蹲障礙挑戰";
 
         UpdateTimer();
-        UpdatePrompt();
     }
 
     private void UpdateTimer()
@@ -401,38 +431,6 @@ public class SquatChallengeManager : MonoBehaviour
     {
         if (headRect == null || judgmentLine == null)
             return;
-    }
-
-    private void UpdatePrompt()
-    {
-        if (promptText == null)
-            return;
-
-        if (gameWon)
-        {
-            promptText.text = "挑戰成功！\n按 E 返回健身房";
-            promptText.color = standUpColor;
-        }
-        else if (gameOver)
-        {
-            promptText.text = "碰撞失敗！\n按 E 重新開始";
-            promptText.color = squatColor;
-        }
-        else if (!gameStarted)
-        {
-            promptText.text = "按 E 開始遊戲";
-            promptText.color = standUpColor;
-        }
-        else if (isSquatting)
-        {
-            promptText.text = "蹲下！";
-            promptText.color = squatColor;
-        }
-        else
-        {
-            promptText.text = "站起！";
-            promptText.color = standUpColor;
-        }
     }
 
     private void UpdateObstacleSystem()
@@ -607,7 +605,19 @@ public class SquatChallengeManager : MonoBehaviour
         if (timerText != null)
             timerText.text = "挑戰失敗";
 
-        UpdatePrompt();
+        if (resultText != null)
+        {
+            resultText.text =
+                "CHALLENGE FAILED！\n" +
+                "挑戰失敗！\n\n" +
+                "按 E 重新開始";
+        }
+
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
+
+        if (promptText != null)
+            promptText.text = "";
     }
 
     private void WinGame()
@@ -621,7 +631,19 @@ public class SquatChallengeManager : MonoBehaviour
         if (timerText != null)
             timerText.text = "00:00";
 
-        UpdatePrompt();
+        if (resultText != null)
+        {
+            resultText.text =
+                "CHALLENGE COMPLETE！\n" +
+                "挑戰成功！\n\n" +
+                "按 E 返回健身房";
+        }
+
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
+
+        if (promptText != null)
+            promptText.text = "";
     }
 
     private void ClearObstacles()
