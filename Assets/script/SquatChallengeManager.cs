@@ -6,14 +6,6 @@ using TMPro;
 
 public class SquatChallengeManager : MonoBehaviour
 {
-    private enum GameState
-    {
-        Ready,
-        Playing,
-        Failed,
-        Success
-    }
-
     [Header("UI References")]
     public TMP_Text titleText;
     public TMP_Text timerText;
@@ -21,376 +13,625 @@ public class SquatChallengeManager : MonoBehaviour
 
     [Header("Player")]
     public Transform player;
-    public SquatChallengeManager playerController;
+    public Transform head;
+    public Transform body;
+    public Transform arms;
+    public Transform upperLeg;
+    public Transform lowerLeg;
 
-    [Header("Obstacle")]
-    public Transform obstacleSpawner;
-    public GameObject obstacleGroupPrefab;
+    [Header("Squat Settings")]
+    public float transitionSpeed = 8f;
+    public float squatDrop = 90f;
+    public float upperLegAngle = 35f;
+    public float lowerLegAngle = -35f;
 
-    [Header("Game Settings")]
-    public float gameDuration = 30f;
-    public float obstacleSpeed = 4.2f;
-    public float spawnInterval = 2.8f;
-    public float firstSpawnDelay = 0.8f;
-    public float promptDistance = 7f;
-    public float destroyX = -11f;
-
-    [Header("Obstacle Gap")]
-    public float gapHeight = 0.6f;
-
-    [Header("Scene Settings")]
-    public string gymSceneName = "gym";
+    [Header("State")]
+    public bool isSquatting;
 
     [Header("Prompt Colors")]
     public Color standUpColor = new Color(0.15f, 0.55f, 1f);
     public Color squatColor = new Color(1f, 0.2f, 0.25f);
 
-    private GameState state = GameState.Ready;
-
+    [Header("Game Time")]
+    public float gameDuration = 60f;
     private float remainingTime;
+
+    [Header("Judgment Line")]
+    public RectTransform judgmentLine;
+    public float judgmentLineY = 210f;
+    public float judgmentLineHeight = 10f;
+
+    [Header("Obstacle Settings")]
+    public RectTransform obstacleTemplate;
+    public float obstacleHeight = 25f;
+    public float minObstacleWidth = 50f;
+    public float maxObstacleWidth = 180f;
+    public float obstacleSpeed = 450f;
+    public float minSpawnInterval = 1.5f;
+    public float maxSpawnInterval = 3f;
+    public float obstacleStartX = 1100f;
+    public float obstacleEndX = -1100f;
+
+    [Header("Obstacle Vertical Range")]
+    public float obstacleUpperMinY = 260f;
+    public float obstacleUpperMaxY = 450f;
+    public float obstacleLowerMinY = -100f;
+    public float obstacleLowerMaxY = 160f;
+
+    [Header("Scene Settings")]
+    public string gymSceneName = "gym";
+
+    private RectTransform obstacleParent;
+
+    private readonly List<RectTransform> obstacles =
+        new List<RectTransform>();
+
+    private RectTransform headRect;
+    private RectTransform bodyRect;
+    private RectTransform armsRect;
+    private RectTransform upperLegRect;
+    private RectTransform lowerLegRect;
+
+    private Vector3 headStand;
+    private Vector3 bodyStand;
+    private Vector3 armsStand;
+    private Vector3 upperLegStand;
+    private Vector3 lowerLegStand;
+
+    private Quaternion upperLegRotation;
+    private Quaternion lowerLegRotation;
+
+    private float upperLegLength;
+    private float lowerLegLength;
+
     private float spawnTimer;
+    private float nextSpawnTime;
 
-    private readonly List<GameObject> obstacles =
-        new List<GameObject>();
+    private bool initialized;
+    private bool gameStarted;
+    private bool gameOver;
+    private bool gameWon;
+    private bool squatInput;
 
-    void Start()
+    private void Start()
     {
-        if (player != null && playerController == null)
-        {
-            playerController =
-                player.GetComponent<SquatChallengeManager>();
-        }
-
-        if (player != null)
-        {
-            PlayerCollisionRelay relay =
-                player.GetComponent<PlayerCollisionRelay>();
-
-            if (relay == null)
-            {
-                relay =
-                    player.gameObject.AddComponent<PlayerCollisionRelay>();
-            }
-
-            relay.manager = this;
-        }
-
-        ResetGame();
+        Initialize();
     }
 
-    void Update()
+    private void Initialize()
     {
-        HandleInput();
+        headRect = head as RectTransform;
+        bodyRect = body as RectTransform;
+        armsRect = arms as RectTransform;
+        upperLegRect = upperLeg as RectTransform;
+        lowerLegRect = lowerLeg as RectTransform;
 
-        if (state != GameState.Playing)
-            return;
+        if (headRect != null)
+            headStand = headRect.localPosition;
 
-        UpdateTimer();
+        if (bodyRect != null)
+            bodyStand = bodyRect.localPosition;
 
-        if (state != GameState.Playing)
-            return;
+        if (armsRect != null)
+            armsStand = armsRect.localPosition;
 
-        UpdateSpawning();
-        MoveObstacles();
-        UpdatePrompt();
-    }
-
-    // E 鍵控制
-    void HandleInput()
-    {
-        if (!Input.GetKeyDown(KeyCode.E))
-            return;
-
-        switch (state)
+        if (upperLegRect != null)
         {
-            case GameState.Ready:
-                StartGame();
-                break;
-
-            case GameState.Failed:
-                StartGame();
-                break;
-
-            case GameState.Success:
-                SceneManager.LoadScene(gymSceneName);
-                break;
+            upperLegStand = upperLegRect.localPosition;
+            upperLegRotation = upperLegRect.localRotation;
+            upperLegLength = upperLegRect.rect.height;
         }
-    }
 
-    // 重設遊戲
-    void ResetGame()
-    {
-        state = GameState.Ready;
+        if (lowerLegRect != null)
+        {
+            lowerLegStand = lowerLegRect.localPosition;
+            lowerLegRotation = lowerLegRect.localRotation;
+            lowerLegLength = lowerLegRect.rect.height;
+        }
+
+        if (judgmentLine != null)
+        {
+            Vector2 linePosition = judgmentLine.anchoredPosition;
+            linePosition.y = judgmentLineY;
+            judgmentLine.anchoredPosition = linePosition;
+
+            Vector2 lineSize = judgmentLine.sizeDelta;
+            lineSize.y = judgmentLineHeight;
+            judgmentLine.sizeDelta = lineSize;
+        }
+
+        if (obstacleTemplate != null)
+        {
+            obstacleParent = obstacleTemplate.parent as RectTransform;
+            obstacleTemplate.gameObject.SetActive(false);
+        }
+
+        initialized = true;
+
+        gameStarted = false;
+        gameOver = false;
+        gameWon = false;
+        squatInput = false;
+        isSquatting = false;
 
         remainingTime = gameDuration;
-        spawnTimer = firstSpawnDelay;
 
-        ClearObstacles();
-
-        if (playerController != null)
-        {
-            playerController.ResetPose();
-        }
+        UpdateTimer();
+        UpdatePrompt();
 
         if (titleText != null)
-            titleText.text = "深蹲挑戰";
-
-        if (timerText != null)
-        {
-            timerText.text =
-                "剩餘時間：" + Mathf.CeilToInt(gameDuration);
-        }
-
-        if (promptText != null)
-        {
-            promptText.text = "按 E 開始遊戲";
-            promptText.color = Color.white;
-        }
+            titleText.text = "深蹲障礙挑戰";
     }
 
-    // 開始遊戲
-    void StartGame()
+    private void Update()
     {
-        ResetGame();
+        if (!initialized)
+            return;
 
-        state = GameState.Playing;
+        // 通關後按 E 返回健身房
+        if (gameWon)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                SceneManager.LoadScene(gymSceneName);
+            }
 
-        if (titleText != null)
-            titleText.text = "深蹲挑戰";
+            UpdatePrompt();
+            return;
+        }
 
-        if (promptText != null)
-            promptText.text = "";
-    }
+        // 失敗後按 E 重新開始
+        if (gameOver)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                StartGame();
+            }
 
-    // 倒數計時
-    void UpdateTimer()
-    {
+            UpdatePrompt();
+            return;
+        }
+
+        // 尚未開始時按 E 開始
+        if (!gameStarted)
+        {
+            if (Input.GetKeyDown(KeyCode.E))
+            {
+                StartGame();
+            }
+
+            UpdatePrompt();
+            return;
+        }
+
+        // 倒數計時
         remainingTime -= Time.deltaTime;
-
-        if (timerText != null)
-        {
-            timerText.text =
-                "剩餘時間：" +
-                Mathf.CeilToInt(Mathf.Max(0f, remainingTime));
-        }
 
         if (remainingTime <= 0f)
         {
-            CompleteGame();
-        }
-    }
-
-    // 障礙物生成計時
-    void UpdateSpawning()
-    {
-        spawnTimer -= Time.deltaTime;
-
-        if (spawnTimer <= 0f)
-        {
-            SpawnObstacle();
-            spawnTimer = spawnInterval;
-        }
-    }
-
-    // 生成障礙物
-    void SpawnObstacle()
-    {
-        if (obstacleGroupPrefab == null ||
-            obstacleSpawner == null ||
-            player == null ||
-            playerController == null)
-        {
+            remainingTime = 0f;
+            UpdateTimer();
+            WinGame();
             return;
         }
 
-        // true = 必須站起
-        // false = 必須深蹲
-        bool standRequired = Random.value > 0.5f;
+        UpdateTimer();
 
-        // 根據要求姿勢取得頭部高度
-        float requiredHeadHeight = standRequired
-            ? playerController.headStand.y
-            : playerController.headSquat.y;
+        // 按住 S 蹲下，放開 S 站起
+        squatInput = Input.GetKey(KeyCode.S);
 
-        // 將缺口中心對準要求的頭部高度
-        float obstacleY =
-            player.position.y + requiredHeadHeight;
+        UpdatePose();
+        UpdateJudgment();
+        UpdatePrompt();
 
-        GameObject obstacle = Instantiate(
-            obstacleGroupPrefab,
-            new Vector3(
-                obstacleSpawner.position.x,
-                obstacleY,
-                0f
-            ),
-            Quaternion.identity
+        UpdateObstacleSystem();
+        CheckObstacleCollision();
+    }
+
+    private void StartGame()
+    {
+        ClearObstacles();
+
+        gameStarted = true;
+        gameOver = false;
+        gameWon = false;
+
+        squatInput = false;
+        isSquatting = false;
+
+        remainingTime = gameDuration;
+
+        spawnTimer = 0f;
+        nextSpawnTime = Random.Range(
+            minSpawnInterval,
+            maxSpawnInterval
         );
 
-        // 障礙物碰撞器設為 Trigger
-        Collider2D[] colliders =
-            obstacle.GetComponentsInChildren<Collider2D>();
+        ResetPlayerPose();
 
-        foreach (Collider2D col in colliders)
-        {
-            col.isTrigger = true;
-        }
+        if (titleText != null)
+            titleText.text = "深蹲障礙挑戰";
 
-        SquatObstacleMarker marker =
-            obstacle.AddComponent<SquatObstacleMarker>();
-
-        marker.standRequired = standRequired;
-
-        obstacles.Add(obstacle);
+        UpdateTimer();
+        UpdatePrompt();
     }
 
-    // 障礙物向左移動
-    void MoveObstacles()
+    private void UpdateTimer()
     {
-        for (int i = obstacles.Count - 1; i >= 0; i--)
+        if (timerText == null)
+            return;
+
+        int seconds = Mathf.CeilToInt(remainingTime);
+
+        timerText.text = "剩餘時間：" +
+            seconds.ToString("00") + " 秒";
+    }
+
+    private void ResetPlayerPose()
+    {
+        if (headRect != null)
+            headRect.localPosition = headStand;
+
+        if (bodyRect != null)
+            bodyRect.localPosition = bodyStand;
+
+        if (armsRect != null)
+            armsRect.localPosition = armsStand;
+
+        if (upperLegRect != null)
         {
-            GameObject obstacle = obstacles[i];
+            upperLegRect.localPosition = upperLegStand;
+            upperLegRect.localRotation = upperLegRotation;
+        }
 
-            if (obstacle == null)
-            {
-                obstacles.RemoveAt(i);
-                continue;
-            }
-
-            obstacle.transform.position +=
-                Vector3.left * obstacleSpeed * Time.deltaTime;
-
-            if (obstacle.transform.position.x < destroyX)
-            {
-                Destroy(obstacle);
-                obstacles.RemoveAt(i);
-            }
+        if (lowerLegRect != null)
+        {
+            lowerLegRect.localPosition = lowerLegStand;
+            lowerLegRect.localRotation = lowerLegRotation;
         }
     }
 
-    // 顯示姿勢提示
-    void UpdatePrompt()
+    private void UpdatePose()
     {
-        if (promptText == null || player == null)
-            return;
+        float squatBlend = squatInput ? 1f : 0f;
 
-        GameObject nearest = null;
-        float nearestDistance = float.MaxValue;
+        isSquatting = squatInput;
 
-        foreach (GameObject obstacle in obstacles)
+        if (headRect != null)
         {
-            if (obstacle == null)
-                continue;
+            Vector3 target = headStand;
+            target.y -= squatDrop * squatBlend;
 
-            float distance =
-                obstacle.transform.position.x - player.position.x;
-
-            if (distance >= 0f && distance < nearestDistance)
-            {
-                nearestDistance = distance;
-                nearest = obstacle;
-            }
+            headRect.localPosition = Vector3.Lerp(
+                headRect.localPosition,
+                target,
+                Time.deltaTime * transitionSpeed
+            );
         }
 
-        if (nearest == null || nearestDistance > promptDistance)
+        if (bodyRect != null)
         {
-            promptText.text = "";
-            return;
+            Vector3 target = bodyStand;
+            target.y -= squatDrop * squatBlend;
+
+            bodyRect.localPosition = Vector3.Lerp(
+                bodyRect.localPosition,
+                target,
+                Time.deltaTime * transitionSpeed
+            );
         }
 
-        SquatObstacleMarker marker =
-            nearest.GetComponent<SquatObstacleMarker>();
+        if (armsRect != null)
+        {
+            Vector3 target = armsStand;
+            target.y -= squatDrop * squatBlend;
 
-        if (marker == null)
+            armsRect.localPosition = Vector3.Lerp(
+                armsRect.localPosition,
+                target,
+                Time.deltaTime * transitionSpeed
+            );
+        }
+
+        UpdateLegs(squatBlend);
+    }
+
+    private void UpdateLegs(float blend)
+    {
+        if (upperLegRect == null || lowerLegRect == null)
             return;
 
-        if (marker.standRequired)
+        float upperAngle = upperLegAngle * blend;
+        float lowerAngle = lowerLegAngle * blend;
+
+        Quaternion targetUpperRotation =
+            upperLegRotation *
+            Quaternion.Euler(0f, 0f, upperAngle);
+
+        Quaternion targetLowerRotation =
+            lowerLegRotation *
+            Quaternion.Euler(0f, 0f, lowerAngle);
+
+        Vector3 hip = new Vector3(
+            upperLegStand.x,
+            upperLegStand.y + upperLegLength / 2f,
+            upperLegStand.z
+        );
+
+        Vector3 kneeOffset =
+            Quaternion.Euler(0f, 0f, upperAngle) *
+            new Vector3(0f, -upperLegLength, 0f);
+
+        Vector3 knee = hip + kneeOffset;
+
+        Vector3 lowerCenterOffset =
+            Quaternion.Euler(0f, 0f, lowerAngle) *
+            new Vector3(0f, -lowerLegLength / 2f, 0f);
+
+        Vector3 lowerCenter = knee + lowerCenterOffset;
+
+        Vector3 targetLowerPosition = lowerCenter;
+
+        upperLegRect.localRotation = Quaternion.Slerp(
+            upperLegRect.localRotation,
+            targetUpperRotation,
+            Time.deltaTime * transitionSpeed
+        );
+
+        lowerLegRect.localRotation = Quaternion.Slerp(
+            lowerLegRect.localRotation,
+            targetLowerRotation,
+            Time.deltaTime * transitionSpeed
+        );
+
+        upperLegRect.localPosition = Vector3.Lerp(
+            upperLegRect.localPosition,
+            upperLegStand,
+            Time.deltaTime * transitionSpeed
+        );
+
+        lowerLegRect.localPosition = Vector3.Lerp(
+            lowerLegRect.localPosition,
+            targetLowerPosition,
+            Time.deltaTime * transitionSpeed
+        );
+    }
+
+    private void UpdateJudgment()
+    {
+        if (headRect == null || judgmentLine == null)
+            return;
+    }
+
+    private void UpdatePrompt()
+    {
+        if (promptText == null)
+            return;
+
+        if (gameWon)
         {
-            promptText.text = "站起！";
+            promptText.text = "挑戰成功！\n按 E 返回健身房";
             promptText.color = standUpColor;
         }
-        else
+        else if (gameOver)
+        {
+            promptText.text = "碰撞失敗！\n按 E 重新開始";
+            promptText.color = squatColor;
+        }
+        else if (!gameStarted)
+        {
+            promptText.text = "按 E 開始遊戲";
+            promptText.color = standUpColor;
+        }
+        else if (isSquatting)
         {
             promptText.text = "蹲下！";
             promptText.color = squatColor;
         }
+        else
+        {
+            promptText.text = "站起！";
+            promptText.color = standUpColor;
+        }
     }
 
-    // 玩家撞到障礙物
-    public void PlayerHitObstacle()
+    private void UpdateObstacleSystem()
     {
-        if (state != GameState.Playing)
+        spawnTimer += Time.deltaTime;
+
+        if (spawnTimer >= nextSpawnTime)
+        {
+            SpawnObstacle();
+
+            spawnTimer = 0f;
+
+            nextSpawnTime = Random.Range(
+                minSpawnInterval,
+                maxSpawnInterval
+            );
+        }
+
+        MoveObstacles();
+    }
+
+    private void SpawnObstacle()
+    {
+        if (obstacleTemplate == null || obstacleParent == null)
             return;
 
-        FailGame();
+        bool spawnAbove = Random.value < 0.5f;
+
+        float spawnY;
+
+        if (spawnAbove)
+        {
+            spawnY = Random.Range(
+                obstacleUpperMinY,
+                obstacleUpperMaxY
+            );
+        }
+        else
+        {
+            spawnY = Random.Range(
+                obstacleLowerMinY,
+                obstacleLowerMaxY
+            );
+        }
+
+        RectTransform newObstacle = Instantiate(
+            obstacleTemplate,
+            obstacleParent
+        );
+
+        newObstacle.gameObject.SetActive(true);
+
+        float width = Random.Range(
+            minObstacleWidth,
+            maxObstacleWidth
+        );
+
+        newObstacle.sizeDelta = new Vector2(
+            width,
+            obstacleHeight
+        );
+
+        newObstacle.anchoredPosition = new Vector2(
+            obstacleStartX,
+            spawnY
+        );
+
+        obstacles.Add(newObstacle);
     }
 
-    // 失敗
-    void FailGame()
+    private void MoveObstacles()
     {
-        state = GameState.Failed;
-
-        ClearObstacles();
-
-        if (promptText != null)
+        for (int i = obstacles.Count - 1; i >= 0; i--)
         {
-            promptText.text = "撞到了！\n按 E 重新挑戰";
-            promptText.color = squatColor;
+            RectTransform obstacle = obstacles[i];
+
+            if (obstacle == null)
+            {
+                obstacles.RemoveAt(i);
+                continue;
+            }
+
+            Vector2 position = obstacle.anchoredPosition;
+
+            position.x -= obstacleSpeed * Time.deltaTime;
+
+            obstacle.anchoredPosition = position;
+
+            if (position.x < obstacleEndX)
+            {
+                Destroy(obstacle.gameObject);
+                obstacles.RemoveAt(i);
+            }
         }
     }
 
-    // 成功
-    void CompleteGame()
+    private void CheckObstacleCollision()
     {
-        state = GameState.Success;
+        if (headRect == null)
+            return;
 
-        ClearObstacles();
+        Bounds headBounds = GetWorldBounds(headRect);
 
-        if (promptText != null)
+        RectTransform playerRect = player as RectTransform;
+
+        Bounds playerBounds = playerRect != null
+            ? GetWorldBounds(playerRect)
+            : headBounds;
+
+        for (int i = 0; i < obstacles.Count; i++)
         {
-            promptText.text =
-                "恭喜完成訓練！\n按 E 返回健身房";
+            RectTransform obstacle = obstacles[i];
 
-            promptText.color = Color.green;
+            if (obstacle == null)
+                continue;
+
+            Bounds obstacleBounds = GetWorldBounds(obstacle);
+
+            bool obstacleAbove =
+                obstacle.anchoredPosition.y > judgmentLineY;
+
+            bool requiredSquatting = !obstacleAbove;
+
+            bool horizontalOverlap =
+                obstacleBounds.min.x <= playerBounds.max.x &&
+                obstacleBounds.max.x >= playerBounds.min.x;
+
+            if (horizontalOverlap)
+            {
+                if (isSquatting != requiredSquatting)
+                {
+                    EndGame();
+                    return;
+                }
+            }
+
+            if (headBounds.Intersects(obstacleBounds))
+            {
+                EndGame();
+                return;
+            }
         }
     }
 
-    // 清除所有障礙物
-    void ClearObstacles()
+    private Bounds GetWorldBounds(RectTransform rect)
     {
-        foreach (GameObject obstacle in obstacles)
+        Vector3[] corners = new Vector3[4];
+
+        rect.GetWorldCorners(corners);
+
+        Bounds bounds = new Bounds(
+            corners[0],
+            Vector3.zero
+        );
+
+        for (int i = 1; i < 4; i++)
         {
-            if (obstacle != null)
-                Destroy(obstacle);
+            bounds.Encapsulate(corners[i]);
+        }
+
+        return bounds;
+    }
+
+    private void EndGame()
+    {
+        gameOver = true;
+        gameStarted = false;
+
+        squatInput = false;
+        isSquatting = false;
+
+        if (timerText != null)
+            timerText.text = "挑戰失敗";
+
+        UpdatePrompt();
+    }
+
+    private void WinGame()
+    {
+        gameWon = true;
+        gameStarted = false;
+
+        squatInput = false;
+        isSquatting = false;
+
+        if (timerText != null)
+            timerText.text = "00:00";
+
+        UpdatePrompt();
+    }
+
+    private void ClearObstacles()
+    {
+        for (int i = obstacles.Count - 1; i >= 0; i--)
+        {
+            if (obstacles[i] != null)
+                Destroy(obstacles[i].gameObject);
         }
 
         obstacles.Clear();
     }
 }
-
-// 障礙物姿勢標記
-public class SquatObstacleMarker : MonoBehaviour
-{
-    public bool standRequired;
-}
-
-// 玩家碰撞接收器
-public class PlayerCollisionRelay : MonoBehaviour
-{
-    public SquatChallengeManager manager;
-
-    void OnTriggerEnter2D(Collider2D other)
-    {
-        if (manager == null)
-            return;
-
-        // 只接受障礙物的碰撞
-        SquatObstacleMarker marker =
-            other.GetComponentInParent<SquatObstacleMarker>();
-
-        if (marker != null)
-        {
-            manager.PlayerHitObstacle();
-        }
-    }
-}
-
