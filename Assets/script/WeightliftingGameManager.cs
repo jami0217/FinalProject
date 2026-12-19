@@ -1,206 +1,223 @@
 
-
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using TMPro;
 
-public class WeightliftingGameManager : MonoBehaviour
+public class WeightliftingManager : MonoBehaviour
 {
-    [Header("Game Settings")]
-    [SerializeField] private float gameDuration = 10f;
+    private enum GameState
+    {
+        Ready,
+        Playing,
+        Failed,
+        Success
+    }
+
+    [Header("Arm References")]
+    public RectTransform elbow;
+    public RectTransform forearm;
 
     [Header("UI References")]
-    [SerializeField] private TMP_Text timerText;
-    [SerializeField] private TMP_Text countText;
-    [SerializeField] private TMP_Text instructionText;
-    [SerializeField] private TMP_Text resultText;
+    public TMP_Text titleText;
+    public TMP_Text timerText;
+    public TMP_Text countText;
+    public TMP_Text instructionText;
+    public TMP_Text resultText;
 
-    [SerializeField] private Button startButton;
-    [SerializeField] private TMP_Text startButtonText;
+    [Header("Game Settings")]
+    public float gameDuration = 15f;
+    public int targetCount = 75;
+    public float maximumAngle = 90f;
+
+    private GameState gameState = GameState.Ready;
 
     private float remainingTime;
-    private int clickCount;
+    private int currentCount;
 
-    private bool isPlaying;
-
-    // 避免開始按鈕的點擊被計入遊戲
-    private int startFrame;
-
-    // 成功後才允許按 E 返回健身房
-    private bool successExitAvailable = false;
-
-    private void Awake()
-    {
-        if (startButton != null)
-        {
-            startButton.onClick.AddListener(StartGame);
-        }
-    }
+    private float initialForearmAngle;
 
     private void Start()
     {
+        if (forearm != null)
+        {
+            initialForearmAngle = forearm.localEulerAngles.z;
+        }
+
         ResetGame();
     }
 
     private void Update()
     {
-        // 成功後按 E 返回 gym
-        if (successExitAvailable && Input.GetKeyDown(KeyCode.E))
+        switch (gameState)
         {
-            SceneManager.LoadScene("gym");
-            return;
+            case GameState.Ready:
+                if (Input.GetKeyDown(KeyCode.E))
+                {
+                    StartGame();
+                }
+                break;
+
+            case GameState.Playing:
+                UpdateGame();
+                break;
+
+            case GameState.Failed:
+                if (Input.GetKeyDown(KeyCode.E))
+                {
+                    StartGame();
+                }
+                break;
+
+            case GameState.Success:
+                if (Input.GetKeyDown(KeyCode.E))
+                {
+                    SceneManager.LoadScene("gym");
+                }
+                break;
         }
-
-        if (!isPlaying)
-        {
-            return;
-        }
-
-        // 滑鼠左鍵每次按下都計數
-        if (Time.frameCount > startFrame &&
-            Input.GetMouseButtonDown(0))
-        {
-            clickCount++;
-            UpdateCountUI();
-        }
-
-        // 10 秒倒數
-        remainingTime -= Time.deltaTime;
-
-        if (remainingTime <= 0f)
-        {
-            remainingTime = 0f;
-            FinishGame();
-            return;
-        }
-
-        UpdateTimerUI();
-    }
-
-    public void StartGame()
-    {
-        if (isPlaying)
-        {
-            return;
-        }
-
-        successExitAvailable = false;
-
-        clickCount = 0;
-        remainingTime = gameDuration;
-
-        isPlaying = true;
-        startFrame = Time.frameCount;
-
-        resultText.text = "";
-        instructionText.text = "CLICK LEFT MOUSE BUTTON!";
-
-        startButton.gameObject.SetActive(false);
-
-        UpdateCountUI();
-        UpdateTimerUI();
-    }
-
-    private void FinishGame()
-    {
-        isPlaying = false;
-
-        string rating = GetRating(clickCount);
-
-        bool success =
-            rating == "EXCELLENT" ||
-            rating == "GREAT" ||
-            rating == "GOOD";
-
-        if (success)
-        {
-            successExitAvailable = true;
-
-            resultText.text =
-                "CHALLENGE COMPLETE!\n" +
-                "GRADE: " + rating + "\n" +
-                clickCount + " LIFTS";
-
-            instructionText.text =
-                "SUCCESS! PRESS E TO RETURN TO GYM";
-
-            // 成功不提供 Retry
-            startButton.gameObject.SetActive(false);
-        }
-        else
-        {
-            successExitAvailable = false;
-
-            resultText.text =
-                "CHALLENGE FAILED!\n" +
-                "GRADE: " + rating + "\n" +
-                clickCount + " LIFTS";
-
-            instructionText.text =
-                "FAILED! PRESS RETRY TO TRY AGAIN";
-
-            // 失敗只能 Retry
-            startButton.gameObject.SetActive(true);
-            startButtonText.text = "RETRY";
-        }
-
-        UpdateTimerUI();
-    }
-
-    private string GetRating(int count)
-    {
-        if (count >= 80)
-        {
-            return "EXCELLENT";
-        }
-        else if (count >= 70)
-        {
-            return "GREAT";
-        }
-        else if (count >= 60)
-        {
-            return "GOOD";
-        }
-        else if (count >= 50)
-        {
-            return "NORMAL";
-        }
-        else if (count >= 40)
-        {
-            return "POOR";
-        }
-        else
-        {
-            return "BAD";
-        }
-    }
-
-    private void UpdateTimerUI()
-    {
-        timerText.text = remainingTime.ToString("F2");
-    }
-
-    private void UpdateCountUI()
-    {
-        countText.text = clickCount.ToString("D3");
     }
 
     private void ResetGame()
     {
-        isPlaying = false;
-        successExitAvailable = false;
-
-        clickCount = 0;
         remainingTime = gameDuration;
+        currentCount = 0;
 
-        timerText.text = remainingTime.ToString("F2");
-        countText.text = "000";
+        SetForearmAngle(0f);
 
-        resultText.text = "";
-        instructionText.text = "PRESS START TO BEGIN";
+        if (titleText != null)
+            titleText.text = "啞鈴訓練";
 
-        startButton.gameObject.SetActive(true);
-        startButtonText.text = "START";
+        if (timerText != null)
+            timerText.text = gameDuration.ToString("F1");
+
+        if (countText != null)
+            countText.text = "0 / " + targetCount;
+
+        if (instructionText != null)
+            instructionText.text = "按 E 開始訓練";
+
+        if (resultText != null)
+            resultText.text = "";
+    }
+
+    private void StartGame()
+    {
+        gameState = GameState.Playing;
+
+        remainingTime = gameDuration;
+        currentCount = 0;
+
+        SetForearmAngle(0f);
+
+        if (titleText != null)
+            titleText.text = "啞鈴訓練";
+
+        if (instructionText != null)
+            instructionText.text = "連續按 W 舉起啞鈴！";
+
+        if (resultText != null)
+            resultText.text = "";
+
+        UpdateCountDisplay();
+    }
+
+    private void UpdateGame()
+    {
+        remainingTime -= Time.deltaTime;
+
+        if (remainingTime < 0f)
+            remainingTime = 0f;
+
+        if (timerText != null)
+            timerText.text = remainingTime.ToString("F1");
+
+        if (Input.GetKeyDown(KeyCode.W))
+        {
+            AddCount();
+        }
+
+        if (currentCount >= targetCount)
+        {
+            WinGame();
+            return;
+        }
+
+        if (remainingTime <= 0f)
+        {
+            FailGame();
+        }
+    }
+
+    private void AddCount()
+    {
+        currentCount++;
+
+        UpdateCountDisplay();
+        UpdateArmAnimation();
+    }
+
+    private void UpdateCountDisplay()
+    {
+        if (countText != null)
+        {
+            countText.text = currentCount + " / " + targetCount;
+        }
+    }
+
+    private void UpdateArmAnimation()
+    {
+        int cyclePosition = currentCount % 10;
+
+        float angle;
+
+        if (cyclePosition <= 5)
+        {
+            angle = (cyclePosition / 5f) * maximumAngle;
+        }
+        else
+        {
+            angle = ((10 - cyclePosition) / 5f) * maximumAngle;
+        }
+
+        SetForearmAngle(angle);
+    }
+
+    private void SetForearmAngle(float angle)
+    {
+        if (forearm == null)
+            return;
+
+        forearm.localRotation = Quaternion.Euler(
+            0f,
+            0f,
+            initialForearmAngle + angle
+        );
+    }
+
+    private void WinGame()
+    {
+        gameState = GameState.Success;
+
+        SetForearmAngle(maximumAngle);
+
+        if (titleText != null)
+            titleText.text = "訓練完成！";
+
+        if (instructionText != null)
+            instructionText.text = "按 E 返回健身房";
+
+        if (resultText != null)
+            resultText.text = "SUCCESS！";
+    }
+
+    private void FailGame()
+    {
+        gameState = GameState.Failed;
+
+        if (instructionText != null)
+            instructionText.text = "按 E 重新挑戰";
+
+        if (resultText != null)
+            resultText.text = "時間到！訓練失敗";
     }
 }
