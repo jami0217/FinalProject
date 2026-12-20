@@ -1,4 +1,5 @@
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -7,149 +8,598 @@ using FinalProject.Gym.Core;
 
 public class TreadmillGame : MonoBehaviour
 {
-    public Slider progressBar;
-    public Slider staminaBar;
-    public TMP_Text resultText;
+    private enum GameState
+    {
+        Ready,
+        Playing,
+        Failed,
+        Success
+    }
+
+    private class KeyNoteData
+    {
+        public RectTransform rect;
+        public string key;
+    }
+
+    [Header("UI - Panels")]
     public GameObject startPanel;
+    public GameObject resultPanel;
+    public TMP_Text resultText;
+
+    [Header("Legacy UI Compatibility")]
+    [HideInInspector]
     public GameObject retryButton;
 
-    [SerializeField, Tooltip("沿用 GymProgressManager 的既有器材 ID，成功時只回報一次；不改變小遊戲操作與分數。")]
+    [Header("UI - Bars")]
+    public Slider staminaBar;
+    public Slider progressBar;
+
+    [Header("UI - Text")]
+    public TMP_Text timerText;
+    public TMP_Text speedText;
+    public TMP_Text distanceText;
+    public TMP_Text comboText;
+
+    [Header("UI - Rhythm")]
+    public RectTransform keySequence;
+    public GameObject keyNotePrefab;
+
+    [Header("Gameplay Settings")]
+    public float initialSpeed = 1f;
+    public float maximumSpeed = 2.5f;
+    public float minimumSpeed = 0.65f;
+
+    public float noteSpeed = 650f;
+    public float spawnInterval = 0.9f;
+
+    public float judgmentPerfectRange = 35f;
+    public float judgmentGoodRange = 85f;
+
+    public float targetDistance = 250f;
+
+    [Header("Stamina Settings")]
+    public float baseStaminaDrain = 0.018f;
+    public float missStaminaPenalty = 0.02f;
+
+    [Header("Distance Settings")]
+    public float baseDistancePerSecond = 4f;
+
+    [Header("Gym Progress")]
+    [SerializeField]
     private string progressStationId = "Treadmill";
 
-    string lastKey = "";
-    bool isPlaying = false;
-    bool successExitAvailable = false;
+    private GameState gameState = GameState.Ready;
 
-    void Start()
+    private readonly List<KeyNoteData> activeNotes =
+        new List<KeyNoteData>();
+
+    private string nextKey = "A";
+
+    private float currentSpeed;
+    private float stamina;
+    private float distance;
+
+    // 累計遊戲耗時，從 0 開始
+    private float elapsedTime;
+
+    private float spawnTimer;
+
+    private int combo;
+    private int bestCombo;
+
+    private bool resultKeyAvailable;
+
+    private AnxietyManager anxiety;
+
+    private const float TrackHalfWidth = 800f;
+    private const float JudgmentPosition = 0f;
+
+    private void Start()
     {
         GymGameManager manager = GymGameManager.EnsureInstance();
 
         if (manager.GetComponent<AnxietyManager>() == null)
+        {
             manager.gameObject.AddComponent<AnxietyManager>();
+        }
 
         AnxietyEffectsController.EnsureInstance(manager);
+        anxiety = AnxietyManager.Current;
 
-        ResetValues();
-        startPanel.SetActive(true);
+        ResetGame();
+
+        if (startPanel != null)
+            startPanel.SetActive(true);
+
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        if (retryButton != null)
+            retryButton.SetActive(false);
     }
 
-    void ResetValues()
+    private void Update()
     {
-        progressBar.value = 0f;
-        staminaBar.value = 1f;
-        resultText.text = "";
-        lastKey = "";
-        retryButton.SetActive(false);
-        successExitAvailable = false;
-    }
-
-    // 給 START 按鈕用
-    public void StartGame()
-    {
-        GymGameManager.Instance?.Progress.StartStation(progressStationId);
-
-        startPanel.SetActive(false);
-        isPlaying = true;
-        successExitAvailable = false;
-    }
-
-    // 給 RETRY 按鈕用
-    public void RetryGame()
-    {
-        ResetValues();
-        isPlaying = true;
-    }
-
-    void Update()
-    {
-        // 成功後按 E 返回健身房
-        if (successExitAvailable)
+        if (gameState == GameState.Ready)
         {
             if (Input.GetKeyDown(KeyCode.E))
             {
-                SceneManager.LoadScene("gym");
+                StartGame();
             }
 
             return;
         }
 
-        if (!isPlaying) return;
+        if (gameState == GameState.Success ||
+            gameState == GameState.Failed)
+        {
+            if (resultKeyAvailable &&
+                Input.GetKeyDown(KeyCode.E))
+            {
+                if (gameState == GameState.Success)
+                {
+                    SceneManager.LoadScene("gym");
+                }
+                else
+                {
+                    RetryGame();
+                }
+            }
 
-        if (Time.timeScale <= 0f ||
-            (GymGameBridge.Instance != null && GymGameBridge.Instance.IsPaused))
+            return;
+        }
+
+        if (gameState != GameState.Playing)
             return;
 
-        AnxietyManager anxiety = AnxietyManager.Current;
+        if (Time.timeScale <= 0f ||
+            (GymGameBridge.Instance != null &&
+             GymGameBridge.Instance.IsPaused))
+        {
+            return;
+        }
 
+        UpdateGameplay();
+    }
+
+    private void ResetGame()
+    {
+        currentSpeed = initialSpeed;
+
+        stamina = 1f;
+        distance = 0f;
+
+        // 每次開始或重試都從 0 秒開始
+        elapsedTime = 0f;
+
+        spawnTimer = 0f;
+
+        combo = 0;
+        bestCombo = 0;
+
+        nextKey = "A";
+        resultKeyAvailable = false;
+
+        foreach (KeyNoteData note in activeNotes)
+        {
+            if (note.rect != null)
+                Destroy(note.rect.gameObject);
+        }
+
+        activeNotes.Clear();
+
+        if (staminaBar != null)
+            staminaBar.value = 1f;
+
+        if (progressBar != null)
+            progressBar.value = 0f;
+
+        if (retryButton != null)
+            retryButton.SetActive(false);
+
+        if (timerText != null)
+            timerText.text = "TIME 00:00";
+
+        if (speedText != null)
+            speedText.text = "SPEED 1.0x";
+
+        if (distanceText != null)
+            distanceText.text = "DISTANCE 0 m";
+
+        if (comboText != null)
+            comboText.text = "COMBO 0";
+
+        if (resultText != null)
+            resultText.text = "";
+    }
+
+    private void StartGame()
+    {
+        ResetGame();
+
+        if (startPanel != null)
+            startPanel.SetActive(false);
+
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        if (retryButton != null)
+            retryButton.SetActive(false);
+
+        gameState = GameState.Playing;
+
+        GymGameManager.Instance?.Progress.StartStation(
+            progressStationId
+        );
+    }
+
+    private void RetryGame()
+    {
+        ResetGame();
+
+        if (resultPanel != null)
+            resultPanel.SetActive(false);
+
+        StartGame();
+    }
+
+    private void UpdateGameplay()
+    {
+        float delta = Time.deltaTime;
+
+        // 累計實際遊戲耗時
+        elapsedTime += delta;
+
+        UpdateStamina(delta);
+        UpdateDistance(delta);
+        UpdateNotes(delta);
+        UpdateInput();
+        UpdateUI();
+
+        if (distance >= targetDistance)
+        {
+            EndGame(true);
+            return;
+        }
+
+        if (stamina <= 0f)
+        {
+            EndGame(false);
+        }
+    }
+
+    private void UpdateStamina(float delta)
+    {
         float drainMultiplier = anxiety != null
             ? anxiety.GameplayModifiers.StaminaDrainMultiplier
             : 1f;
 
-        // 正常情況下 5 秒耗盡耐力
-        staminaBar.value -= 0.2f * drainMultiplier * Time.deltaTime;
+        float speedDrain = 0.8f + currentSpeed * 0.35f;
 
+        stamina -= baseStaminaDrain *
+                   speedDrain *
+                   drainMultiplier *
+                   delta;
+
+        stamina = Mathf.Clamp01(stamina);
+    }
+
+    private void UpdateDistance(float delta)
+    {
+        distance += baseDistancePerSecond *
+                    currentSpeed *
+                    delta;
+    }
+
+    private void UpdateNotes(float delta)
+    {
+        spawnTimer += delta;
+
+        if (spawnTimer >= spawnInterval)
+        {
+            spawnTimer -= spawnInterval;
+            SpawnNote();
+        }
+
+        for (int i = activeNotes.Count - 1; i >= 0; i--)
+        {
+            KeyNoteData note = activeNotes[i];
+
+            if (note.rect == null)
+            {
+                activeNotes.RemoveAt(i);
+                continue;
+            }
+
+            Vector2 position = note.rect.anchoredPosition;
+
+            // A 從左側往中央移動
+            if (note.key == "A")
+            {
+                position.x += noteSpeed * delta;
+            }
+            // D 從右側往中央移動
+            else
+            {
+                position.x -= noteSpeed * delta;
+            }
+
+            note.rect.anchoredPosition = position;
+
+            bool missed =
+                (note.key == "A" &&
+                 position.x > judgmentGoodRange) ||
+
+                (note.key == "D" &&
+                 position.x < -judgmentGoodRange);
+
+            if (missed)
+            {
+                RegisterMiss();
+
+                Destroy(note.rect.gameObject);
+                activeNotes.RemoveAt(i);
+            }
+        }
+    }
+
+    private void SpawnNote()
+    {
+        if (keyNotePrefab == null || keySequence == null)
+            return;
+
+        GameObject noteObject = Instantiate(
+            keyNotePrefab,
+            keySequence
+        );
+
+        RectTransform rect =
+            noteObject.GetComponent<RectTransform>();
+
+        if (rect == null)
+        {
+            Destroy(noteObject);
+            return;
+        }
+
+        Image image = noteObject.GetComponent<Image>();
+
+        TMP_Text label =
+            noteObject.GetComponentInChildren<TMP_Text>();
+
+        string key = nextKey;
+
+        if (key == "A")
+        {
+            rect.anchoredPosition = new Vector2(
+                -TrackHalfWidth + 40f,
+                0f
+            );
+
+            if (image != null)
+                image.color = new Color32(57, 139, 239, 255);
+
+            if (label != null)
+                label.text = "A";
+
+            nextKey = "D";
+        }
+        else
+        {
+            rect.anchoredPosition = new Vector2(
+                TrackHalfWidth - 40f,
+                0f
+            );
+
+            if (image != null)
+                image.color = new Color32(239, 68, 68, 255);
+
+            if (label != null)
+                label.text = "D";
+
+            nextKey = "A";
+        }
+
+        activeNotes.Add(
+            new KeyNoteData
+            {
+                rect = rect,
+                key = key
+            }
+        );
+    }
+
+    private void UpdateInput()
+    {
         bool pressedA = Input.GetKeyDown(KeyCode.A);
         bool pressedD = Input.GetKeyDown(KeyCode.D);
 
-        if (anxiety != null &&
-            ((pressedA && !pressedD && lastKey == "A") ||
-             (pressedD && !pressedA && lastKey == "D")))
+        if (!pressedA && !pressedD)
+            return;
+
+        if (pressedA && pressedD)
         {
+            RegisterMiss();
+            return;
+        }
+
+        string pressedKey = pressedA ? "A" : "D";
+
+        int nearestIndex = -1;
+        float nearestDistance = float.MaxValue;
+
+        for (int i = 0; i < activeNotes.Count; i++)
+        {
+            KeyNoteData note = activeNotes[i];
+
+            if (note.rect == null)
+                continue;
+
+            float noteDistance = Mathf.Abs(
+                note.rect.anchoredPosition.x -
+                JudgmentPosition
+            );
+
+            if (noteDistance < nearestDistance)
+            {
+                nearestDistance = noteDistance;
+                nearestIndex = i;
+            }
+        }
+
+        if (nearestIndex < 0 ||
+            nearestDistance > judgmentGoodRange)
+        {
+            RegisterMiss();
+            return;
+        }
+
+        KeyNoteData targetNote = activeNotes[nearestIndex];
+
+        if (targetNote.key != pressedKey)
+        {
+            RegisterMiss();
+
+            Destroy(targetNote.rect.gameObject);
+            activeNotes.RemoveAt(nearestIndex);
+
+            return;
+        }
+
+        RegisterHit(
+            nearestDistance <= judgmentPerfectRange
+        );
+
+        Destroy(targetNote.rect.gameObject);
+        activeNotes.RemoveAt(nearestIndex);
+    }
+
+    private void RegisterHit(bool perfect)
+    {
+        combo++;
+
+        if (combo > bestCombo)
+            bestCombo = combo;
+
+        currentSpeed += perfect ? 0.045f : 0.025f;
+
+        currentSpeed = Mathf.Clamp(
+            currentSpeed,
+            minimumSpeed,
+            maximumSpeed
+        );
+    }
+
+    private void RegisterMiss()
+    {
+        combo = 0;
+
+        currentSpeed -= 0.18f;
+
+        currentSpeed = Mathf.Clamp(
+            currentSpeed,
+            minimumSpeed,
+            maximumSpeed
+        );
+
+        stamina -= missStaminaPenalty;
+        stamina = Mathf.Clamp01(stamina);
+
+        if (anxiety != null)
             anxiety.ReportGameplayMistake();
-        }
+    }
 
-        if (pressedA && lastKey != "A")
+    private void UpdateUI()
+    {
+        if (staminaBar != null)
+            staminaBar.value = stamina;
+
+        // 目標距離進度
+        if (progressBar != null)
         {
-            Step("A");
+            progressBar.value = targetDistance > 0f
+                ? Mathf.Clamp01(distance / targetDistance)
+                : 0f;
         }
 
-        if (pressedD && lastKey != "D")
+        // 累計時間：由 0 向上計時
+        int totalSeconds = Mathf.FloorToInt(elapsedTime);
+
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+
+        if (timerText != null)
         {
-            Step("D");
+            timerText.text =
+                $"TIME {minutes:00}:{seconds:00}";
         }
 
-        // 完成率達 60% 即成功
-        if (progressBar.value >= 0.6f)
+        if (speedText != null)
+            speedText.text = $"SPEED {currentSpeed:0.0}x";
+
+        if (distanceText != null)
+            distanceText.text = $"DISTANCE {distance:0} m";
+
+        if (comboText != null)
+            comboText.text = $"COMBO {combo}";
+    }
+
+    private void EndGame(bool success)
+    {
+        gameState = success
+            ? GameState.Success
+            : GameState.Failed;
+
+        resultKeyAvailable = true;
+
+        if (retryButton != null)
+            retryButton.SetActive(false);
+
+        // 結算耗時
+        int totalSeconds = Mathf.FloorToInt(elapsedTime);
+
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+
+        string finalTime = $"{minutes:00}:{seconds:00}";
+
+        if (success)
         {
             if (anxiety != null)
                 anxiety.ReportGameplaySuccess();
 
-            GymGameManager.Instance?.Progress.CompleteStation(progressStationId);
+            GymGameManager.Instance?.Progress.CompleteStation(
+                progressStationId
+            );
 
-            EndGame("SUCCESS!", true);
+            if (resultText != null)
+            {
+                resultText.text =
+                    $"SUCCESS!\n" +
+                    $"DISTANCE {distance:0} m\n" +
+                    $"TIME {finalTime}\n" +
+                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"PRESS E TO RETURN";
+            }
         }
-        // 耐力耗盡且未達 60% 則失敗
-        else if (staminaBar.value <= 0f)
+        else
         {
             if (anxiety != null)
                 anxiety.ReportGameplayMistake();
 
-            EndGame("FAIL...", false);
+            if (resultText != null)
+            {
+                resultText.text =
+                    $"RUN FINISHED\n" +
+                    $"DISTANCE {distance:0} m\n" +
+                    $"TIME {finalTime}\n" +
+                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"PRESS E TO RETRY";
+            }
         }
-    }
 
-    void Step(string key)
-    {
-        lastKey = key;
-        progressBar.value += 0.03f;
-        staminaBar.value += 0.01f;
-    }
-
-    void EndGame(string message, bool success)
-    {
-        isPlaying = false;
-        resultText.text = message;
-
-        if (success)
-        {
-            successExitAvailable = true;
-            retryButton.SetActive(false);
-            resultText.text += "\nPRESS E TO EXIT";
-        }
-        else
-        {
-            successExitAvailable = false;
-            retryButton.SetActive(true);
-        }
+        if (resultPanel != null)
+            resultPanel.SetActive(true);
     }
 }
