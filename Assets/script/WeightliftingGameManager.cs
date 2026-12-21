@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
+using FinalProject.Gym.Core;
 
 public class WeightliftingManager : MonoBehaviour
 {
@@ -216,6 +217,7 @@ public class WeightliftingManager : MonoBehaviour
 
     private void WinGame()
     {
+        GymEquipmentProgress.Instance.MarkEquipmentCompleted("Dumbbell");
         gameState = GameState.Success;
 
         SetForearmAngle(maximumAngle);

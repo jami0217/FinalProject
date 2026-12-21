@@ -87,8 +87,8 @@ namespace FinalProject.Gym.Core
         public static GymStationDefinition[] Defaults() => new[]
         {
             new GymStationDefinition("Dumbbell", "啞鈴"), new GymStationDefinition("Treadmill", "跑步機"),
-            new GymStationDefinition("Squat", "深蹲"), new GymStationDefinition("Bike", "健身車"),
-            new GymStationDefinition("LegPress", "腿推機")
+            new GymStationDefinition("Squat", "深蹲"), new GymStationDefinition("SpinBike", "飛輪車"),
+            new GymStationDefinition("PullUp", "引體向上")
         };
     }
 

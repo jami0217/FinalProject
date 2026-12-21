@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
+using FinalProject.Gym.Core;
 
 public class SpinBikeManager : MonoBehaviour
 {
@@ -768,6 +769,7 @@ public class SpinBikeManager : MonoBehaviour
             return;
 
         gameFinished = true;
+        if (!collisionFailure) GymEquipmentProgress.Instance.MarkEquipmentCompleted("SpinBike");
 
         if (resultPanel != null)
             resultPanel.SetActive(true);

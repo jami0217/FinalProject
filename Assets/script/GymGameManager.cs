@@ -255,6 +255,7 @@ public class GymGameManager : MonoBehaviour
         if (squatMinigame != null) squatMinigame.ResetForNewRound();
         if (IsMiniGameOpen) CloseMiniGame();
         Progress.ResetRound();
+        GymEquipmentProgress.Instance.ResetProgress();
         interactionPrompt = string.Empty;
     }
 }
