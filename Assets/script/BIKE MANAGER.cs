@@ -124,15 +124,6 @@ public class SpinBikeManager : MonoBehaviour
 
     private void Start()
     {
-        if (resultPanel != null)
-            resultPanel.SetActive(false);
-
-        if (startPanel != null)
-            startPanel.SetActive(true);
-
-        if (startTitleText != null)
-            startTitleText.text = "SPIN BIKE CHALLENGE";
-
         if (warningText != null)
             warningText.text = "";
 
@@ -152,12 +143,6 @@ public class SpinBikeManager : MonoBehaviour
         pedalTimes.Clear();
 
         RandomTerrain();
-
-        if (startInstruction != null)
-        {
-            startInstruction.text =
-                "按 E 開始訓練\nA、D 交替踩踏\nS 煞車";
-        }
 
         UpdateUI();
     }
@@ -524,7 +509,7 @@ public class SpinBikeManager : MonoBehaviour
         if (warningText != null)
         {
             warningText.text =
-                "⚠ 危險！下坡速度達 60 km/h！請立即減速！\n" +
+                "危險！下坡速度達 60 km/h！請立即減速！\n" +
                 "剩餘時間：" +
                 Mathf.CeilToInt(remainingTime) +
                 " 秒";
@@ -769,7 +754,7 @@ public class SpinBikeManager : MonoBehaviour
             return;
 
         gameFinished = true;
-        if (!collisionFailure) GymEquipmentProgress.Instance.MarkEquipmentCompleted("SpinBike");
+        if (!collisionFailure) GymEquipmentProgress.Instance.MarkEquipmentCompleted("Bike");
 
         if (resultPanel != null)
             resultPanel.SetActive(true);
@@ -787,8 +772,6 @@ public class SpinBikeManager : MonoBehaviour
             }
         }
 
-        if (resultInstruction != null)
-            resultInstruction.text = "按 E 返回健身房";
     }
 
     private void HandleResultInput()

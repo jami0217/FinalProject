@@ -41,6 +41,13 @@ public class TreadmillGame : MonoBehaviour
     public TMP_Text distanceText;
     public TMP_Text comboText;
 
+    [Header("UI Labels")]
+    [SerializeField] public string timeLabel = "時間";
+    [SerializeField] public string speedLabel = "速度";
+    [SerializeField] public string distanceLabel = "距離";
+    [SerializeField] public string comboLabel = "連擊";
+    [SerializeField] public string bestComboLabel = "最佳連擊";
+
     [Header("UI - Rhythm")]
     public RectTransform keySequence;
     public GameObject keyNotePrefab;
@@ -199,16 +206,16 @@ public class TreadmillGame : MonoBehaviour
             retryButton.SetActive(false);
 
         if (timerText != null)
-            timerText.text = "TIME 00:00";
+            timerText.text = $"{timeLabel} 00:00";
 
         if (speedText != null)
-            speedText.text = "SPEED 1.0x";
+            speedText.text = $"{speedLabel} 1.0x";
 
         if (distanceText != null)
-            distanceText.text = "DISTANCE 0 m";
+            distanceText.text = $"{distanceLabel} 0 m";
 
         if (comboText != null)
-            comboText.text = "COMBO 0";
+            comboText.text = $"{comboLabel} 0";
 
         if (resultText != null)
             resultText.text = "";
@@ -532,17 +539,17 @@ public class TreadmillGame : MonoBehaviour
         if (timerText != null)
         {
             timerText.text =
-                $"TIME {minutes:00}:{seconds:00}";
+                $"{timeLabel} {minutes:00}:{seconds:00}";
         }
 
         if (speedText != null)
-            speedText.text = $"SPEED {currentSpeed:0.0}x";
+            speedText.text = $"{speedLabel} {currentSpeed:0.0}x";
 
         if (distanceText != null)
-            distanceText.text = $"DISTANCE {distance:0} m";
+            distanceText.text = $"{distanceLabel} {distance:0} m";
 
         if (comboText != null)
-            comboText.text = $"COMBO {combo}";
+            comboText.text = $"{comboLabel} {combo}";
     }
 
     private void EndGame(bool success)
@@ -578,9 +585,9 @@ public class TreadmillGame : MonoBehaviour
             {
                 resultText.text =
                     $"SUCCESS!\n" +
-                    $"DISTANCE {distance:0} m\n" +
-                    $"TIME {finalTime}\n" +
-                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"{distanceLabel} {distance:0} m\n" +
+                    $"{timeLabel} {finalTime}\n" +
+                    $"{bestComboLabel} {bestCombo}\n\n" +
                     $"PRESS E TO RETURN";
             }
         }
@@ -593,9 +600,9 @@ public class TreadmillGame : MonoBehaviour
             {
                 resultText.text =
                     $"RUN FINISHED\n" +
-                    $"DISTANCE {distance:0} m\n" +
-                    $"TIME {finalTime}\n" +
-                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"{distanceLabel} {distance:0} m\n" +
+                    $"{timeLabel} {finalTime}\n" +
+                    $"{bestComboLabel} {bestCombo}\n\n" +
                     $"PRESS E TO RETRY";
             }
         }

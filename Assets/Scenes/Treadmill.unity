@@ -1371,6 +1371,11 @@ MonoBehaviour:
   speedText: {fileID: 1097910370}
   distanceText: {fileID: 1472290462}
   comboText: {fileID: 1964554938}
+  timeLabel: "\u6642\u9593"
+  speedLabel: "\u901F\u5EA6"
+  distanceLabel: "\u8DDD\u96E2"
+  comboLabel: "\u9023\u64CA"
+  bestComboLabel: "\u6700\u4F73\u9023\u64CA"
   keySequence: {fileID: 1347902330}
   keyNotePrefab: {fileID: 8824060061659039854, guid: 1980003e15aa6584282199c2415b07d7, type: 3}
   initialSpeed: 1
