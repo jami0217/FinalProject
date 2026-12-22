@@ -56,7 +56,8 @@ public class TreadmillGame : MonoBehaviour
     public float judgmentPerfectRange = 35f;
     public float judgmentGoodRange = 85f;
 
-    public float targetDistance = 250f;
+    [Min(1), Tooltip("Consecutive successful notes required to complete this equipment.")]
+    public int targetCombo = 15;
 
     [Header("Stamina Settings")]
     public float baseStaminaDrain = 0.018f;
@@ -94,6 +95,7 @@ public class TreadmillGame : MonoBehaviour
 
     private const float TrackHalfWidth = 800f;
     private const float JudgmentPosition = 0f;
+    private int ComboGoal => Mathf.Max(1, targetCombo);
 
     private void Start()
     {
@@ -208,7 +210,7 @@ public class TreadmillGame : MonoBehaviour
             distanceText.text = "DISTANCE 0 m";
 
         if (comboText != null)
-            comboText.text = "COMBO 0";
+            comboText.text = $"COMBO 0/{ComboGoal}";
 
         if (resultText != null)
             resultText.text = "";
@@ -257,7 +259,7 @@ public class TreadmillGame : MonoBehaviour
         UpdateInput();
         UpdateUI();
 
-        if (distance >= targetDistance)
+        if (combo >= ComboGoal)
         {
             EndGame(true);
             return;
@@ -515,12 +517,10 @@ public class TreadmillGame : MonoBehaviour
         if (staminaBar != null)
             staminaBar.value = stamina;
 
-        // 目標距離進度
+        // 連續命中的完成進度；失誤時 combo 歸零，進度條也重新計算。
         if (progressBar != null)
         {
-            progressBar.value = targetDistance > 0f
-                ? Mathf.Clamp01(distance / targetDistance)
-                : 0f;
+            progressBar.value = Mathf.Clamp01((float)combo / ComboGoal);
         }
 
         // 累計時間：由 0 向上計時
@@ -542,7 +542,7 @@ public class TreadmillGame : MonoBehaviour
             distanceText.text = $"DISTANCE {distance:0} m";
 
         if (comboText != null)
-            comboText.text = $"COMBO {combo}";
+            comboText.text = $"COMBO {combo}/{ComboGoal}";
     }
 
     private void EndGame(bool success)
@@ -580,7 +580,7 @@ public class TreadmillGame : MonoBehaviour
                     $"SUCCESS!\n" +
                     $"DISTANCE {distance:0} m\n" +
                     $"TIME {finalTime}\n" +
-                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"BEST COMBO {bestCombo}/{ComboGoal}\n\n" +
                     $"PRESS E TO RETURN";
             }
         }
@@ -595,7 +595,7 @@ public class TreadmillGame : MonoBehaviour
                     $"RUN FINISHED\n" +
                     $"DISTANCE {distance:0} m\n" +
                     $"TIME {finalTime}\n" +
-                    $"BEST COMBO {bestCombo}\n\n" +
+                    $"BEST COMBO {bestCombo}/{ComboGoal}\n\n" +
                     $"PRESS E TO RETRY";
             }
         }

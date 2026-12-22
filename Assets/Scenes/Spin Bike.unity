@@ -1389,6 +1389,7 @@ MonoBehaviour:
   resultPanel: {fileID: 295324404}
   resultText: {fileID: 615436434}
   resultInstruction: {fileID: 139828249}
+  distanceGoalMetres: 300
   totalDistance: 3000
   maxUphillSpeedKmh: 20
   maxFlatSpeedKmh: 40

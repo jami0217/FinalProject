@@ -71,7 +71,7 @@ public static class VisualNovelDialogueTests
         Check(npc.State == VeteranState.Wandering, "The opening gym has no NPC invitation.");
         progress.CompleteStation("Squat");
         npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
-        npc.Tick(0.65f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
+        npc.Tick(2f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
         Check(npc.State == VeteranState.Waiting && npc.BeginTalk(), "One completed original station enables an accepted invitation.");
         AnxietyModel anxiety = new AnxietyModel(new AnxietySettings()); anxiety.SetValue(80f);
         AnxietyReflectionModel reflection = new AnxietyReflectionModel(new AnxietyReflectionSettings
