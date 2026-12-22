@@ -27,7 +27,7 @@ namespace FinalProject.Gym.Core
         private int automaticVeteranMinimumCompletedStations = 1;
         [SerializeField] private bool freezeVeteransDuringMinigames = true;
         [SerializeField, Min(0f), Tooltip("Repeat interval after an invitation or conversation ends. The return trip counts toward this time.")]
-        private float encounterQuietSeconds = 4f;
+        private float encounterQuietSeconds = 2f;
         [SerializeField] private bool paused;
         private readonly List<GymVeteranNPC> veterans = new List<GymVeteranNPC>();
         private readonly List<OverthinkingManager> legacyThoughts = new List<OverthinkingManager>();

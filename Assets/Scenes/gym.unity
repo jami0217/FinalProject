@@ -587,12 +587,12 @@ MonoBehaviour:
     displayName: "\u8DD1\u6B65\u6A5F"
   - id: Squat
     displayName: "\u6DF1\u8E72"
-  - id: Bike
+  - id: SpinBike
     displayName: "\u5065\u8EAB\u8ECA"
-  - id: LegPress
-    displayName: "\u817F\u63A8\u6A5F"
+  - id: PullUp
+    displayName: "\u5F15\u9AD4\u5411\u4E0A"
   anxietySettings:
-    initialValue: 20
+    initialValue: 45
     increasePerSecond: 8
     recoveryPerSecond: 3
     friendlyReduction: 40
@@ -644,13 +644,13 @@ MonoBehaviour:
     approachTimeout: 8
     waitingTimeout: 8
     returnTimeout: 8
-    cooldown: 4
-    noticeDuration: 0.65
+    cooldown: 2
+    noticeDuration: 2
     requirePlayerExitBeforeRepeat: 0
   automaticVeteranSpeed: 0.8
   automaticVeteranMinimumCompletedStations: 1
   freezeVeteransDuringMinigames: 1
-  encounterQuietSeconds: 4
+  encounterQuietSeconds: 2
   paused: 0
 --- !u!114 &151251948
 MonoBehaviour:
@@ -1598,7 +1598,7 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 22
+  m_fontSize: 21.35
   m_fontSizeBase: 22
   m_fontWeight: 400
   m_enableAutoSizing: 1
@@ -2074,8 +2074,8 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
-  m_Resource: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
+  m_audioClip: {fileID: 8300000, guid: 6cb4d87b05343414c9091c206b789653, type: 3}
+  m_Resource: {fileID: 8300000, guid: 6cb4d87b05343414c9091c206b789653, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.6
   m_Pitch: 1
@@ -6498,10 +6498,6 @@ PrefabInstance:
       value: 1.9008912
       objectReference: {fileID: 0}
     - target: {fileID: 641695860021445369, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      propertyPath: m_Enabled
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 641695860021445369, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_Offset.x
       value: 6.9706707
       objectReference: {fileID: 0}
@@ -6658,10 +6654,6 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4772806452792854907, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      propertyPath: m_SortingOrder
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 4772806452792854907, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SpriteSortPoint
       value: 1
       objectReference: {fileID: 0}
@@ -6718,10 +6710,6 @@ PrefabInstance:
       value: 1.912949
       objectReference: {fileID: 0}
     - target: {fileID: 6501010169361004644, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      propertyPath: m_Enabled
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 6501010169361004644, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_Offset.y
       value: -1.5154319
       objectReference: {fileID: 0}
@@ -6740,14 +6728,6 @@ PrefabInstance:
     - target: {fileID: 7313871683930629293, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SortingOrder
       value: -5
-      objectReference: {fileID: 0}
-    - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      propertyPath: m_SortingLayer
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      propertyPath: m_SortingLayerID
-      value: 112358753
       objectReference: {fileID: 0}
     - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SpriteSortPoint
@@ -6833,7 +6813,8 @@ PrefabInstance:
       propertyPath: m_SpriteSortPoint
       value: 1
       objectReference: {fileID: 0}
-    m_RemovedComponents: []
+    m_RemovedComponents:
+    - {fileID: 1706915406994033537, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
     m_RemovedGameObjects:
     - {fileID: 1186660104688595545, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
     m_AddedGameObjects: []
@@ -6850,12 +6831,6 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 663759074082767296, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2027730386}
-    - targetCorrespondingSourceObject: {fileID: 663759074082767296, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 2027730394}
-    - targetCorrespondingSourceObject: {fileID: 663759074082767296, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 2027730395}
   m_SourcePrefab: {fileID: 100100000, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
 --- !u!1 &1889884311
 GameObject:
@@ -8056,110 +8031,6 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 6461423192149371942, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
   m_PrefabInstance: {fileID: 1888428295}
   m_PrefabAsset: {fileID: 0}
---- !u!60 &2027730394
-PolygonCollider2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2027730375}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Density: 1
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ForceSendLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ForceReceiveLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ContactCaptureLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_CallbackLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_IsTrigger: 0
-  m_UsedByEffector: 0
-  m_CompositeOperation: 0
-  m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0}
-  m_SpriteTilingProperty:
-    border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0, y: 0}
-    oldSize: {x: 0, y: 0}
-    newSize: {x: 0, y: 0}
-    adaptiveTilingThreshold: 0
-    drawMode: 0
-    adaptiveTiling: 0
-  m_AutoTiling: 0
-  m_Points:
-    m_Paths:
-    - - {x: 5.124152, y: -5.5491705}
-      - {x: 4.52859, y: -6.656636}
-      - {x: 4.5435786, y: -7.9604216}
-      - {x: 9.95652, y: -7.9283085}
-      - {x: 10.078522, y: -5.526155}
-  m_UseDelaunayMesh: 0
---- !u!60 &2027730395
-PolygonCollider2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2027730375}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Density: 1
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ForceSendLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ForceReceiveLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ContactCaptureLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_CallbackLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_IsTrigger: 0
-  m_UsedByEffector: 0
-  m_CompositeOperation: 0
-  m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0}
-  m_SpriteTilingProperty:
-    border: {x: 0, y: 0, z: 0, w: 0}
-    pivot: {x: 0, y: 0}
-    oldSize: {x: 0, y: 0}
-    newSize: {x: 0, y: 0}
-    adaptiveTilingThreshold: 0
-    drawMode: 0
-    adaptiveTiling: 0
-  m_AutoTiling: 0
-  m_Points:
-    m_Paths:
-    - - {x: 1.4767951, y: -7.504974}
-      - {x: -10.057275, y: -7.774579}
-      - {x: -10.034877, y: -5.5082154}
-      - {x: 0.90529543, y: -5.529613}
-      - {x: 1.4857337, y: -6.601931}
-  m_UseDelaunayMesh: 0
 --- !u!1 &2055005914
 GameObject:
   m_ObjectHideFlags: 0
@@ -8724,7 +8595,7 @@ GameObject:
   - component: {fileID: 2128386967}
   - component: {fileID: 2128386970}
   - component: {fileID: 2128386972}
-  - component: {fileID: 2128386973}
+  - component: {fileID: 2128386971}
   m_Layer: 0
   m_Name: Adam
   m_TagString: Untagged
@@ -8883,35 +8754,8 @@ MonoBehaviour:
   transformationSfxVolume: 0.8
   logTransformations: 1
   enableEditorPreview: 1
---- !u!50 &2128386972
-Rigidbody2D:
-  serializedVersion: 5
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2128386966}
-  m_BodyType: 0
-  m_Simulated: 1
-  m_UseFullKinematicContacts: 0
-  m_UseAutoMass: 0
-  m_Mass: 1
-  m_LinearDamping: 0
-  m_AngularDamping: 0.05
-  m_GravityScale: 0
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_Interpolate: 0
-  m_SleepingMode: 1
-  m_CollisionDetection: 1
-  m_Constraints: 4
---- !u!70 &2128386973
-CapsuleCollider2D:
+--- !u!61 &2128386971
+BoxCollider2D:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -8944,9 +8788,45 @@ CapsuleCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: -0.13, y: 2.3}
-  m_Size: {x: 0.63, y: 0.35}
-  m_Direction: 1
+  m_Offset: {x: -0.14537919, y: 2.3860419}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 1, y: 1}
+    newSize: {x: 1, y: 1}
+    adaptiveTilingThreshold: 0.5
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  m_Size: {x: 1.0257838, y: 0.52953005}
+  m_EdgeRadius: 0
+--- !u!50 &2128386972
+Rigidbody2D:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2128386966}
+  m_BodyType: 0
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_GravityScale: 0
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 1
+  m_Constraints: 4
 --- !u!1 &2147255455
 GameObject:
   m_ObjectHideFlags: 0

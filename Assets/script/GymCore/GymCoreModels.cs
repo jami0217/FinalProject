@@ -6,7 +6,7 @@ namespace FinalProject.Gym.Core
     [Serializable]
     public sealed class AnxietySettings
     {
-        public float initialValue = 20f;
+        public float initialValue = 45f;
         public float increasePerSecond = 8f;
         public float recoveryPerSecond = 3f;
         public float friendlyReduction = 40f; // Serialized phase-one data only; phase two uses Reflection Settings.
@@ -23,7 +23,7 @@ namespace FinalProject.Gym.Core
         public AnxietySettings NormalizedCopy()
         {
             AnxietySettings copy = (AnxietySettings)MemberwiseClone();
-            copy.initialValue = Clamp(initialValue, 0f, 100f, 20f);
+            copy.initialValue = Clamp(initialValue, 0f, 100f, 45f);
             copy.increasePerSecond = Clamp(increasePerSecond, 0f, 100f, 8f);
             copy.recoveryPerSecond = Clamp(recoveryPerSecond, 0f, 100f, 3f);
             copy.friendlyReduction = Clamp(friendlyReduction, 0f, 100f, 40f);
@@ -154,8 +154,8 @@ namespace FinalProject.Gym.Core
         public float approachTimeout = 8f;
         public float waitingTimeout = 8f;
         public float returnTimeout = 8f;
-        public float cooldown = 4f;
-        public float noticeDuration = 0.65f;
+        public float cooldown = 2f;
+        public float noticeDuration = 2f;
         public bool requirePlayerExitBeforeRepeat = false;
         public VeteranApproachSettings NormalizedCopy()
         {
@@ -167,8 +167,8 @@ namespace FinalProject.Gym.Core
             copy.approachTimeout = AnxietySettings.Clamp(approachTimeout, 0.5f, 60f, 8f);
             copy.waitingTimeout = AnxietySettings.Clamp(waitingTimeout, 0.5f, 60f, 8f);
             copy.returnTimeout = AnxietySettings.Clamp(returnTimeout, 0.5f, 60f, 8f);
-            copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 4f);
-            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 0.65f);
+            copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 2f);
+            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 2f);
             return copy;
         }
     }
@@ -296,7 +296,7 @@ namespace FinalProject.Gym.Core
         {
             if (owner != id || quietPeriodStarted) return;
             quietPeriodStarted = true;
-            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 4f);
+            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 2f);
         }
         public void Release(int id, double now, float quietSeconds)
         {
