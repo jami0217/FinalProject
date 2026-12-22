@@ -16,9 +16,11 @@ public sealed class MinigameReturnButton : MonoBehaviour
     [SerializeField] private Vector2 cornerButtonMargin = new Vector2(20f, 20f);
     [SerializeField] private Vector2 resultButtonSize = new Vector2(220f, 60f);
     [SerializeField] private Vector2 resultButtonOffset = new Vector2(0f, -80f);
+    [SerializeField] private bool showResultButton = true;
     [SerializeField] private string cornerButtonLabel = "返回";
     [SerializeField] private string resultButtonLabel = "回到健身房";
     [SerializeField, Min(8f)] private float buttonFontSize = 24f;
+    [SerializeField] private TMP_FontAsset buttonFont;
     [SerializeField, Min(1f)] private float borderThickness = 4f;
 
     private static readonly string[] MinigameScenes =
@@ -54,19 +56,23 @@ public sealed class MinigameReturnButton : MonoBehaviour
         CreateButton("BackToGymButton", cornerButtonLabel, Vector2.one, Vector2.one,
             new Vector2(-cornerButtonMargin.x, -cornerButtonMargin.y), cornerButtonSize, Vector2.one);
 
-        resultText = FindResultText();
-        RectTransform resultRect = resultText != null ? resultText.rectTransform : null;
-        Vector2 anchorMin = resultRect != null ? resultRect.anchorMin : new Vector2(0.5f, 0.5f);
-        Vector2 anchorMax = resultRect != null ? resultRect.anchorMax : anchorMin;
-        Vector2 position = resultRect != null ? resultRect.anchoredPosition : Vector2.zero;
-        resultButton = CreateButton("ResultBackToGymButton", resultButtonLabel, anchorMin, anchorMax,
-            position + resultButtonOffset, resultButtonSize, null);
-        resultButton.gameObject.SetActive(false);
+        if (showResultButton)
+        {
+            resultText = FindResultText();
+            RectTransform resultRect = resultText != null ? resultText.rectTransform : null;
+            Vector2 anchorMin = resultRect != null ? resultRect.anchorMin : new Vector2(0.5f, 0.5f);
+            Vector2 anchorMax = resultRect != null ? resultRect.anchorMax : anchorMin;
+            Vector2 position = resultRect != null ? resultRect.anchoredPosition : Vector2.zero;
+            resultButton = CreateButton("ResultBackToGymButton", resultButtonLabel, anchorMin, anchorMax,
+                position + resultButtonOffset, resultButtonSize, null);
+            if (resultButton != null)
+                resultButton.gameObject.SetActive(false);
+        }
     }
 
     private void Update()
     {
-        if (resultButton != null && resultText != null)
+        if (showResultButton && resultButton != null && resultText != null)
             resultButton.gameObject.SetActive(!string.IsNullOrWhiteSpace(resultText.text));
     }
 
@@ -123,7 +129,7 @@ public sealed class MinigameReturnButton : MonoBehaviour
         TextMeshProUGUI text = textObject.GetComponent<TextMeshProUGUI>();
         text.text = label;
         text.alignment = TextAlignmentOptions.Center;
-        text.font = FinalProject.Gym.Core.ChineseFontProvider.Resolve();
+        text.font = buttonFont != null ? buttonFont : FinalProject.Gym.Core.ChineseFontProvider.Resolve();
         text.fontSize = buttonFontSize;
         text.color = buttonTextColor;
         text.fontStyle = FontStyles.Bold;

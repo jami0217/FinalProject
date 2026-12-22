@@ -126,11 +126,6 @@ public class AssistedPullUpManager : MonoBehaviour
         if (startPanel != null)
             startPanel.SetActive(true);
 
-        if (startTitleText != null)
-            startTitleText.text = "PULL-UP CHALLENGE";
-
-        if (startInstructionText != null)
-            startInstructionText.text = "按 E 開始挑戰";
     }
 
     void Update()
