@@ -566,6 +566,7 @@ public class TreadmillGame : MonoBehaviour
 
         if (success)
         {
+            GymEquipmentProgress.Instance.MarkEquipmentCompleted("Treadmill");
             if (anxiety != null)
                 anxiety.ReportGameplaySuccess();
 

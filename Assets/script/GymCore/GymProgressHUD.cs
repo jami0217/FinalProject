@@ -1,5 +1,6 @@
 using System.Text;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace FinalProject.Gym.Core
 {
@@ -8,9 +9,20 @@ namespace FinalProject.Gym.Core
         private GymGameBridge bridge;
         private GymCoreUI ui;
         private GymProgressManager source;
+        private void OnEnable()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            if (bridge == null) bridge = GymGameBridge.Instance;
+            if (bridge != null && ui == null) ui = bridge.UI;
+            if (bridge != null && bridge.Progress != null && ui != null) Bind(bridge, ui);
+        }
+        private void Start() { SyncFromPersistentCenter(); Refresh(); }
         public void Bind(GymGameBridge context, GymCoreUI view)
         {
+            if (context == null || context.Progress == null || view == null) return;
             Unsubscribe(); bridge = context; ui = view;
+            SyncFromPersistentCenter();
             source = bridge.Progress;
             source.ProgressChanged += Refresh;
             if (ui.restartButton != null) ui.restartButton.onClick.AddListener(Restart);
@@ -35,6 +47,20 @@ namespace FinalProject.Gym.Core
             }
             ui.stationStatusText.text = lines.ToString();
         }
+        private void SyncFromPersistentCenter()
+        {
+            if (bridge == null || bridge.Progress == null || GymEquipmentProgress.Instance == null) return;
+            foreach (string id in GymEquipmentProgress.Instance.CompletedEquipmentIds)
+                bridge.Progress.CompleteStation(id);
+        }
+        private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (scene.name != "gym") return;
+            if (bridge == null) bridge = GymGameBridge.Instance;
+            if (bridge != null && ui == null) ui = bridge.UI;
+            SyncFromPersistentCenter();
+            Refresh();
+        }
         private void Restart() { if (bridge != null) bridge.RestartRound(); }
         private void Unsubscribe()
         {
@@ -42,7 +68,6 @@ namespace FinalProject.Gym.Core
             source = null;
             if (ui != null && ui.restartButton != null) ui.restartButton.onClick.RemoveListener(Restart);
         }
-        private void OnDisable() { Unsubscribe(); }
-        private void OnEnable() { if (Application.isPlaying && bridge != null && ui != null) Bind(bridge, ui); }
+        private void OnDisable() { SceneManager.sceneLoaded -= OnSceneLoaded; Unsubscribe(); }
     }
 }

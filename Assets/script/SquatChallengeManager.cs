@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using TMPro;
+using FinalProject.Gym.Core;
 
 public class SquatChallengeManager : MonoBehaviour
 {
@@ -622,6 +623,7 @@ public class SquatChallengeManager : MonoBehaviour
 
     private void WinGame()
     {
+        GymEquipmentProgress.Instance.MarkEquipmentCompleted("Squat");
         gameWon = true;
         gameStarted = false;
 

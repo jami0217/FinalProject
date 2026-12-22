@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using UnityEngine.SceneManagement;
+using FinalProject.Gym.Core;
 
 public class AssistedPullUpManager : MonoBehaviour
 {
@@ -684,6 +685,7 @@ public class AssistedPullUpManager : MonoBehaviour
 
         if (success)
         {
+            GymEquipmentProgress.Instance.MarkEquipmentCompleted("PullUp");
             successExitAvailable = true;
             retryAvailable = false;
 

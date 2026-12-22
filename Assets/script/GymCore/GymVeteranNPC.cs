@@ -147,8 +147,9 @@ namespace FinalProject.Gym.Core
             }
             bool allowDiscovery = State != VeteranState.Wandering || bridge.TryReserveEncounter(this);
             if ((State == VeteranState.Detected || State == VeteranState.Approaching || State == VeteranState.Waiting)
-                && !HasLineOfSight()) model.Dismiss();
+                && !HasLineOfSight()) Dismiss();
             model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false, allowDiscovery);
+            if (State == VeteranState.Leaving) bridge.BeginEncounterQuietPeriod(this);
             if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
             {
                 bridge.ReleaseEncounter(this);
@@ -169,7 +170,12 @@ namespace FinalProject.Gym.Core
         }
 
         public bool BeginTalk() => CanTalk && model.BeginTalk();
-        public void Dismiss() { if (model != null) model.Dismiss(); }
+        public void Dismiss()
+        {
+            if (model == null) return;
+            model.Dismiss();
+            if (State == VeteranState.Leaving && bridge != null) bridge.BeginEncounterQuietPeriod(this);
+        }
         public void ResetForNewRound()
         {
             if (bridge != null) bridge.ReleaseEncounter(this);
