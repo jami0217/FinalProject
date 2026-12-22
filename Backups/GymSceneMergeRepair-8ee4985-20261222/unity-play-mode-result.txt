@@ -1,0 +1,3 @@
+Edit-mode hierarchy loaded: player, camera, NPC spawner, five equipment interactions and valid depth-sorting references; no missing scripts.
+Play-mode hierarchy: Alex, Peetaria, 健身老手 C; all five NPCs and the player retain depth sorting.
+PASS: repaired gym loads and initializes its player, camera, NPCs, equipment and preserved dialogue/depth sorting.
