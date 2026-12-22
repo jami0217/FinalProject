@@ -199,8 +199,13 @@ namespace FinalProject.Gym.NPC
         }
         private void Animate(float speed)
         {
-            if (animator != null && hasSpeedParameter) animator.SetFloat(speedParameter, speed);
-            UpdateAnimatedVisual(speed > 0f);
+            if (animator != null)
+            {
+                if (hasSpeedParameter) animator.SetFloat(speedParameter, speed);
+                animator.SetBool("IsWalking", speed > 0.01f);
+                animator.SetFloat("MoveX", facingDirection.x);
+                animator.SetFloat("MoveY", facingDirection.y);
+            }
         }
 
         private void UpdateAnimatedVisual(bool running)
