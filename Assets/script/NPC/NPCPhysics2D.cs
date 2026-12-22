@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace FinalProject.Gym.NPC
 {
@@ -55,9 +55,9 @@ namespace FinalProject.Gym.NPC
         {
             if (collider == null || collider == area || collider.isTrigger) return false;
             if (self != null && collider.attachedRigidbody == self) return false;
-            return !TryGetPlayer(collider, out _);
+            if (TryGetPlayer(collider, out _)) return false;
+            return true;
         }
-
         public static bool BlocksActorOrEquipment(Collider2D collider, Collider2D area, Rigidbody2D self)
         {
             if (collider == null || collider == area || (self != null && collider.attachedRigidbody == self)) return false;

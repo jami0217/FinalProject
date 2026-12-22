@@ -201,13 +201,13 @@ namespace FinalProject.Gym.NPC
         {
             if (animator != null)
             {
-                if (hasSpeedParameter) animator.SetFloat(speedParameter, speed);
+                animator.SetFloat("Speed", speed > 0.01f ? 1f : 0f);
                 animator.SetBool("IsWalking", speed > 0.01f);
+                animator.SetBool("IsRunning", speed > 0.01f);
                 animator.SetFloat("MoveX", facingDirection.x);
                 animator.SetFloat("MoveY", facingDirection.y);
             }
         }
-
         private void UpdateAnimatedVisual(bool running)
         {
             GameObject[] prefabs = running ? runPrefabs : idlePrefabs;
