@@ -23,6 +23,13 @@ public class PlayerGymInteractor : MonoBehaviour
     {
         GymGameManager manager = GymGameManager.Instance;
 
+        if (SceneManager.GetActiveScene().name != "gym")
+        {
+            if (manager != null)
+                manager.SetInteractionPrompt(string.Empty);
+            return;
+        }
+
         if (manager == null || manager.IsMiniGameOpen)
             return;
 

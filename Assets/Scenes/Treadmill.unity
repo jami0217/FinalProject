@@ -1385,9 +1385,9 @@ MonoBehaviour:
   spawnInterval: 0.9
   judgmentPerfectRange: 35
   judgmentGoodRange: 85
-  targetDistance: 250
-  baseStaminaDrain: 0.018
-  missStaminaPenalty: 0.02
+  targetDistance: 150
+  baseStaminaDrain: 0.005
+  missStaminaPenalty: 0.005
   baseDistancePerSecond: 4
   progressStationId: Treadmill
 --- !u!4 &1310621336

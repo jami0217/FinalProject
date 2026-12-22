@@ -9001,9 +9001,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 2128386968}
-  playerVisualRoot: {fileID: 803215223}
-  playerVisualSpriteRenderer: {fileID: 326919734}
-  playerVisualAnimator: {fileID: 326919733}
+  playerVisualRoot: {fileID: 1131253890}
+  playerVisualSpriteRenderer: {fileID: 1131253893}
+  playerVisualAnimator: {fileID: 1131253891}
   stage0:
     stageName: "\u521D\u59CB Adam"
     visualScaleMultiplier: 1
@@ -9017,7 +9017,7 @@ MonoBehaviour:
     message: 
   stage1:
     stageName: "\u521D\u968E\u589E\u808C Adam"
-    visualScaleMultiplier: 1.15
+    visualScaleMultiplier: 1.5
     appearanceSprite: {fileID: 0}
     animatorController: {fileID: 0}
     visualOnlyPrefab: {fileID: 0}
@@ -9028,7 +9028,7 @@ MonoBehaviour:
     message: "Adam \u8B8A\u5F97\u66F4\u5F37\u58EF\u4E86\uFF01"
   stage2:
     stageName: "\u9032\u968E\u589E\u808C Adam"
-    visualScaleMultiplier: 1.3
+    visualScaleMultiplier: 1.5
     appearanceSprite: {fileID: 0}
     animatorController: {fileID: 0}
     visualOnlyPrefab: {fileID: 0}
