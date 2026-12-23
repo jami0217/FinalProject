@@ -2433,7 +2433,7 @@ MonoBehaviour:
   walkableArea: {fileID: 1165962326}
   obstacleLayers:
     serializedVersion: 2
-    m_Bits: 51
+    m_Bits: 4294967295
   minimumSpawnSpacing: 1
   wanderRadius: 1.6
   moveSpeed: 0.65
@@ -2674,7 +2674,7 @@ Transform:
   m_GameObject: {fileID: 693612810}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.7, y: -1.8, z: 0}
+  m_LocalPosition: {x: -1.38, y: -5.19, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -5055,7 +5055,7 @@ BoxCollider2D:
   m_UsedByEffector: 0
   m_CompositeOperation: 0
   m_CompositeOrder: 0
-  m_Offset: {x: -5.053479, y: -0.440979}
+  m_Offset: {x: -4.9552755, y: -1.8976727}
   m_SpriteTilingProperty:
     border: {x: 0, y: 0, z: 0, w: 0}
     pivot: {x: 0, y: 0}
@@ -5065,7 +5065,7 @@ BoxCollider2D:
     drawMode: 0
     adaptiveTiling: 0
   m_AutoTiling: 0
-  m_Size: {x: 22.106962, y: 12.113939}
+  m_Size: {x: 22.106962, y: 10.379001}
   m_EdgeRadius: 0
 --- !u!4 &1165962327
 Transform:
@@ -6655,6 +6655,10 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 4772806452792854907, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
+      propertyPath: m_SortingOrder
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4772806452792854907, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SpriteSortPoint
       value: 1
       objectReference: {fileID: 0}
@@ -6729,6 +6733,14 @@ PrefabInstance:
     - target: {fileID: 7313871683930629293, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SortingOrder
       value: -5
+      objectReference: {fileID: 0}
+    - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
+      propertyPath: m_SortingLayer
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
+      propertyPath: m_SortingLayerID
+      value: -1516514087
       objectReference: {fileID: 0}
     - target: {fileID: 7579915472122823015, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
       propertyPath: m_SpriteSortPoint
@@ -6818,6 +6830,7 @@ PrefabInstance:
     - {fileID: 1706915406994033537, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
     m_RemovedGameObjects:
     - {fileID: 1186660104688595545, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
+    - {fileID: 5731674534374276126, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 663759074082767296, guid: 31a7a7bf8eda0774691be4b2c9657c48, type: 3}
@@ -7835,7 +7848,7 @@ Transform:
   m_GameObject: {fileID: 2025854785}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3, y: -1.7, z: 0}
+  m_LocalPosition: {x: -1.63, y: -1.7, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

@@ -20,6 +20,10 @@ namespace FinalProject.Gym.NPC
         [SerializeField] private string speedParameter = "Speed";
         [SerializeField] private bool avoidActorsAndEquipment = true;
 
+        [Header("腳底碰撞圓微調")]
+        [SerializeField] private Vector2 footColliderOffset = new Vector2(0f, -0.35f);
+        [SerializeField, Min(0.05f)] private float footColliderRadius = 0.2f;
+
         private readonly Collider2D[] overlaps = new Collider2D[32];
         private readonly RaycastHit2D[] hits = new RaycastHit2D[32];
         private readonly System.Random random = new System.Random(System.Guid.NewGuid().GetHashCode());
@@ -55,7 +59,7 @@ namespace FinalProject.Gym.NPC
         public void RestartWanderingAtCurrentPosition()
         {
             if (body == null) return;
-            // Keep the original activity center after approaching a player; never migrate the home to the right.
+            EnsureSafePositionFromWall();
             Pause();
         }
 
@@ -66,6 +70,7 @@ namespace FinalProject.Gym.NPC
             wanderRadius = Mathf.Max(0.1f, radius); moveSpeed = Mathf.Max(0.05f, speed);
             if (visual != null) characterRenderer = visual;
             if (ownedPlaceholder != null) generatedSprite = ownedPlaceholder;
+            EnsureSafePositionFromWall();
         }
 
         public void SetAnimationPrefabs(GameObject[] idle, GameObject[] run, string characterId)
@@ -132,7 +137,12 @@ namespace FinalProject.Gym.NPC
             body.freezeRotation = true;
             // Movement casts stop at walls, while the NPC body never pushes or traps the player.
             bodyCollider.isTrigger = true;
+            bodyCollider.offset = footColliderOffset;
+            bodyCollider.radius = footColliderRadius;
+
             origin = body.position;
+            EnsureSafePositionFromWall();
+
             if (characterRenderer == null) characterRenderer = GetComponentInChildren<SpriteRenderer>();
             if (characterRenderer != null && characterRenderer.sprite == null)
             {
@@ -144,6 +154,47 @@ namespace FinalProject.Gym.NPC
                 foreach (AnimatorControllerParameter parameter in animator.parameters)
                     if (parameter.name == speedParameter && parameter.type == AnimatorControllerParameterType.Float) hasSpeedParameter = true;
             Pause();
+        }
+
+        /// <summary>
+        /// 如果生成點太靠近牆壁導致腳底碰撞圓重疊，自動往周圍安全地板推開，避免一出生就卡死。
+        /// </summary>
+        private void EnsureSafePositionFromWall()
+        {
+            if (body == null || bodyCollider == null || walkableArea == null) return;
+
+            Vector2 currentFoot = body.position + BodyOffset;
+            if (NPCPhysics2D.CanStand(currentFoot, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment))
+                return;
+
+            // 依序往 8 個方向（優先往上離開下牆）搜尋最近的安全點
+            Vector2[] directions =
+            {
+                Vector2.up,
+                new Vector2(0.7f, 0.7f),
+                new Vector2(-0.7f, 0.7f),
+                Vector2.right,
+                Vector2.left,
+                new Vector2(0.7f, -0.7f),
+                new Vector2(-0.7f, -0.7f),
+                Vector2.down
+            };
+
+            for (float dist = 0.15f; dist <= 2.0f; dist += 0.15f)
+            {
+                foreach (Vector2 dir in directions)
+                {
+                    Vector2 candidateFoot = currentFoot + dir * dist;
+                    if (NPCPhysics2D.CanStand(candidateFoot, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment))
+                    {
+                        Vector2 safeBodyPos = candidateFoot - BodyOffset;
+                        body.position = safeBodyPos;
+                        transform.position = safeBodyPos;
+                        origin = safeBodyPos;
+                        return;
+                    }
+                }
+            }
         }
 
         private void FixedUpdate()
@@ -220,7 +271,6 @@ namespace FinalProject.Gym.NPC
         {
             if (WithinWanderArea(point) && InsidePatrol(point)) return true;
             Vector2 current = body.position + BodyOffset;
-            // If a veteran left its patrol to talk, permit gradual movement home without teleporting or shifting home.
             return (!WithinWanderArea(current) || !InsidePatrol(current))
                 && (point - Center).sqrMagnitude < (current - Center).sqrMagnitude;
         }
@@ -254,7 +304,6 @@ namespace FinalProject.Gym.NPC
             activeVisual = targetVisual;
             activeVisual.SetActive(true);
 
-            // 確保 Animator 啟用且速度正常，並從第 0 幀播放預設狀態（不使用 Rebind）
             Animator visualAnim = activeVisual.GetComponentInChildren<Animator>(true);
             if (visualAnim != null)
             {
@@ -277,6 +326,7 @@ namespace FinalProject.Gym.NPC
         {
             wanderRadius = Mathf.Max(0.1f, wanderRadius); moveSpeed = Mathf.Max(0.05f, moveSpeed);
             minimumPause = Mathf.Max(0f, minimumPause); maximumPause = Mathf.Max(minimumPause, maximumPause);
+            footColliderRadius = Mathf.Max(0.05f, footColliderRadius);
         }
 
         private void OnDrawGizmosSelected()
