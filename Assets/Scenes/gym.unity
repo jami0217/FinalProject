@@ -2062,7 +2062,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   audioSource: {fileID: 540208919}
-  bgmClip: {fileID: 8300000, guid: 658a2021f97ca40e289a43fc3bd8312f, type: 3}
+  bgmClip: {fileID: 8300000, guid: 8383dcb314d4a4e4f9da4dee44a84041, type: 3}
   sfxClip: {fileID: 0}
 --- !u!82 &540208919
 AudioSource:
@@ -2074,8 +2074,8 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
-  m_audioClip: {fileID: 8300000, guid: 6cb4d87b05343414c9091c206b789653, type: 3}
-  m_Resource: {fileID: 8300000, guid: 6cb4d87b05343414c9091c206b789653, type: 3}
+  m_audioClip: {fileID: 8300000, guid: 8383dcb314d4a4e4f9da4dee44a84041, type: 3}
+  m_Resource: {fileID: 8300000, guid: 8383dcb314d4a4e4f9da4dee44a84041, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.6
   m_Pitch: 1
