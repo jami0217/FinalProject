@@ -30,7 +30,7 @@ public static class AnxietyPhase2Tests
         Check(npc.State == VeteranState.Wandering, "The first workout still precedes NPC invitations.");
         progress.CompleteStation("Squat");
         npc.Tick(0.02f, 1f, 0f, false, NPCWorkoutGate.IsUnlocked(progress.CompletedCount));
-        npc.Tick(0.65f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
+        npc.Tick(2f, 1f, 0f, false); npc.Tick(0.02f, 1f, 0f, false);
         Check(npc.State == VeteranState.Waiting && npc.BeginTalk(), "An eligible NPC waits for player acceptance.");
         AnxietyModel anxiety = new AnxietyModel(new AnxietySettings()); anxiety.SetValue(80f);
         AnxietyReflectionModel reflection = new AnxietyReflectionModel(Fast());

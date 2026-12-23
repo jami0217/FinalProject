@@ -30,6 +30,7 @@ namespace FinalProject.Gym.Core
         private VeteranApproachModel model;
         private Rigidbody2D body;
         private CircleCollider2D bodyCollider;
+        private Collider2D playerBodyCollider;
         private NPCWander2D wander;
         private SpriteRenderer visual;
         private Vector2 home;
@@ -83,8 +84,14 @@ namespace FinalProject.Gym.Core
             automaticDisplayName = "健身老手 " + (ordinal < 26 ? ((char)('A' + Mathf.Max(0, ordinal))).ToString() : (ordinal + 1).ToString());
         }
         public VeteranState State => model != null ? model.State : VeteranState.Wandering;
+        private Vector2 BodyPosition => bodyCollider != null ? (Vector2)bodyCollider.bounds.center : (Vector2)transform.position;
+        // The gym player's feet/collider are offset from its root. All encounter checks and
+        // movement must target the same physical position, otherwise the player blocks arrival.
+        private Vector2 PlayerPosition => playerBodyCollider != null && playerBodyCollider.enabled
+            && playerBodyCollider.gameObject.activeInHierarchy
+                ? (Vector2)playerBodyCollider.bounds.center : (Vector2)bridge.Player.transform.position;
         public float PlayerDistance => bridge != null && bridge.Player != null
-            ? Vector2.Distance(transform.position, bridge.Player.transform.position) : float.PositiveInfinity;
+            ? Vector2.Distance(BodyPosition, PlayerPosition) : float.PositiveInfinity;
         private bool HasRequiredProgress => bridge != null && bridge.Progress != null
             && NPCWorkoutGate.IsUnlocked(bridge.Progress.CompletedCount, minimumCompletedStations);
         public bool IsAnxietySource => isActiveAndEnabled && HasRequiredProgress && (State == VeteranState.Detected
@@ -110,6 +117,7 @@ namespace FinalProject.Gym.Core
             bridge = context;
             body = GetComponent<Rigidbody2D>();
             bodyCollider = GetComponent<CircleCollider2D>();
+            playerBodyCollider = bridge.Player != null ? bridge.Player.GetComponent<Collider2D>() : null;
             wander = GetComponent<NPCWander2D>();
             visual = GetComponentInChildren<SpriteRenderer>();
             settings = (settings ?? new VeteranApproachSettings()).NormalizedCopy();
@@ -147,8 +155,9 @@ namespace FinalProject.Gym.Core
             }
             bool allowDiscovery = State != VeteranState.Wandering || bridge.TryReserveEncounter(this);
             if ((State == VeteranState.Detected || State == VeteranState.Approaching || State == VeteranState.Waiting)
-                && !HasLineOfSight()) model.Dismiss();
+                && !HasLineOfSight()) Dismiss();
             model.Tick(Time.fixedDeltaTime, PlayerDistance, Vector2.Distance(body.position, home), false, allowDiscovery);
+            if (State == VeteranState.Leaving) bridge.BeginEncounterQuietPeriod(this);
             if (State == VeteranState.Wandering || State == VeteranState.Cooldown)
             {
                 bridge.ReleaseEncounter(this);
@@ -157,19 +166,25 @@ namespace FinalProject.Gym.Core
             }
             TakeMovement();
             body.linearVelocity = Vector2.zero;
-            Vector2 player = bridge.Player.transform.position;
-            Face(player - body.position);
+            Vector2 player = PlayerPosition;
+            Vector2 bodyPosition = BodyPosition;
+            Face(player - bodyPosition);
             if (State == VeteranState.Approaching)
             {
-                Vector2 away = (body.position - player).normalized;
+                Vector2 away = (bodyPosition - player).normalized;
                 if (away.sqrMagnitude < 0.01f) away = Vector2.left;
-                MoveTowards(player + away * settings.stopDistance);
+                MoveTowards(player + away * settings.stopDistance - (bodyPosition - body.position));
             }
             else if (State == VeteranState.Leaving) MoveTowards(home);
         }
 
         public bool BeginTalk() => CanTalk && model.BeginTalk();
-        public void Dismiss() { if (model != null) model.Dismiss(); }
+        public void Dismiss()
+        {
+            if (model == null) return;
+            model.Dismiss();
+            if (State == VeteranState.Leaving && bridge != null) bridge.BeginEncounterQuietPeriod(this);
+        }
         public void ResetForNewRound()
         {
             if (bridge != null) bridge.ReleaseEncounter(this);
@@ -181,7 +196,7 @@ namespace FinalProject.Gym.Core
             if (!requireLineOfSight) return true;
             if (bridge == null || bridge.Player == null || body == null) return false;
             ContactFilter2D filter = NPCPhysics2D.ObstacleFilter(obstacleLayers);
-            int count = Physics2D.Linecast(body.position, bridge.Player.transform.position, filter, hits);
+            int count = Physics2D.Linecast(BodyPosition, PlayerPosition, filter, hits);
             if (count == hits.Length) return false;
             for (int i = 0; i < count; i++)
             {

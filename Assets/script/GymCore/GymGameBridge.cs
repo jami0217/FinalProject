@@ -17,7 +17,7 @@ namespace FinalProject.Gym.Core
         [SerializeField] private AnxietyReflectionSettings reflectionSettings = new AnxietyReflectionSettings();
         [SerializeField] private bool freezeAnxietyDuringMinigames = true;
         [SerializeField] private bool createNpcSupportIfMissing = true;
-        [SerializeField, Range(0, 10)] private int veteranCount = 2;
+        [SerializeField, Range(0, 10)] private int veteranCount = 3;
         [SerializeField] private NPCWander2D[] veteranCandidates;
         [SerializeField, Tooltip("Optional looks for automatically registered veteran A, B, etc. Explicit NPC portraits/dialogue take precedence.")]
         private NPCDialogueAppearance[] automaticDialogueAppearances = new NPCDialogueAppearance[0];
@@ -26,8 +26,8 @@ namespace FinalProject.Gym.Core
         [SerializeField, Min(1), Tooltip("Completed stations needed before automatic NPCs approach. Old values below one are treated as one.")]
         private int automaticVeteranMinimumCompletedStations = 1;
         [SerializeField] private bool freezeVeteransDuringMinigames = true;
-        [SerializeField, Min(0f), Tooltip("Quiet time after a visitor returns, before another NPC may approach.")]
-        private float encounterQuietSeconds = 6f;
+        [SerializeField, Min(0f), Tooltip("Repeat interval after an invitation or conversation ends. The return trip counts toward this time.")]
+        private float encounterQuietSeconds = 2f;
         [SerializeField] private bool paused;
         private readonly List<GymVeteranNPC> veterans = new List<GymVeteranNPC>();
         private readonly List<OverthinkingManager> legacyThoughts = new List<OverthinkingManager>();
@@ -125,33 +125,52 @@ namespace FinalProject.Gym.Core
             CollectLegacyThoughts();
             List<NPCWander2D> candidates = new List<NPCWander2D>();
             if (veteranCandidates != null)
-                foreach (NPCWander2D candidate in veteranCandidates) if (candidate != null && !candidates.Contains(candidate)) candidates.Add(candidate);
+                foreach (NPCWander2D candidate in veteranCandidates)
+                    if (candidate != null && candidate.isActiveAndEnabled && candidate.gameObject.scene == gameObject.scene
+                        && !candidates.Contains(candidate)) candidates.Add(candidate);
             bool explicitCandidates = candidates.Count > 0;
             if (candidates.Count == 0)
             {
                 foreach (NPCWander2D candidate in FindObjectsByType<NPCWander2D>(FindObjectsSortMode.None))
                     if (candidate.gameObject.scene == gameObject.scene) candidates.Add(candidate);
-                candidates.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+                candidates.Sort((a, b) =>
+                {
+                    int position = a.transform.position.x.CompareTo(b.transform.position.x);
+                    return position != 0 ? position : a.GetInstanceID().CompareTo(b.GetInstanceID());
+                });
             }
+            // Preserve authored dialogue NPCs first; never replace their individual data with automatic appearances.
+            List<GymVeteranNPC> authoredVeterans = new List<GymVeteranNPC>();
             foreach (GymVeteranNPC veteran in FindObjectsByType<GymVeteranNPC>(FindObjectsSortMode.None))
-                if (veteran.gameObject.scene == gameObject.scene) veteran.Initialize(this);
-            // Choose across the map instead of always promoting the NPCs nearest the right-side player spawn.
-            int desired = Mathf.Min(veteranCount, candidates.Count);
-            for (int i = 0; i < candidates.Count && veterans.Count < veteranCount; i++)
+                if (veteran.isActiveAndEnabled && veteran.gameObject.scene == gameObject.scene) authoredVeterans.Add(veteran);
+            authoredVeterans.Sort((a, b) =>
             {
-                int index = i;
-                if (!explicitCandidates && i < desired)
-                    index = desired == 1 ? candidates.Count / 2
-                        : Mathf.RoundToInt(i * (candidates.Count - 1f) / (desired - 1f));
-                GymVeteranNPC veteran = candidates[index].GetComponent<GymVeteranNPC>();
+                int data = (b.VisualNovelDialogue != null).CompareTo(a.VisualNovelDialogue != null);
+                return data != 0 ? data : a.GetInstanceID().CompareTo(b.GetInstanceID());
+            });
+            foreach (GymVeteranNPC veteran in authoredVeterans) veteran.Initialize(this);
+            if (!explicitCandidates)
+            {
+                List<NPCWander2D> spread = new List<NPCWander2D>();
+                foreach (int index in NPCVeteranSelection.SpreadIndices(candidates.Count, veteranCount)) spread.Add(candidates[index]);
+                // Fall back to every remaining candidate if a preferred NPC is already registered or disabled.
+                foreach (NPCWander2D candidate in candidates) if (!spread.Contains(candidate)) spread.Add(candidate);
+                candidates = spread;
+            }
+            foreach (NPCWander2D candidate in candidates)
+            {
+                if (veterans.Count >= veteranCount) break;
+                if (!candidate.isActiveAndEnabled) continue;
+                GymVeteranNPC veteran = candidate.GetComponent<GymVeteranNPC>();
                 if (veteran == null)
                 {
-                    veteran = candidates[index].gameObject.AddComponent<GymVeteranNPC>();
+                    veteran = candidate.gameObject.AddComponent<GymVeteranNPC>();
                     veteran.ConfigureApproach(automaticVeteranSettings, automaticVeteranSpeed, automaticVeteranMinimumCompletedStations);
                 }
                 if (veteran.enabled) veteran.Initialize(this);
             }
-            if (veteranCount > 0 && veterans.Count == 0) Debug.LogWarning("No veteran NPCs found. Check NPCSpawner2D or assign Veteran Candidates.", this);
+            if (veterans.Count < veteranCount)
+                Debug.LogWarning($"Only {veterans.Count}/{veteranCount} veteran NPCs registered. Check NPCSpawner2D or assign active Veteran Candidates.", this);
             RefreshInteractionLock();
         }
 
@@ -210,15 +229,24 @@ namespace FinalProject.Gym.Core
             // Minigames never start new visits even when movement freezing is disabled.
             if (requester == null || IsModal || IsMinigameActive || HasPendingTransformation
                 || (Anxiety != null && Anxiety.HasReflection) || !requester.CanDiscoverPlayer) return false;
-            GymVeteranNPC nearest = requester;
+            if (EncounterOwner != null) return EncounterOwner == requester;
+            GymVeteranNPC next = requester;
             foreach (GymVeteranNPC other in veterans)
-                if (other != null && other != requester && other.CanDiscoverPlayer
-                    && (other.PlayerDistance < nearest.PlayerDistance
-                        || (Mathf.Approximately(other.PlayerDistance, nearest.PlayerDistance)
-                            && other.GetInstanceID() < nearest.GetInstanceID()))) nearest = other;
-            if (nearest != requester || !encounterGate.TryAcquire(requester.GetInstanceID(), Time.timeAsDouble)) return false;
+            {
+                if (other == null || other == requester || !other.CanDiscoverPlayer) continue;
+                int priority = encounterGate.CompareVisitPriority(other.GetInstanceID(), next.GetInstanceID());
+                if (priority < 0 || (priority == 0 && (other.PlayerDistance < next.PlayerDistance
+                    || (Mathf.Approximately(other.PlayerDistance, next.PlayerDistance)
+                        && other.GetInstanceID() < next.GetInstanceID())))) next = other;
+            }
+            if (next != requester || !encounterGate.TryAcquire(requester.GetInstanceID(), Time.timeAsDouble)) return false;
             EncounterOwner = requester;
             return true;
+        }
+        public void BeginEncounterQuietPeriod(GymVeteranNPC veteran)
+        {
+            if (veteran == null) return;
+            encounterGate.BeginQuietPeriod(veteran.GetInstanceID(), Time.timeAsDouble, encounterQuietSeconds);
         }
         public void ReleaseEncounter(GymVeteranNPC veteran)
         {

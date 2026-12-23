@@ -30,13 +30,21 @@ Peetaria、Alex 維持原有姓名與立繪，沿用綁定的 `NPC_A.asset`／`N
 
 ## 玩家流程
 
-1. 開局保留漫遊；**完成至少一項器材後**老手才發現／接近玩家，原驚嘆號、負面內心話、焦慮上升及單人邀請機制保留。
+1. 開局保留漫遊；**完成至少一項器材後**老手才發現／接近玩家。注意到玩家後，先保留驚嘆號、負面內心話與焦慮上升 **2 秒**，再走近並顯示邀請；玩家已在身旁時約 2 秒後出現邀請，較遠時另需行走時間。
 2. 原 `GymAnxietyCore/GymCoreCanvas/VeteranChoice` 顯示邀請。E 接受才進 DialogueScene；Q 婉拒則沿原 FSM 離開。
 3. Scene 上方顯示發起對話的 NPC 立繪，下方約 33% 顯示姓名與大型對話框。E／Space／滑鼠左鍵先補完打字，再按一次換頁；長內容由 TMP 分頁。
 4. NPC 內容讀完顯示「友善回應 [E]」「先不聊了 [Q]」。↑↓ 選擇、Enter／Space 確認，選項有焦點外框。Q／Esc 可在 NPC 內容、選項、尚未讀完的玩家回應時婉拒；讀完禮貌回覆後返回，不計次／不減免。
 5. 選友善後先讀玩家回應，**整段回應讀完**才發唯一完成事件。邀請、選友善、補完打字都不會立即降焦慮。
 6. 留在 DialogueScene，依序自動播放不同色調、斜體的「內心話」。**全部讀完才漸降焦慮**，完成後按 E／Space／點擊返回。E／Q 不能跳過反思或漸降。
-7. 返回原位置、朝向、進度；原 NPC 轉 Leaving／Cooldown，保留離開範圍再接近、全域安靜時間。返回鍵不會同時啟動器材或重新開對話。
+7. 返回原位置、朝向、進度；原 NPC 轉 Leaving／Cooldown。邀請結束（婉拒、走開、超時）或正式對話返回健身房後，開始計算 **2 秒**間隔，回程包含在內，最長不超過該 NPC 的搭話冷卻時間；回程仍保留單人名額。玩家不必離開感知範圍，附近且視線可達的 NPC 便可再次邀請。返回鍵不會同時啟動器材或重新開對話。
+
+目前 `gym.unity` 的 **Automatic Veteran Minimum Completed Stations = 1**、**Notice Duration = 2**、**Cooldown = 2**、**Encounter Quiet Seconds = 2**、**Require Player Exit Before Repeat = 關閉**。完成第一項訓練後可立即被注意到，首次也先累積約 2 秒焦慮再邀請；後續從前一次邀請／對話結束算起約 2 秒可再次被注意到，每次同樣保留 2 秒發現停頓及必要的行走時間。**後續搭話不需穿插完成其他器材，保持 1/5 也能反覆交談**。暫停、小遊戲、正式對話、反思及變身期間仍不新增邀請；重新開始回合後仍須先完成第一項器材。
+
+目前從原本 5 位 NPC 中啟用 **3 位**主動搭話者：**Peetaria、Alex、健身老手 C**。原本左右兩位的姓名及資料綁定順序保留，再加入中間的一位；不是另行生成三位 NPC。Peetaria 沿用 `NPC_A.asset`、Alex 沿用 `NPC_B.asset`，目前專案只有這兩份對話資產，因此 C 共用 `NPC_A.asset` 的既有台詞，立繪沿用該 NPC 的現有動畫外觀。若場景已有個別設定對話的 `GymVeteranNPC`，會先保留註冊，個別資料優先。
+
+多位 NPC 同時通過進度、距離、視線及狀態檢查時，優先選**最久未發起邀請**的角色（未邀請過者優先），同順位才比距離與固定 ID。接受、婉拒或讓邀請逾時都算該角色已獲得一次機會，避免最近的一位持續壟斷；一次仍只有一位持有邀請／對話名額。重新開始回合會清除輪替紀錄。
+
+三位角色更新已在目前檔案的隔離副本，以 **Unity 6000.0.43f1 批次 Play Mode** 實際載入 gym 驗證：原 5 位 NPC 保留，3 位註冊且都有對話資料；0/5 時沒有邀請；透過既有 `CompleteStation("Squat")` API 達成首項器材條件後，移動測試玩家靠近各 NPC，由原 UI 按鈕接受邀請，依序確認 **Peetaria → 健身老手 C → Alex** 的 DialogueScene 身分與資料一致。三次全程保持 1/5，沒有重疊邀請或重複載入 DialogueScene。此為無畫面的自動 Play Mode 測試，未人工操作深蹲或檢視 Game View；輪替及選角另通過 803 項核心模型檢查，對話模型 1,737 項與 Runtime／Editor／Player 編譯也通過。場景修改前後的 334 個物件 ID 及本地引用完整，僅 Bridge 的 NPC 人數與第三份外觀資料有本次差異。
 
 | 全回合有效交流 | 依序顯示的反思 | 之後才執行的預設漸降 |
 | --- | --- | --- |
@@ -90,14 +98,14 @@ View 的 UI 欄位對應上方同名物件，工具完成後應完整連接。`R
 
 ## NPC 立繪與對話資料
 
-目前 `NPCOverthinkingSystem` 生成數量為 5，`GymAnxietyCore` 的 Veteran Count 為 2。既有系統在 Play 產生 `NPCOverthinkingSystem/GymNPC_1` 等，再從候選提升為老手，**不用額外建立 NPC**。
+目前 `NPCOverthinkingSystem` 生成數量為 5，`GymAnxietyCore` 的 Veteran Count 為 3。既有系統在 Play 產生 `NPCOverthinkingSystem/GymNPC_1` 等，再從候選提升為老手，**不用額外建立 NPC**。
 
 對目前自動老手，在停止 Play 時設定：
 
 1. 匯入自己的角色 PNG；Inspector 的 **Texture Type = Sprite (2D and UI)**、單張圖的 **Sprite Mode = Single**，按 Apply。建議透明背景；UI 等比縮放立繪。
 2. 選 **GymAnxietyCore → Gym Game Bridge → Automatic Dialogue Appearances**，Size 設 2。
 3. Element 0 對應「健身老手 A」：填 Display Name、A 的 Portrait，Dialogue 拖 `Assets/Dialogue/NPC_A.asset`。
-4. Element 1 對應「健身老手 B」：填 B 姓名、B 立繪與 `NPC_B.asset`。保留 Veteran Count、候選、生成、巡邏及器材設定。
+4. Element 1 對應 Alex，保留其姓名、立繪與 `NPC_B.asset`；Element 2 為「健身老手 C」，目前共用既有 `NPC_A.asset`。保留其他生成、巡邏及器材設定。
 5. 儲存 gym、重新 Play。本次程式沒有預先寫入這些 gym 美術欄位，這一步由你指定要使用的角色圖。
 
 Appearance 對應**本次註冊的 A／B**，並非固定 `GymNPC_1`／`GymNPC_2`；隨機位置可能影響候選。若已有編輯模式可見且帶 `GymVeteranNPC` 的固定 NPC，直接設該元件的 **Display Name / Dialogue Portrait / Dialogue Expressions / Visual Novel Dialogue**，個別設定優先。不要把該元件掛到玩家 **Circle**。
@@ -148,7 +156,9 @@ Appearance 對應**本次註冊的 A／B**，並非固定 `GymNPC_1`／`GymNPC_2
 4. 選一位老手：先驚嘆號／內心話與邀請，E 才載入對話 Scene。姓名／立繪應匹配，玩家／其他 NPC 停止移動，交流數仍為 0。連按 E／點擊不應同影格連跳或開器材。
 5. 讀完隨機選中的一句 NPC 台詞，選 E 友善，確認回覆符合上方配對表。讀完玩家回應，次數只加到 1。先播「好像也沒那麼恐怖」，**閱讀保持 70**，之後約 3 秒 **70 → 45**，才有返回按鈕。
 6. 返回仍 1/5、玩家同位置／朝向、同一 NPC GameObject；NPC Leaving／Cooldown，不即刻再開。GymGameManager、AnxietyManager、EventSystem 沒有多一份。
-7. 冷卻、離開範圍再靠近，同位或另一位 NPC 完成第二次交流。姓名／立繪應匹配發起 NPC，每次重新從三句隨機抽選；同樣先播「好像也沒那麼恐怖」，閱讀保持 45，再 **45 → 25**。第三次起仍為這句反思、-10。
+7. 返回後留在老手感知範圍內，保持進度 1/5、不再操作其他器材，確認約 2 秒後同位或另一位 NPC 再次接近，不必離開範圍。完成第二次交流，姓名／立繪應匹配發起 NPC，每次重新從三句隨機抽選；同樣先播「好像也沒那麼恐怖」，閱讀保持 45，再 **45 → 25**。第三次起仍為這句反思、-10。
+
+   三位角色驗收：完成任一原有器材（例如深蹲 5 次）並返回，維持 1/5，分別走到 NPC 活動區的左側、中央及右側，觀察 **Peetaria、健身老手 C、Alex** 的邀請；出生位置隨機，不保證貼近同一地點可同時遇到全部角色。等待 `!` 及邀請，E 接受後確認對話姓名與發起者一致，返回後至少等 2 秒。兩位以上都在 4 單位感知範圍且視線暢通時，剛邀請過者不應一直搶先；任何時刻只應有一個邀請及一份 DialogueScene。
 8. 分別測邀請時 Q、接受後在 NPC 內容／選項／未讀完玩家回應時 Q／Esc；後者先讀禮貌回覆再返回。次數、反思、減免不增加。已友善完成後 Q 不能跳過反思。
 9. 測 1280×720（16:9）、1280×800 或 1920×1200（16:10）的姓名、長文字分頁、選項、ReflectionText、焦慮 HUD。反思建議短句：會縮字至 18，超長內容省略，不支援反思分頁；長篇對話放 Entries。
 10. 閱讀／漸降中暫停再恢復，進度應停住再接續。另測空立繪／資料、快速按鍵、NPC／對話元件停用；未完成不計次，已產生的反思由原系統保留接續。

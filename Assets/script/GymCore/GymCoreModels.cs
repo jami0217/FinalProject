@@ -6,7 +6,7 @@ namespace FinalProject.Gym.Core
     [Serializable]
     public sealed class AnxietySettings
     {
-        public float initialValue = 20f;
+        public float initialValue = 45f;
         public float increasePerSecond = 8f;
         public float recoveryPerSecond = 3f;
         public float friendlyReduction = 40f; // Serialized phase-one data only; phase two uses Reflection Settings.
@@ -23,7 +23,7 @@ namespace FinalProject.Gym.Core
         public AnxietySettings NormalizedCopy()
         {
             AnxietySettings copy = (AnxietySettings)MemberwiseClone();
-            copy.initialValue = Clamp(initialValue, 0f, 100f, 20f);
+            copy.initialValue = Clamp(initialValue, 0f, 100f, 45f);
             copy.increasePerSecond = Clamp(increasePerSecond, 0f, 100f, 8f);
             copy.recoveryPerSecond = Clamp(recoveryPerSecond, 0f, 100f, 3f);
             copy.friendlyReduction = Clamp(friendlyReduction, 0f, 100f, 40f);
@@ -154,9 +154,9 @@ namespace FinalProject.Gym.Core
         public float approachTimeout = 8f;
         public float waitingTimeout = 8f;
         public float returnTimeout = 8f;
-        public float cooldown = 15f;
-        public float noticeDuration = 0.65f;
-        public bool requirePlayerExitBeforeRepeat = true;
+        public float cooldown = 2f;
+        public float noticeDuration = 2f;
+        public bool requirePlayerExitBeforeRepeat = false;
         public VeteranApproachSettings NormalizedCopy()
         {
             VeteranApproachSettings copy = (VeteranApproachSettings)MemberwiseClone();
@@ -167,8 +167,8 @@ namespace FinalProject.Gym.Core
             copy.approachTimeout = AnxietySettings.Clamp(approachTimeout, 0.5f, 60f, 8f);
             copy.waitingTimeout = AnxietySettings.Clamp(waitingTimeout, 0.5f, 60f, 8f);
             copy.returnTimeout = AnxietySettings.Clamp(returnTimeout, 0.5f, 60f, 8f);
-            copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 15f);
-            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 0.65f);
+            copy.cooldown = AnxietySettings.Clamp(cooldown, 1f, 120f, 2f);
+            copy.noticeDuration = AnxietySettings.Clamp(noticeDuration, 0.1f, 5f, 2f);
             return copy;
         }
     }
@@ -177,6 +177,7 @@ namespace FinalProject.Gym.Core
     {
         private readonly VeteranApproachSettings settings;
         private float elapsed;
+        private float cooldownRemaining;
         private bool needsPlayerExit;
         public VeteranState State { get; private set; } = VeteranState.Wandering;
         public VeteranApproachModel(VeteranApproachSettings configuration) { settings = (configuration ?? new VeteranApproachSettings()).NormalizedCopy(); }
@@ -188,6 +189,7 @@ namespace FinalProject.Gym.Core
             if (frozen) return;
             if (playerDistance > settings.detectionRadius + 0.5f) needsPlayerExit = false;
             elapsed += deltaTime;
+            cooldownRemaining = Math.Max(0f, cooldownRemaining - deltaTime);
             switch (State)
             {
                 case VeteranState.Wandering:
@@ -209,10 +211,12 @@ namespace FinalProject.Gym.Core
                     if (playerDistance > settings.stopDistance + 1.2f || elapsed >= settings.waitingTimeout) Change(VeteranState.Leaving);
                     break;
                 case VeteranState.Leaving:
-                    if (homeDistance <= 0.2f || elapsed >= settings.returnTimeout) Change(VeteranState.Cooldown);
+                    // A long return must not delay the next invitation beyond its repeat interval.
+                    if (homeDistance <= 0.2f || elapsed >= Math.Min(settings.returnTimeout, settings.cooldown))
+                        Change(VeteranState.Cooldown);
                     break;
                 case VeteranState.Cooldown:
-                    if (elapsed >= settings.cooldown) Change(VeteranState.Wandering);
+                    if (cooldownRemaining <= 0f) Change(VeteranState.Wandering);
                     break;
             }
         }
@@ -227,8 +231,14 @@ namespace FinalProject.Gym.Core
             if (State == VeteranState.Detected || State == VeteranState.Approaching
                 || State == VeteranState.Waiting || State == VeteranState.Talking) Change(VeteranState.Leaving);
         }
-        public void Reset() { needsPlayerExit = false; Change(VeteranState.Wandering); }
-        private void Change(VeteranState state) { State = state; elapsed = 0f; }
+        public void Reset() { needsPlayerExit = false; cooldownRemaining = 0f; Change(VeteranState.Wandering); }
+        private void Change(VeteranState state)
+        {
+            State = state;
+            elapsed = 0f;
+            // Returning home is part of the repeat interval, rather than an extra delay.
+            if (state == VeteranState.Leaving) cooldownRemaining = settings.cooldown;
+        }
     }
 
     public static class NPCWorkoutGate
@@ -238,27 +248,67 @@ namespace FinalProject.Gym.Core
             => completedStations >= Math.Max(1, requiredStations);
     }
 
-    // Scene-local lease: one visitor, including its return trip, followed by a quiet interval.
+    public static class NPCVeteranSelection
+    {
+        // Keep the original left/right pair first so increasing the count preserves their identities.
+        public static int[] SpreadIndices(int candidateCount, int requestedCount)
+        {
+            int count = Math.Min(Math.Max(0, candidateCount), Math.Max(0, requestedCount));
+            int[] indices = new int[count];
+            if (count == 1) indices[0] = candidateCount / 2;
+            else if (count > 1)
+            {
+                indices[0] = 0;
+                indices[1] = candidateCount - 1;
+                for (int i = 2; i < count; i++)
+                    indices[i] = (int)Math.Round((i - 1) * (candidateCount - 1d) / (count - 1));
+            }
+            return indices;
+        }
+    }
+
+    // Scene-local lease: one visitor, including its return trip, which counts toward the quiet interval.
     public sealed class NPCEncounterGate
     {
         private int? owner;
         private double availableAt;
+        private bool quietPeriodStarted;
+        private readonly Dictionary<int, long> lastVisitOrder = new Dictionary<int, long>();
+        private long visitSequence;
         public bool IsOwner(int id) => owner == id;
+        public int CompareVisitPriority(int first, int second)
+        {
+            lastVisitOrder.TryGetValue(first, out long firstVisit);
+            lastVisitOrder.TryGetValue(second, out long secondVisit);
+            return firstVisit.CompareTo(secondVisit);
+        }
         public bool TryAcquire(int id, double now)
         {
             if (double.IsNaN(now) || double.IsInfinity(now)) return false;
             if (owner.HasValue) return owner == id;
             if (now < availableAt) return false;
             owner = id;
+            quietPeriodStarted = false;
+            lastVisitOrder[id] = ++visitSequence;
             return true;
+        }
+        public void BeginQuietPeriod(int id, double now, float quietSeconds)
+        {
+            if (owner != id || quietPeriodStarted) return;
+            quietPeriodStarted = true;
+            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 2f);
         }
         public void Release(int id, double now, float quietSeconds)
         {
             if (owner != id) return;
+            BeginQuietPeriod(id, now, quietSeconds);
             owner = null;
-            availableAt = now + AnxietySettings.Clamp(quietSeconds, 0f, 120f, 6f);
         }
-        public void Reset() { owner = null; availableAt = 0d; }
+        public void Reset()
+        {
+            owner = null; availableAt = 0d; quietPeriodStarted = false;
+            lastVisitOrder.Clear(); visitSequence = 0L;
+        }
     }
 
     public sealed class NPCInteractionInputGate
