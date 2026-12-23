@@ -92,22 +92,11 @@ public class WeightliftingManager : MonoBehaviour
 
         SetForearmAngle(0f);
 
-        if (titleText != null)
-            titleText.text = "啞鈴訓練";
-
         if (timerText != null)
             timerText.text = gameDuration.ToString("F1");
 
         if (countText != null)
             countText.text = "0 / " + targetCount;
-
-        // 顯示開始面板
-        if (startPanel != null)
-            startPanel.SetActive(true);
-
-        // 隱藏結果面板
-        if (resultPanel != null)
-            resultPanel.SetActive(false);
 
         if (resultText != null)
             resultText.text = "";
@@ -121,9 +110,6 @@ public class WeightliftingManager : MonoBehaviour
         currentCount = 0;
 
         SetForearmAngle(0f);
-
-        if (titleText != null)
-            titleText.text = "啞鈴訓練";
 
         // 隱藏開始面板
         if (startPanel != null)
@@ -221,9 +207,6 @@ public class WeightliftingManager : MonoBehaviour
         gameState = GameState.Success;
 
         SetForearmAngle(maximumAngle);
-
-        if (titleText != null)
-            titleText.text = "訓練完成！";
 
         if (resultText != null)
         {

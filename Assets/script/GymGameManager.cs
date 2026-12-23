@@ -138,7 +138,8 @@ public class GymGameManager : MonoBehaviour
 
         if (!UseExternalHud) DrawProgressHud();
 
-        if (!UseExternalInteractionPrompt && !InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
+        if (SceneManager.GetActiveScene().name == "gym" && !UseExternalInteractionPrompt
+            && !InteractionsBlocked && !string.IsNullOrEmpty(interactionPrompt))
         {
             GUIStyle promptStyle = new GUIStyle(GUI.skin.box)
             {

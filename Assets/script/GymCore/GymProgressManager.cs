@@ -57,6 +57,8 @@ namespace FinalProject.Gym.Core
             if (Model.Contains(id)) return id;
             if (string.Equals(id, "spinning bike", StringComparison.OrdinalIgnoreCase) && Model.Contains("Bike")) return "Bike";
             if (string.Equals(id, "leg press machine", StringComparison.OrdinalIgnoreCase) && Model.Contains("LegPress")) return "LegPress";
+            if (string.Equals(id, "SpinBike", StringComparison.OrdinalIgnoreCase) && Model.Contains("Bike")) return "Bike";
+            if (string.Equals(id, "PullUp", StringComparison.OrdinalIgnoreCase) && Model.Contains("LegPress")) return "LegPress";
             return id;
         }
         public GymStationState GetState(string id) => Model.GetState(ResolveStationId(id));
