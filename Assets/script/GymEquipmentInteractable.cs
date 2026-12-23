@@ -6,6 +6,10 @@ public class GymEquipmentInteractable : MonoBehaviour
     public string displayName;
     [TextArea] public string description;
 
+    [Header("器材名稱字級")]
+    [SerializeField, Min(1), Tooltip("器材上方名稱的字體大小，包含「已完成」狀態文字。")]
+    private int labelFontSize = 16;
+
     private void OnGUI()
     {
         GymGameManager manager = GymGameManager.Instance;
@@ -31,15 +35,11 @@ public class GymEquipmentInteractable : MonoBehaviour
 
         if (screenPosition.x < 0f || screenPosition.x > Screen.width || screenPosition.y < 0f || screenPosition.y > Screen.height) return;
 
-        float labelWidth = Mathf.Min(200f, Mathf.Max(1f, Screen.width - 16f));
-        Rect labelRect = new Rect(Mathf.Clamp(screenPosition.x - labelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - labelWidth - 8f)),
-            Mathf.Clamp(Screen.height - screenPosition.y - 42f, 8f, Mathf.Max(8f, Screen.height - 36f)), labelWidth, 28f);
-        if (core != null && core.UI != null && core.UI.OccludesScreenRect(labelRect)) return;
         GUIStyle style = new GUIStyle(GUI.skin.label)
         {
             alignment = TextAnchor.MiddleCenter,
             font = FinalProject.Gym.Core.ChineseFontProvider.SourceFont,
-            fontSize = 16,
+            fontSize = Mathf.Max(1, labelFontSize),
             fontStyle = FontStyle.Bold,
             normal = { textColor = Color.white }
         };
@@ -47,6 +47,14 @@ public class GymEquipmentInteractable : MonoBehaviour
         string status = manager.IsCompleted(equipmentId)
             ? " (已完成)"
             : string.Empty;
-        GUI.Label(labelRect, displayName + status, style);
+        GUIContent label = new GUIContent(displayName + status);
+        Vector2 textSize = style.CalcSize(label);
+        float labelWidth = Mathf.Min(Mathf.Max(200f, textSize.x + 16f), Mathf.Max(1f, Screen.width - 16f));
+        float labelHeight = Mathf.Min(Mathf.Max(28f, textSize.y + 4f), Mathf.Max(1f, Screen.height - 16f));
+        Rect labelRect = new Rect(Mathf.Clamp(screenPosition.x - labelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - labelWidth - 8f)),
+            Mathf.Clamp(Screen.height - screenPosition.y - 14f - labelHeight, 8f, Mathf.Max(8f, Screen.height - labelHeight - 8f)),
+            labelWidth, labelHeight);
+        if (core != null && core.UI != null && core.UI.OccludesScreenRect(labelRect)) return;
+        GUI.Label(labelRect, label, style);
     }
 }
