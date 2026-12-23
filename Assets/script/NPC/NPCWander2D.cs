@@ -19,9 +19,11 @@ namespace FinalProject.Gym.NPC
         [SerializeField] private Animator animator;
         [SerializeField] private string speedParameter = "Speed";
         [SerializeField] private bool avoidActorsAndEquipment = true;
+
         private readonly Collider2D[] overlaps = new Collider2D[32];
         private readonly RaycastHit2D[] hits = new RaycastHit2D[32];
         private readonly System.Random random = new System.Random(System.Guid.NewGuid().GetHashCode());
+
         private Rigidbody2D body;
         private CircleCollider2D bodyCollider;
         private Vector2 origin;
@@ -31,10 +33,14 @@ namespace FinalProject.Gym.NPC
         private bool hasSpeedParameter;
         private Rect? patrolBounds;
         private Sprite generatedSprite;
+
         private GameObject[] idlePrefabs;
         private GameObject[] runPrefabs;
+        private GameObject[] idleInstances;
+        private GameObject[] runInstances;
         private GameObject activeVisual;
         private Vector2 facingDirection = Vector2.down;
+
         public string VisualCharacterId { get; private set; }
         private const float Skin = 0.03f;
         private Vector2 Center => areaCenter != null ? (Vector2)areaCenter.position : origin;
@@ -45,6 +51,7 @@ namespace FinalProject.Gym.NPC
         public bool AvoidActorsAndEquipment { get => avoidActorsAndEquipment; set => avoidActorsAndEquipment = value; }
         public Vector2 HomePosition => Center;
         public void SetPatrolBounds(Rect bounds) { patrolBounds = bounds; }
+
         public void RestartWanderingAtCurrentPosition()
         {
             if (body == null) return;
@@ -65,11 +72,55 @@ namespace FinalProject.Gym.NPC
         {
             if (idle == null || run == null || idle.Length < 4 || run.Length < 4) return;
             for (int i = 0; i < 4; i++) if (idle[i] == null || run[i] == null) return;
+
+            ClearVisualInstances();
+
             idlePrefabs = idle;
             runPrefabs = run;
             VisualCharacterId = characterId;
             if (characterRenderer != null) characterRenderer.enabled = false;
+
+            idleInstances = new GameObject[4];
+            runInstances = new GameObject[4];
+
+            for (int i = 0; i < 4; i++)
+            {
+                idleInstances[i] = CreateVisualInstance(idle[i]);
+                runInstances[i] = CreateVisualInstance(run[i]);
+            }
+
             UpdateAnimatedVisual(false);
+        }
+
+        private GameObject CreateVisualInstance(GameObject prefab)
+        {
+            GameObject instance = Instantiate(prefab, transform, false);
+            instance.name = prefab.name;
+            foreach (SpriteRenderer renderer in instance.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                renderer.sortingLayerName = "playarea";
+                renderer.sortingOrder = 0;
+                renderer.spriteSortPoint = SpriteSortPoint.Pivot;
+            }
+            instance.SetActive(false);
+            return instance;
+        }
+
+        private void ClearVisualInstances()
+        {
+            if (idleInstances != null)
+            {
+                for (int i = 0; i < idleInstances.Length; i++)
+                    if (idleInstances[i] != null) Destroy(idleInstances[i]);
+            }
+            if (runInstances != null)
+            {
+                for (int i = 0; i < runInstances.Length; i++)
+                    if (runInstances[i] != null) Destroy(runInstances[i]);
+            }
+            idleInstances = null;
+            runInstances = null;
+            activeVisual = null;
         }
 
         private void Awake()
@@ -128,23 +179,6 @@ namespace FinalProject.Gym.NPC
 
         private bool ChooseTarget()
         {
-            if (patrolBounds.HasValue)
-            {
-                Rect bounds = patrolBounds.Value;
-                for (int attempt = 0; attempt < 40; attempt++)
-                {
-                    Vector2 candidate = new Vector2(
-                        Mathf.Lerp(bounds.xMin + Radius, bounds.xMax - Radius, (float)random.NextDouble()),
-                        Mathf.Lerp(bounds.yMin + Radius, bounds.yMax - Radius, (float)random.NextDouble()));
-                    if ((candidate - (body.position + BodyOffset)).sqrMagnitude < 0.04f) continue;
-                    if (!NPCPhysics2D.CanStand(candidate, Radius + Skin, walkableArea, obstacleLayers, overlaps, body, AvoidActorsAndEquipment)) continue;
-                    target = candidate - BodyOffset;
-                    hasTarget = true;
-                    return true;
-                }
-                return false;
-            }
-
             float travelRadius = Mathf.Max(0f, wanderRadius - Radius);
             for (int attempt = 0; attempt < 20; attempt++)
             {
@@ -170,7 +204,6 @@ namespace FinalProject.Gym.NPC
 
         private bool WithinWanderArea(Vector2 point)
         {
-            if (patrolBounds.HasValue) return InsidePatrol(point);
             float allowedRadius = Mathf.Max(0f, wanderRadius - Radius);
             return (point - Center).sqrMagnitude <= allowedRadius * allowedRadius;
         }
@@ -182,6 +215,7 @@ namespace FinalProject.Gym.NPC
             return point.x >= bounds.xMin + Radius && point.x <= bounds.xMax - Radius
                 && point.y >= bounds.yMin + Radius && point.y <= bounds.yMax - Radius;
         }
+
         private bool CanProgressWithinPatrol(Vector2 point)
         {
             if (WithinWanderArea(point) && InsidePatrol(point)) return true;
@@ -197,44 +231,54 @@ namespace FinalProject.Gym.NPC
             waitRemaining = Mathf.Max(0.05f, minimumPause + (maximumPause - minimumPause) * (float)random.NextDouble());
             Animate(0f);
         }
+
         private void Animate(float speed)
         {
-            if (animator != null)
-            {
-                animator.SetFloat("Speed", speed > 0.01f ? 1f : 0f);
-                animator.SetBool("IsWalking", speed > 0.01f);
-                animator.SetBool("IsRunning", speed > 0.01f);
-                animator.SetFloat("MoveX", facingDirection.x);
-                animator.SetFloat("MoveY", facingDirection.y);
-            }
+            if (animator != null && hasSpeedParameter) animator.SetFloat(speedParameter, speed);
+            UpdateAnimatedVisual(speed > 0f);
         }
+
         private void UpdateAnimatedVisual(bool running)
         {
-            GameObject[] prefabs = running ? runPrefabs : idlePrefabs;
-            if (prefabs == null || prefabs.Length < 4) return;
+            GameObject[] pool = running ? runInstances : idleInstances;
+            if (pool == null) return;
+
             int directionIndex = Mathf.Abs(facingDirection.x) > Mathf.Abs(facingDirection.y)
                 ? (facingDirection.x < 0f ? 1 : 2)
                 : (facingDirection.y > 0f ? 3 : 0);
-            GameObject prefab = prefabs[directionIndex];
-            if (prefab == null || (activeVisual != null && activeVisual.name.StartsWith(prefab.name))) return;
-            GameObject previousVisual = activeVisual;
-            activeVisual = UnityEngine.Object.Instantiate(prefab, transform, false);
-            activeVisual.name = prefab.name;
-            foreach (SpriteRenderer renderer in activeVisual.GetComponentsInChildren<SpriteRenderer>(true))
+
+            GameObject targetVisual = pool[directionIndex];
+            if (targetVisual == null || activeVisual == targetVisual) return;
+
+            if (activeVisual != null) activeVisual.SetActive(false);
+            activeVisual = targetVisual;
+            activeVisual.SetActive(true);
+
+            // 確保 Animator 啟用且速度正常，並從第 0 幀播放預設狀態（不使用 Rebind）
+            Animator visualAnim = activeVisual.GetComponentInChildren<Animator>(true);
+            if (visualAnim != null)
             {
-                renderer.sortingLayerName = "playarea";
-                renderer.sortingOrder = 0;
-                renderer.spriteSortPoint = SpriteSortPoint.Pivot;
+                visualAnim.enabled = true;
+                visualAnim.speed = 1f;
+                visualAnim.Play(0, -1, 0f);
             }
+
             characterRenderer = activeVisual.GetComponentInChildren<SpriteRenderer>(true);
-            if (previousVisual != null) UnityEngine.Object.Destroy(previousVisual);
         }
-        private void OnDestroy() { if (generatedSprite != null) Destroy(generatedSprite); }
+
+        private void OnDisable() { if (body != null) body.linearVelocity = Vector2.zero; Animate(0f); }
+        private void OnDestroy()
+        {
+            ClearVisualInstances();
+            if (generatedSprite != null) Destroy(generatedSprite);
+        }
+
         private void OnValidate()
         {
             wanderRadius = Mathf.Max(0.1f, wanderRadius); moveSpeed = Mathf.Max(0.05f, moveSpeed);
             minimumPause = Mathf.Max(0f, minimumPause); maximumPause = Mathf.Max(minimumPause, maximumPause);
         }
+
         private void OnDrawGizmosSelected()
         {
             Vector3 center = areaCenter != null ? areaCenter.position : Application.isPlaying ? (Vector3)origin : transform.position;
