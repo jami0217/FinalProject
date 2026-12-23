@@ -1645,7 +1645,7 @@ MonoBehaviour:
   isSquatting: 0
   standUpColor: {r: 0.15, g: 0.55, b: 1, a: 1}
   squatColor: {r: 1, g: 0.2, b: 0.25, a: 1}
-  gameDuration: 60
+  gameDuration: 40
   judgmentLine: {fileID: 1448565465}
   judgmentLineY: 210
   judgmentLineHeight: 10

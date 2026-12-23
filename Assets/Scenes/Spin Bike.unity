@@ -2113,7 +2113,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 400, y: -160}
-  m_SizeDelta: {x: 800, y: 60}
+  m_SizeDelta: {x: 2000, y: 60}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1460987715
 MonoBehaviour:
@@ -2135,7 +2135,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u8DDD\u96E2: 0 m"
+  m_text: "\u8DDD\u96E2: 0 m/300"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 824a1064a64f847fe94a9c30d4ca72a4, type: 2}
   m_sharedMaterial: {fileID: 3995578089284098734, guid: 824a1064a64f847fe94a9c30d4ca72a4, type: 2}

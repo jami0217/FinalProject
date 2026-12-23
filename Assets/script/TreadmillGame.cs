@@ -71,6 +71,9 @@ public class TreadmillGame : MonoBehaviour
 
     [Header("Distance Settings")]
     public float baseDistancePerSecond = 4f;
+    [SerializeField] private bool autoAdvance = false;
+    [SerializeField, Min(0f)] private float perfectHitDistanceBonus = 2f;
+    [SerializeField, Min(0f)] private float goodHitDistanceBonus = 1f;
 
     [Header("Gym Progress")]
     [SerializeField]
@@ -294,6 +297,9 @@ public class TreadmillGame : MonoBehaviour
 
     private void UpdateDistance(float delta)
     {
+        if (!autoAdvance)
+            return;
+
         distance += baseDistancePerSecond *
                     currentSpeed *
                     delta;
@@ -490,6 +496,7 @@ public class TreadmillGame : MonoBehaviour
             bestCombo = combo;
 
         currentSpeed += perfect ? 0.045f : 0.025f;
+        distance += perfect ? perfectHitDistanceBonus : goodHitDistanceBonus;
 
         currentSpeed = Mathf.Clamp(
             currentSpeed,
@@ -546,7 +553,7 @@ public class TreadmillGame : MonoBehaviour
             speedText.text = $"{speedLabel} {currentSpeed:0.0}x";
 
         if (distanceText != null)
-            distanceText.text = $"{distanceLabel} {distance:0} m";
+            distanceText.text = $"{distanceLabel} {distance:0} /100 m";
 
         if (comboText != null)
             comboText.text = $"{comboLabel} {combo}";

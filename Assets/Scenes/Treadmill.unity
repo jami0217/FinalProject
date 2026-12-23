@@ -1379,13 +1379,13 @@ MonoBehaviour:
   keySequence: {fileID: 1347902330}
   keyNotePrefab: {fileID: 8824060061659039854, guid: 1980003e15aa6584282199c2415b07d7, type: 3}
   initialSpeed: 1
-  maximumSpeed: 2.5
-  minimumSpeed: 0.65
+  maximumSpeed: 5
+  minimumSpeed: 1
   noteSpeed: 650
-  spawnInterval: 0.9
+  spawnInterval: 0.5
   judgmentPerfectRange: 35
   judgmentGoodRange: 85
-  targetDistance: 150
+  targetDistance: 100
   baseStaminaDrain: 0.005
   missStaminaPenalty: 0.005
   baseDistancePerSecond: 4
