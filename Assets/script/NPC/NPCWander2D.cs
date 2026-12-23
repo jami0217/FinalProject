@@ -211,15 +211,14 @@ namespace FinalProject.Gym.NPC
         private void UpdateAnimatedVisual(bool running)
         {
             GameObject[] prefabs = running ? runPrefabs : idlePrefabs;
-            if (prefabs == null) return;
+            if (prefabs == null || prefabs.Length < 4) return;
             int directionIndex = Mathf.Abs(facingDirection.x) > Mathf.Abs(facingDirection.y)
                 ? (facingDirection.x < 0f ? 1 : 2)
                 : (facingDirection.y > 0f ? 3 : 0);
             GameObject prefab = prefabs[directionIndex];
             if (prefab == null || (activeVisual != null && activeVisual.name.StartsWith(prefab.name))) return;
-
             GameObject previousVisual = activeVisual;
-            activeVisual = Instantiate(prefab, transform, false);
+            activeVisual = UnityEngine.Object.Instantiate(prefab, transform, false);
             activeVisual.name = prefab.name;
             foreach (SpriteRenderer renderer in activeVisual.GetComponentsInChildren<SpriteRenderer>(true))
             {
@@ -228,9 +227,8 @@ namespace FinalProject.Gym.NPC
                 renderer.spriteSortPoint = SpriteSortPoint.Pivot;
             }
             characterRenderer = activeVisual.GetComponentInChildren<SpriteRenderer>(true);
-            if (previousVisual != null) Destroy(previousVisual);
+            if (previousVisual != null) UnityEngine.Object.Destroy(previousVisual);
         }
-        private void OnDisable() { if (body != null) body.linearVelocity = Vector2.zero; Animate(0f); }
         private void OnDestroy() { if (generatedSprite != null) Destroy(generatedSprite); }
         private void OnValidate()
         {
