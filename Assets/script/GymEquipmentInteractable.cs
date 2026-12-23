@@ -8,7 +8,7 @@ public class GymEquipmentInteractable : MonoBehaviour
 
     [Header("器材名稱字級")]
     [SerializeField, Min(1), Tooltip("器材上方名稱的字體大小，包含「已完成」狀態文字。")]
-    private int labelFontSize = 16;
+    private int labelFontSize = 35;
 
     private void OnGUI()
     {
@@ -41,6 +41,7 @@ public class GymEquipmentInteractable : MonoBehaviour
             font = FinalProject.Gym.Core.ChineseFontProvider.SourceFont,
             fontSize = Mathf.Max(1, labelFontSize),
             fontStyle = FontStyle.Bold,
+            wordWrap = true,
             normal = { textColor = Color.white }
         };
 
@@ -50,7 +51,7 @@ public class GymEquipmentInteractable : MonoBehaviour
         GUIContent label = new GUIContent(displayName + status);
         Vector2 textSize = style.CalcSize(label);
         float labelWidth = Mathf.Min(Mathf.Max(200f, textSize.x + 16f), Mathf.Max(1f, Screen.width - 16f));
-        float labelHeight = Mathf.Min(Mathf.Max(28f, textSize.y + 4f), Mathf.Max(1f, Screen.height - 16f));
+        float labelHeight = Mathf.Min(Mathf.Max(28f, style.CalcHeight(label, labelWidth) + 8f), Mathf.Max(1f, Screen.height - 16f));
         Rect labelRect = new Rect(Mathf.Clamp(screenPosition.x - labelWidth * 0.5f, 8f, Mathf.Max(8f, Screen.width - labelWidth - 8f)),
             Mathf.Clamp(Screen.height - screenPosition.y - 14f - labelHeight, 8f, Mathf.Max(8f, Screen.height - labelHeight - 8f)),
             labelWidth, labelHeight);

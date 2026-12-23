@@ -681,7 +681,7 @@ public class SpinBikeManager : MonoBehaviour
         if (distanceText != null)
         {
             distanceText.text =
-                "距離：" + Mathf.FloorToInt(distance) + " m";
+                "距離：" + Mathf.FloorToInt(distance) + " m" + "/300";
         }
 
         if (terrainText != null)
